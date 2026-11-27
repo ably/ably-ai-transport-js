@@ -1,9 +1,5 @@
-import {
-  type AgentAdapter,
-  type AgentAdapterOptions,
-  type ChannelWriter,
-  createAgentAdapter,
-} from '../core/adapter/index.js';
+import { createProviderAdapter } from '../core/adapter/agent-adapter.js';
+import { type AgentAdapter, type AgentAdapterOptions, type ChannelWriter } from '../core/adapter/index.js';
 import type { OpenAIEvent } from './codec/events.js';
 import { openai } from './codec/index.js';
 
@@ -16,7 +12,7 @@ import { openai } from './codec/index.js';
  * @throws {Ably.ErrorInfo} `InvalidArgument` when a default header value is not a string, number, boolean or null.
  */
 export const openaiAdapter = (channel: ChannelWriter, options?: AgentAdapterOptions): AgentAdapter<OpenAIEvent> =>
-  createAgentAdapter(channel, openai, options);
+  createProviderAdapter(channel, openai, 'ai-transport-openai', options);
 
 /**
  * The same function as {@link openaiAdapter}.

@@ -1,9 +1,5 @@
-import {
-  type AgentAdapter,
-  type AgentAdapterOptions,
-  type ChannelWriter,
-  createAgentAdapter,
-} from '../core/adapter/index.js';
+import { createProviderAdapter } from '../core/adapter/agent-adapter.js';
+import { type AgentAdapter, type AgentAdapterOptions, type ChannelWriter } from '../core/adapter/index.js';
 import type { AnthropicEvent } from './codec/events.js';
 import { anthropic } from './codec/index.js';
 
@@ -16,7 +12,7 @@ import { anthropic } from './codec/index.js';
  * @throws {Ably.ErrorInfo} `InvalidArgument` when a default header value is not a string, number, boolean or null.
  */
 export const anthropicAdapter = (channel: ChannelWriter, options?: AgentAdapterOptions): AgentAdapter<AnthropicEvent> =>
-  createAgentAdapter(channel, anthropic, options);
+  createProviderAdapter(channel, anthropic, 'ai-transport-anthropic', options);
 
 /**
  * The same function as {@link anthropicAdapter}.

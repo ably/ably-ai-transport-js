@@ -9,9 +9,10 @@
  */
 
 import type * as Ably from '@ably/pubsub-core';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createAgentAdapter, createDecoder, type Delivery, ErrorCode, type WrittenEvent } from '../../../src/index.js';
+import { VERSION } from '../../../src/version.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
 import { createTestCodec, streamOf, type TestEvent, textEvents } from '../../helper/test-codec.js';
@@ -316,5 +317,21 @@ describe('agent adapter and decoder over Ably', () => {
       { type: 'text-delta', id: 'm1', delta: 'The weather is mild today.' },
       { type: 'text-end', id: 'm1' },
     ]);
+  });
+
+  it('reports the SDK and its adapter through the Ably-Agent string of one signed time request on the first write', async () => {
+    const client = pubsubClient();
+    const request = vi.spyOn(client, 'request');
+    const adapter = createAgentAdapter(client.channels.get(uniqueChannelName()), createTestCodec());
+
+    await adapter.send({ type: 'note', text: 'one' });
+    await adapter.send({ type: 'note', text: 'two' });
+
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith('get', '/time', expect.any(Number));
+    await expect(request.mock.results[0]?.value).resolves.toMatchObject({ success: true, statusCode: 200 });
+    // CAST: `options` is an ably-js internal the public client type does not name; the agents are what the request carried.
+    const { agents } = (client as unknown as { options: { agents?: Record<string, unknown> } }).options;
+    expect(agents).toMatchObject({ 'ai-transport-js': VERSION, 'ai-transport-custom': undefined });
   });
 });

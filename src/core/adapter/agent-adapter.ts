@@ -22,6 +22,10 @@
  * Every message carries the call's headers over the adapter's default
  * headers, with a codec row's own headers winning over both.
  *
+ * On its first write the adapter reports which adapter and SDK release the
+ * agent runs, through the channel's client's Ably-Agent string
+ * (`./usage.ts`).
+ *
  * The adapter holds no resource of its own, so it has no `close`. A pipe
  * flushes and repairs what its writer wrote on every exit: its source ending,
  * its signal, a failure, and for `pipeEach` the loop leaving early.
@@ -46,6 +50,7 @@ import { mergeHeaders, type MessageHeaders, prepareHeaders, withHeaders } from '
 import type { ChannelWriter } from './message-stream.js';
 import { pipeEach as pipeEachDriver, type PipeResult, type PipeSource, pipeStream } from './pipe-stream.js';
 import { createPipeWriter, type OpenStream } from './pipe-writer.js';
+import { withUsageReport } from './usage.js';
 
 /** Options for an agent adapter factory. */
 export interface AgentAdapterOptions {
@@ -295,13 +300,13 @@ class DefaultAgentAdapter<E> implements AgentAdapter<E> {
   private readonly _headers: MessageHeaders | undefined;
   private readonly _logger: Logger;
 
-  constructor(channel: ChannelWriter, codec: Codec<E>, options: AgentAdapterOptions) {
-    this._channel = channel;
+  constructor(channel: ChannelWriter, codec: Codec<E>, options: AgentAdapterOptions, adapterAgent: string) {
     this._codec = codec;
     this._logger = (options.logger ?? makeLogger({ logLevel: LogLevel.Silent })).withContext({
       component: 'AgentAdapter',
       codec: codec.id,
     });
+    this._channel = withUsageReport(channel, adapterAgent, this._logger);
     this._headers = prepareHeaders(options.headers, 'create agent adapter');
   }
 
@@ -401,9 +406,17 @@ class DefaultAgentAdapter<E> implements AgentAdapter<E> {
   }
 }
 
+/** The Ably-Agent identifier an adapter over an application's own codec reports. */
+const CUSTOM_ADAPTER_AGENT = 'ai-transport-custom';
+
 /**
  * Create an agent adapter over a codec and a channel the application got from
  * ably-js. Use one of the provider factories for a shipped codec.
+ *
+ * On its first write the adapter adds this SDK's Ably-Agent entries to the
+ * channel's client, so that client's later requests carry them, and sends one
+ * `/time` request to report them, unless the client already carries them.
+ * The request does not delay the write, and its failure affects nothing.
  * @param channel - The channel to publish on. An `Ably.RealtimeChannel` satisfies it.
  * @param codec - The codec that turns events into Ably messages.
  * @param options - See {@link AgentAdapterOptions}.
@@ -414,7 +427,24 @@ export const createAgentAdapter = <E>(
   channel: ChannelWriter,
   codec: Codec<E>,
   options: AgentAdapterOptions = {},
-): AgentAdapter<E> => new DefaultAgentAdapter(channel, codec, options);
+): AgentAdapter<E> => new DefaultAgentAdapter(channel, codec, options, CUSTOM_ADAPTER_AGENT);
+
+/**
+ * Create a provider's agent adapter: {@link createAgentAdapter}, reporting
+ * the provider's own Ably-Agent identifier.
+ * @param channel - The channel to publish on.
+ * @param codec - The provider's codec.
+ * @param adapterAgent - The provider adapter's Ably-Agent identifier.
+ * @param options - See {@link AgentAdapterOptions}.
+ * @returns The adapter.
+ * @throws {Ably.ErrorInfo} `InvalidArgument` when a default header value is not a string, number, boolean or null.
+ */
+export const createProviderAdapter = <E>(
+  channel: ChannelWriter,
+  codec: Codec<E>,
+  adapterAgent: string,
+  options: AgentAdapterOptions = {},
+): AgentAdapter<E> => new DefaultAgentAdapter(channel, codec, options, adapterAgent);
 
 /**
  * The same function as {@link createAgentAdapter}.

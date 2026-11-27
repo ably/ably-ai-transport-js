@@ -1,11 +1,7 @@
 import type * as AI from 'ai';
 
-import {
-  type AgentAdapter,
-  type AgentAdapterOptions,
-  type ChannelWriter,
-  createAgentAdapter,
-} from '../core/adapter/index.js';
+import { createProviderAdapter } from '../core/adapter/agent-adapter.js';
+import { type AgentAdapter, type AgentAdapterOptions, type ChannelWriter } from '../core/adapter/index.js';
 import type { VercelEvent } from './codec/events.js';
 import { createVercelCodec } from './codec/index.js';
 
@@ -29,7 +25,7 @@ export const vercelAdapter = <
   channel: ChannelWriter,
   options?: AgentAdapterOptions,
 ): AgentAdapter<VercelEvent<TMetadata, TDataParts, TTools>> =>
-  createAgentAdapter(channel, createVercelCodec<TMetadata, TDataParts, TTools>(), options);
+  createProviderAdapter(channel, createVercelCodec<TMetadata, TDataParts, TTools>(), 'ai-transport-vercel', options);
 
 /**
  * The same function as {@link vercelAdapter}.

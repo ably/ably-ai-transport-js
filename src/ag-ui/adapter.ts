@@ -1,11 +1,7 @@
 import type * as AGUI from '@ag-ui/core';
 
-import {
-  type AgentAdapter,
-  type AgentAdapterOptions,
-  type ChannelWriter,
-  createAgentAdapter,
-} from '../core/adapter/index.js';
+import { createProviderAdapter } from '../core/adapter/agent-adapter.js';
+import { type AgentAdapter, type AgentAdapterOptions, type ChannelWriter } from '../core/adapter/index.js';
 import { agui } from './codec/index.js';
 
 /**
@@ -16,7 +12,7 @@ import { agui } from './codec/index.js';
  * @throws {Ably.ErrorInfo} `InvalidArgument` when a default header value is not a string, number, boolean or null.
  */
 export const agUiAdapter = (channel: ChannelWriter, options?: AgentAdapterOptions): AgentAdapter<AGUI.Event> =>
-  createAgentAdapter(channel, agui, options);
+  createProviderAdapter(channel, agui, 'ai-transport-ag-ui', options);
 
 /**
  * The same function as {@link agUiAdapter}.

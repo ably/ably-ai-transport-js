@@ -70,12 +70,23 @@ export enum ErrorCode {
    * A write failed (Ably 104005, `write_failed`): a publish through an agent
    * adapter's `send` was rejected. A capability rejection surfaces as
    * {@link ErrorCode.InsufficientCapability} instead. The underlying Ably
-   * failure is the `cause`. The useChat transport uses it too, when the POST
-   * of a turn fails or answers with a status outside 2xx. That error has no
-   * `cause`, and for an answer outside 2xx its `statusCode` is that status.
+   * failure is the `cause`. The useChat transport and the AG-UI agent use it
+   * too, when the POST of a turn or a run fails or answers with a status
+   * outside 2xx. That error has no `cause`, and for an answer outside 2xx its
+   * `statusCode` is that status.
    */
   // eslint-disable-next-line @typescript-eslint/no-duplicate-enum-values -- replaces the deprecated SessionSendFailed, which keeps the code so code naming it still compiles
   WriteFailed = 104005,
+
+  /**
+   * The channel lost continuity (Ably 104006,
+   * `session_continuity_not_guaranteed`) while a run was read from a
+   * thread's AG-UI channel: once attached for the read, it became FAILED or
+   * SUSPENDED, or attached again without resuming, so the run may be missing
+   * events. The read ends with this, and the run fails with it. The state
+   * change's reason, when it has one, is the `cause`.
+   */
+  SessionContinuityNotGuaranteed = 104006,
 
   /**
    * A pipe rejected (Ably 104008, `pipe_failed`): the source stream threw (a
@@ -96,7 +107,8 @@ export enum ErrorCode {
    * `message_decode_failed`). The message is still delivered with no event,
    * and the decoder carries on. The thrown value is the `cause`. The useChat
    * transport ends a reply that is reading a turn with this when a message
-   * arrives live during that turn and cannot be decoded. A message it reads
+   * arrives live during that turn and cannot be decoded, and the AG-UI agent
+   * ends the run it reads the same way. A message the useChat transport reads
    * from history that cannot be decoded is only logged, and the reply goes on
    * without it.
    */

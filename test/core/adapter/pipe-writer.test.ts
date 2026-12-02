@@ -1,8 +1,8 @@
 import * as Ably from '@ably/pubsub-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { PipeWriter } from '../../../src/core/adaptor/pipe-writer.js';
-import { createPipeWriter } from '../../../src/core/adaptor/pipe-writer.js';
+import type { PipeWriter } from '../../../src/core/adapter/pipe-writer.js';
+import { createPipeWriter } from '../../../src/core/adapter/pipe-writer.js';
 import type { EncodedMessage } from '../../../src/core/codec/index.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { LogLevel, makeLogger } from '../../../src/logger.js';

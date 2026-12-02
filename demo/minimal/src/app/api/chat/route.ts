@@ -7,7 +7,7 @@
  */
 
 import { ErrorCode } from '@ably/ai-transport';
-import { vercelAdaptor } from '@ably/ai-transport/vercel';
+import { vercelAdapter } from '@ably/ai-transport/vercel';
 import { convertToModelMessages, streamText, toUIMessageStream, type UIMessage } from 'ai';
 import { createRealtimeClient, ErrorInfo } from '@ably/pubsub-server';
 
@@ -49,7 +49,7 @@ export async function POST(req: Request) {
   // Ably rolls the appends a connection publishes within 40ms into one
   // delivery; a window of 0 delivers every chunk as its own message.
   const pubsubClient = createRealtimeClient({ key: apiKey, transportParams: { appendRollupWindow: 0 } });
-  const adaptor = vercelAdaptor(pubsubClient.channels.get(channelName));
+  const adapter = vercelAdapter(pubsubClient.channels.get(channelName));
 
   try {
     const result = streamText({
@@ -69,7 +69,7 @@ export async function POST(req: Request) {
     // it resolves, so the callback has run by the time the serial is known.
     let reply: UIMessage | undefined;
     try {
-      const { lastPublishSerial } = await adaptor.pipe(
+      const { lastPublishSerial } = await adapter.pipe(
         toUIMessageStream({
           stream: result.fullStream,
           originalMessages: messages,
@@ -93,7 +93,7 @@ export async function POST(req: Request) {
       // left open would hold every tab's composer, now and after a reload.
       // Best effort: the publish may fail for the same reason the pipe did.
       try {
-        await adaptor.send({ type: 'abort' }, { headers });
+        await adapter.send({ type: 'abort' }, { headers });
       } catch (sendError) {
         console.error('abort publish failed', sendError);
       }

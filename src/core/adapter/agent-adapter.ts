@@ -1,11 +1,11 @@
 /**
- * The agent adaptor: the publish side of the SDK, over a channel the
+ * The agent adapter: the publish side of the SDK, over a channel the
  * application got from ably-js.
  *
- * An adaptor knows one codec and one channel, and holds nothing else. A
+ * An adapter knows one codec and one channel, and holds nothing else. A
  * stream of events is written through an event writer, which `newWriter`
  * gives out: it owns the key table, the pending appends and the repair state
- * of what it writes, from its first `write` to its `close`. The adaptor's
+ * of what it writes, from its first `write` to its `close`. The adapter's
  * other three operations are shorthand: `pipeEach` and `pipe` for common uses
  * of a writer, and `send` for one whole message, which needs none.
  *
@@ -13,16 +13,16 @@
  *   hands it back, and flushes the writer when the loop ends or leaves early.
  * - `pipe(source)` is `pipeEach` run to its end, resolving with the serial of
  *   the last publish as `lastPublishSerial`. Everywhere else, a `serial` the
- *   adaptor returns is the message an event landed on.
+ *   adapter returns is the message an event landed on.
  * - `send(event)` publishes one whole message, such as the user's prompt. It
  *   keeps no key table, so it refuses an event that appends to or updates a
  *   stream, checks every message before it publishes any, and reports a
  *   publish failure under its own codes.
  *
- * Every message carries the call's headers over the adaptor's default
+ * Every message carries the call's headers over the adapter's default
  * headers, with a codec row's own headers winning over both.
  *
- * The adaptor holds no resource of its own, so it has no `close`. A pipe
+ * The adapter holds no resource of its own, so it has no `close`. A pipe
  * flushes and repairs what its writer wrote on every exit: its source ending,
  * its signal, a failure, and for `pipeEach` the loop leaving early.
  */
@@ -47,33 +47,39 @@ import type { ChannelWriter } from './message-stream.js';
 import { pipeEach as pipeEachDriver, type PipeResult, type PipeSource, pipeStream } from './pipe-stream.js';
 import { createPipeWriter, type OpenStream } from './pipe-writer.js';
 
-/** Options for an agent adaptor factory. */
-export interface AgentAdaptorOptions {
-  /** Logger for the adaptor's diagnostics: repairs, failed acks, cancelled pipes. Silent when omitted. */
+/** Options for an agent adapter factory. */
+export interface AgentAdapterOptions {
+  /** Logger for the adapter's diagnostics: repairs, failed acks, cancelled pipes. Silent when omitted. */
   logger?: Logger;
   /**
-   * Headers for every message the adaptor publishes, under `extras.headers`.
+   * Headers for every message the adapter publishes, under `extras.headers`.
    * A call's headers win over these where both name a key, and a codec row's
    * own headers win over both. A call cannot remove a default: a call's key
    * with an `undefined` value is dropped, so the default stays, and a call
    * replaces it only with another value, `null` included. Checked as
-   * {@link SendOptions.headers}, when the adaptor is created.
+   * {@link SendOptions.headers}, when the adapter is created.
    */
   headers?: MessageHeaders;
 }
 
-/** The result of {@link AgentAdaptor.send}. */
+/**
+ * The same type as {@link AgentAdapterOptions}.
+ * @deprecated Use {@link AgentAdapterOptions}. Ably spells the term "adapter".
+ */
+export type AgentAdaptorOptions = AgentAdapterOptions;
+
+/** The result of {@link AgentAdapter.send}. */
 export interface SendResult {
   /** The ack serial of the last message published for the event, or `undefined` when the codec published nothing for it. */
   serial: string | undefined;
 }
 
-/** Options for {@link AgentAdaptor.send}. */
+/** Options for {@link AgentAdapter.send}. */
 export interface SendOptions {
   /**
    * Headers for every message the call publishes, under `extras.headers`, the
    * key Ably provides for a publisher's own fields. They win over the
-   * adaptor's default headers where both name a key, and a codec row's own
+   * adapter's default headers where both name a key, and a codec row's own
    * headers win over them. The merged map reaches the row's `decode` in its
    * `headers`, since the wire cannot tell a caller's headers from a row's;
    * the shipped codecs write no headers and rebuild their events from the
@@ -86,7 +92,7 @@ export interface SendOptions {
   headers?: MessageHeaders;
 }
 
-/** Options for {@link AgentAdaptor.pipe} and {@link AgentAdaptor.pipeEach}. */
+/** Options for {@link AgentAdapter.pipe} and {@link AgentAdapter.pipeEach}. */
 export interface PipeOptions {
   /** Fires to cancel the pipe. A read in progress is abandoned at once, and no event after it is written. Both pipes then flush and repair what they wrote, and end no open stream; `pipe` rejects and `pipeEach` throws from the loop, with `OperationCancelled`, or `PipeFailed` when the repair failed. */
   signal?: AbortSignal;
@@ -102,7 +108,7 @@ export interface PipeOptions {
   headers?: MessageHeaders;
 }
 
-/** Options for {@link AgentAdaptor.newWriter}. */
+/** Options for {@link AgentAdapter.newWriter}. */
 export interface WriterOptions {
   /**
    * Headers for every message the event writer publishes, as
@@ -116,7 +122,7 @@ export interface WriterOptions {
  * Publishes one provider's events on one channel, through its codec.
  * @template E - The codec's event union.
  */
-export interface AgentAdaptor<E> {
+export interface AgentAdapter<E> {
   /**
    * Encode one event and publish the messages it encodes to, in order.
    * Resolves with the ack serial of the last one, or `undefined` when the
@@ -154,7 +160,7 @@ export interface AgentAdaptor<E> {
    * faster than the connection queues them in ably-js. A failed append is
    * repaired before the event that ends its stream; a failed repair throws
    * from that event, which is never yielded. When the source ends, or the
-   * pipe itself fails, the adaptor flushes and repairs what it wrote before
+   * pipe itself fails, the adapter flushes and repairs what it wrote before
    * the loop finishes or the failure is thrown.
    *
    * Leaving the loop early (`break`, `return`, a throw in the loop body) or
@@ -193,7 +199,7 @@ export interface AgentAdaptor<E> {
    * when nothing handed over was lost. Both also resolve with a handoff naming
    * the streams left open: to carry a stream on in another writer, in
    * another process for instance, give the handoff to
-   * {@link AgentAdaptor.adoptWriter}, which writes the stream's later events
+   * {@link AgentAdapter.adoptWriter}, which writes the stream's later events
    * to the same message. A new writer given those events without the handoff
    * opens new messages for them. A stream stays open in the writer until its
    * end event is written, so close the writer before reusing the key of a
@@ -223,6 +229,13 @@ export interface AgentAdaptor<E> {
    */
   adoptWriter(handoff: WriterHandoff, options?: WriterOptions): EventWriter<E>;
 }
+
+/**
+ * The same type as {@link AgentAdapter}.
+ * @deprecated Use {@link AgentAdapter}. Ably spells the term "adapter".
+ * @template E - The codec's event union.
+ */
+export type AgentAdaptor<E> = AgentAdapter<E>;
 
 /**
  * The streams a handoff names, checked: it may have been stored and read back
@@ -276,24 +289,24 @@ const wrapPublishError = (error: unknown): Ably.ErrorInfo => {
   );
 };
 
-class DefaultAgentAdaptor<E> implements AgentAdaptor<E> {
+class DefaultAgentAdapter<E> implements AgentAdapter<E> {
   private readonly _channel: ChannelWriter;
   private readonly _codec: Codec<E>;
   private readonly _headers: MessageHeaders | undefined;
   private readonly _logger: Logger;
 
-  constructor(channel: ChannelWriter, codec: Codec<E>, options: AgentAdaptorOptions) {
+  constructor(channel: ChannelWriter, codec: Codec<E>, options: AgentAdapterOptions) {
     this._channel = channel;
     this._codec = codec;
     this._logger = (options.logger ?? makeLogger({ logLevel: LogLevel.Silent })).withContext({
-      component: 'AgentAdaptor',
+      component: 'AgentAdapter',
       codec: codec.id,
     });
-    this._headers = prepareHeaders(options.headers, 'create agent adaptor');
+    this._headers = prepareHeaders(options.headers, 'create agent adapter');
   }
 
   async send(event: E, options?: SendOptions): Promise<SendResult> {
-    this._logger.trace('AgentAdaptor.send();', { headers: Object.keys(options?.headers ?? {}) });
+    this._logger.trace('AgentAdapter.send();', { headers: Object.keys(options?.headers ?? {}) });
     const headers = mergeHeaders(this._headers, prepareHeaders(options?.headers, 'send'));
     const encoded = this._codec.encode(event);
     // Checked before the first publish, so an event that mixes a publish with
@@ -311,12 +324,12 @@ class DefaultAgentAdaptor<E> implements AgentAdaptor<E> {
     for (const { message } of encoded) {
       serial = await this._publish(headers === undefined ? message : withHeaders(message, headers));
     }
-    this._logger.debug('AgentAdaptor.send(); published', { serial, messages: encoded.length });
+    this._logger.debug('AgentAdapter.send(); published', { serial, messages: encoded.length });
     return { serial };
   }
 
   async pipe(source: PipeSource<E>, options?: PipeOptions): Promise<PipeResult> {
-    this._logger.trace('AgentAdaptor.pipe();', { headers: Object.keys(options?.headers ?? {}) });
+    this._logger.trace('AgentAdapter.pipe();', { headers: Object.keys(options?.headers ?? {}) });
     // Checked before the source is read, so a rejected pipe has locked no
     // stream and called no iterator's return().
     const writer = this._eventWriter(prepareHeaders(options?.headers, 'pipe'));
@@ -324,24 +337,24 @@ class DefaultAgentAdaptor<E> implements AgentAdaptor<E> {
   }
 
   pipeEach(source: PipeSource<E>, options?: PipeOptions): AsyncIterable<WrittenEvent<E>> {
-    this._logger.trace('AgentAdaptor.pipeEach();', { headers: Object.keys(options?.headers ?? {}) });
+    this._logger.trace('AgentAdapter.pipeEach();', { headers: Object.keys(options?.headers ?? {}) });
     const writer = this._eventWriter(prepareHeaders(options?.headers, 'pipe'));
     return pipeEachDriver(source, writer, { signal: options?.signal, logger: this._logger });
   }
 
   newWriter(options?: WriterOptions): EventWriter<E> {
-    this._logger.trace('AgentAdaptor.newWriter();', { headers: Object.keys(options?.headers ?? {}) });
+    this._logger.trace('AgentAdapter.newWriter();', { headers: Object.keys(options?.headers ?? {}) });
     return this._eventWriter(prepareHeaders(options?.headers, 'create writer'));
   }
 
   adoptWriter(handoff: WriterHandoff, options?: WriterOptions): EventWriter<E> {
     const streams = adoptedStreams(handoff);
-    this._logger.trace('AgentAdaptor.adoptWriter();', {
+    this._logger.trace('AgentAdapter.adoptWriter();', {
       streams: streams.length,
       headers: Object.keys(options?.headers ?? {}),
     });
     if (streams.length > 0 && this._channel.getMessage === undefined) {
-      this._logger.error('AgentAdaptor.adoptWriter(); the channel cannot read a message');
+      this._logger.error('AgentAdapter.adoptWriter(); the channel cannot read a message');
       throw new Ably.ErrorInfo(
         'unable to adopt writer; the channel has no getMessage, so it cannot read an adopted message back',
         ErrorCode.InvalidArgument,
@@ -353,8 +366,8 @@ class DefaultAgentAdaptor<E> implements AgentAdaptor<E> {
 
   /**
    * Open an event writer with a key table of its own, writing through the
-   * adaptor's codec.
-   * @param headers - The call's headers, already checked, laid over the adaptor's defaults.
+   * adapter's codec.
+   * @param headers - The call's headers, already checked, laid over the adapter's defaults.
    * @param adopted - Streams another writer left open, which this one carries on.
    * @returns The writer.
    */
@@ -377,7 +390,7 @@ class DefaultAgentAdaptor<E> implements AgentAdaptor<E> {
       result = await this._channel.publish(message);
     } catch (error) {
       const wrapped = wrapPublishError(error);
-      this._logger.error('AgentAdaptor.send(); publish failed', { error: wrapped.message });
+      this._logger.error('AgentAdapter.send(); publish failed', { error: wrapped.message });
       throw wrapped;
     }
     const serial = result.serials[0] ?? undefined;
@@ -389,16 +402,22 @@ class DefaultAgentAdaptor<E> implements AgentAdaptor<E> {
 }
 
 /**
- * Create an agent adaptor over a codec and a channel the application got from
+ * Create an agent adapter over a codec and a channel the application got from
  * ably-js. Use one of the provider factories for a shipped codec.
  * @param channel - The channel to publish on. An `Ably.RealtimeChannel` satisfies it.
  * @param codec - The codec that turns events into Ably messages.
- * @param options - See {@link AgentAdaptorOptions}.
- * @returns The adaptor.
+ * @param options - See {@link AgentAdapterOptions}.
+ * @returns The adapter.
  * @throws {Ably.ErrorInfo} `InvalidArgument` when a default header value is not a string, number, boolean or null.
  */
-export const createAgentAdaptor = <E>(
+export const createAgentAdapter = <E>(
   channel: ChannelWriter,
   codec: Codec<E>,
-  options: AgentAdaptorOptions = {},
-): AgentAdaptor<E> => new DefaultAgentAdaptor(channel, codec, options);
+  options: AgentAdapterOptions = {},
+): AgentAdapter<E> => new DefaultAgentAdapter(channel, codec, options);
+
+/**
+ * The same function as {@link createAgentAdapter}.
+ * @deprecated Use {@link createAgentAdapter}. Ably spells the term "adapter".
+ */
+export const createAgentAdaptor = createAgentAdapter;

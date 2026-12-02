@@ -12,15 +12,15 @@
 import type * as AI from 'ai';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { AgentAdaptor } from '../../../src/index.js';
-import { vercelAdaptor, vercelDecoder, type VercelEvent } from '../../../src/vercel/index.js';
+import type { AgentAdapter } from '../../../src/index.js';
+import { vercelAdapter, vercelDecoder, type VercelEvent } from '../../../src/vercel/index.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
 import { streamOf } from '../../helper/test-codec.js';
 import { foldWithProviderReducer } from '../../helper/ui-message-fold.js';
 import { createDeliveryRecorder, drainHistory } from '../helpers.js';
 
-const adaptorOn = (name: string): AgentAdaptor<VercelEvent> => vercelAdaptor(pubsubClient().channels.get(name));
+const adapterOn = (name: string): AgentAdapter<VercelEvent> => vercelAdapter(pubsubClient().channels.get(name));
 
 /** The stream `toUIMessageStream` gives for a turn that calls a tool, then answers. */
 const turn: VercelEvent[] = [
@@ -48,7 +48,7 @@ describe('Vercel codec over Ably', () => {
     closeAllClients();
   });
 
-  it('pipes a turn through vercelAdaptor that vercelDecoder decodes and the AI SDK’s reducer folds', async () => {
+  it('pipes a turn through vercelAdapter that vercelDecoder decodes and the AI SDK’s reducer folds', async () => {
     const name = uniqueChannelName('vercel');
     const clientChannel = pubsubClient().channels.get(name);
     const decoder = vercelDecoder();
@@ -56,7 +56,7 @@ describe('Vercel codec over Ably', () => {
     decoder.onEvent(recorder.record);
     await clientChannel.subscribe(decoder.receive);
 
-    await vercelAdaptor(pubsubClient().channels.get(name)).pipe(streamOf(...turn));
+    await vercelAdapter(pubsubClient().channels.get(name)).pipe(streamOf(...turn));
     await recorder.waitFor(isFinish);
 
     expect(recorder.events()).toStrictEqual(turn);
@@ -67,7 +67,7 @@ describe('Vercel codec over Ably', () => {
 
   it('streams a turn chunk for chunk, and the AI SDK’s reducer folds what a subscriber decodes', async () => {
     const name = uniqueChannelName('vercel');
-    const agent = adaptorOn(name);
+    const agent = adapterOn(name);
     const clientChannel = pubsubClient().channels.get(name);
     const clientDecoder = vercelDecoder();
     const recorder = createDeliveryRecorder<VercelEvent>();
@@ -86,7 +86,7 @@ describe('Vercel codec over Ably', () => {
     // delta carries its text as the body and the rest of the chunk under
     // extras.ai.fields, since an append grows the body and carries nothing
     // else; a nested value such as the provider metadata travels as an
-    // object, and nothing goes under extras.headers. The adaptor's own
+    // object, and nothing goes under extras.headers. The adapter's own
     // fields sit beside the type: the closer names the serial of the tool
     // input's message, and the deltas' message carries the stream marker.
     const toolInput = recorder.deliveries.find((d) => d.event?.type === 'tool-input-delta');
@@ -115,7 +115,7 @@ describe('Vercel codec over Ably', () => {
 
   it('publishes a user message a subscriber decodes whole, under the serial send returns', async () => {
     const name = uniqueChannelName('vercel');
-    const client = adaptorOn(name);
+    const client = adapterOn(name);
     const agentChannel = pubsubClient().channels.get(name);
     const agentDecoder = vercelDecoder();
     const recorder = createDeliveryRecorder<VercelEvent>();
@@ -132,7 +132,7 @@ describe('Vercel codec over Ably', () => {
 
   it('reads a finished turn from history as the chunks the agent produced, with each stream’s deltas joined', async () => {
     const name = uniqueChannelName('vercel');
-    const agent = adaptorOn(name);
+    const agent = adapterOn(name);
     await agent.pipe(streamOf(...turn));
 
     const history = await drainHistory(pubsubClient().channels.get(name), vercelDecoder());
@@ -162,7 +162,7 @@ describe('Vercel codec over Ably', () => {
 
   it('delivers a transient data part live, flagged ephemeral on the wire', async () => {
     const name = uniqueChannelName('vercel');
-    const agent = adaptorOn(name);
+    const agent = adapterOn(name);
     const clientChannel = pubsubClient().channels.get(name);
     const clientDecoder = vercelDecoder();
     const recorder = createDeliveryRecorder<VercelEvent>();
@@ -193,7 +193,7 @@ describe('Vercel codec over Ably', () => {
     await clientChannel.subscribe(decoder.receive);
 
     // The first writer stops after the text's first delta.
-    const agent = adaptorOn(name);
+    const agent = adapterOn(name);
     const first = agent.newWriter();
     for (const chunk of turn.slice(0, 9)) first.write(chunk);
     const { handoff } = await first.close();

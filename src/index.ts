@@ -1,7 +1,7 @@
-// The agent adaptor
+// The agent adapter
 export type {
-  AgentAdaptor,
-  AgentAdaptorOptions,
+  AgentAdapter,
+  AgentAdapterOptions,
   ChannelWriter,
   EventWriter,
   EventWriterResult,
@@ -16,8 +16,10 @@ export type {
   WriterHandoff,
   WriterOptions,
   WrittenEvent,
-} from './core/adaptor/index.js';
-export { createAgentAdaptor } from './core/adaptor/index.js';
+} from './core/adapter/index.js';
+export { createAgentAdapter } from './core/adapter/index.js';
+// eslint-disable-next-line @typescript-eslint/no-deprecated -- the Adaptor names stay exported as deprecated aliases of the Adapter names, so code that names them still compiles and runs
+export { type AgentAdaptor, type AgentAdaptorOptions, createAgentAdaptor } from './core/adapter/index.js';
 
 // Codec contract and builder
 export type {

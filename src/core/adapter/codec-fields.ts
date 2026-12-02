@@ -1,5 +1,5 @@
 /**
- * The check the adaptor makes on every message a codec encodes: that it
+ * The check the adapter makes on every message a codec encodes: that it
  * carries the codec's `name` as its message name and the codec's `id` under
  * `extras.ai.codec`, as the codec contract requires. A decoder over the codec
  * skips any message without both, so a codec that leaves either out would

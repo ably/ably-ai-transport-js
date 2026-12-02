@@ -68,7 +68,7 @@ export enum ErrorCode {
 
   /**
    * A write failed (Ably 104005, `write_failed`): a publish through an agent
-   * adaptor's `send` was rejected. A capability rejection surfaces as
+   * adapter's `send` was rejected. A capability rejection surfaces as
    * {@link ErrorCode.InsufficientCapability} instead. The underlying Ably
    * failure is the `cause`. The useChat transport uses it too, when the POST
    * of a turn fails or answers with a status outside 2xx. That error has no

@@ -1,7 +1,7 @@
 /**
  * The useChat transport over a real Ably channel.
  *
- * An agent pipes a turn through `vercelAdaptor`, a stubbed `fetch` stands in
+ * An agent pipes a turn through `vercelAdapter`, a stubbed `fetch` stands in
  * for the application's backend, and the chat transport hands `useChat` what
  * it reads off the channel the application gave it. The platform is what makes these worth running: history only
  * reaches back from where a channel attached, the first append after an
@@ -14,7 +14,7 @@ import type * as AI from 'ai';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorCode } from '../../../src/index.js';
-import { createChatTransport, vercelAdaptor, vercelDecoder, type VercelEvent } from '../../../src/vercel/index.js';
+import { createChatTransport, vercelAdapter, vercelDecoder, type VercelEvent } from '../../../src/vercel/index.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
 import { drain } from '../../helper/streams.js';
@@ -74,7 +74,7 @@ describe('the useChat transport over Ably', () => {
 
   it('posts a turn and streams the agent’s reply back off the channel', async () => {
     const name = uniqueChannelName('chat');
-    const agent = vercelAdaptor(pubsubClient().channels.get(name));
+    const agent = vercelAdapter(pubsubClient().channels.get(name));
     const bodies: unknown[] = [];
     // A barrier, so the test ends after the agent does; its value is discarded.
     let replying: Promise<unknown> = Promise.resolve();
@@ -104,7 +104,7 @@ describe('the useChat transport over Ably', () => {
 
   it('attaches a channel that subscribing does not attach, as under <ChannelProvider>', async () => {
     const name = uniqueChannelName('chat');
-    const agent = vercelAdaptor(pubsubClient().channels.get(name));
+    const agent = vercelAdapter(pubsubClient().channels.get(name));
     // A barrier, so the test ends after the agent does; its value is discarded.
     let replying: Promise<unknown> = Promise.resolve();
     // eslint-disable-next-line @typescript-eslint/require-await -- the backend answers at once and runs the agent beside the response
@@ -131,7 +131,7 @@ describe('the useChat transport over Ably', () => {
 
   it('rejoins a reply in flight from its start when a tab opens mid-reply', async () => {
     const name = uniqueChannelName('chat');
-    const agent = vercelAdaptor(pubsubClient().channels.get(name));
+    const agent = vercelAdapter(pubsubClient().channels.get(name));
     const observed = pubsubClient().channels.get(name);
     const reached = deltaReaches(observed);
     await observed.whenState('attached');
@@ -159,7 +159,7 @@ describe('the useChat transport over Ably', () => {
 
     const reached = deltaReaches(channel);
     await channel.whenState('attached');
-    const agent = vercelAdaptor(pubsubClient().channels.get(name));
+    const agent = vercelAdapter(pubsubClient().channels.get(name));
     const source = controlledStream<VercelEvent>();
     const replying = agent.pipe(source.source);
     for (const chunk of opening) source.push(chunk);
@@ -176,7 +176,7 @@ describe('the useChat transport over Ably', () => {
 
   it('reads the channel again straight after close(), once the previous read has detached it', async () => {
     const name = uniqueChannelName('chat');
-    const agent = vercelAdaptor(pubsubClient().channels.get(name));
+    const agent = vercelAdapter(pubsubClient().channels.get(name));
     // A barrier, so the test ends after the agent does; its value is discarded.
     let replying: Promise<unknown> = Promise.resolve();
     // eslint-disable-next-line @typescript-eslint/require-await -- the backend answers at once and runs the agent beside the response
@@ -224,7 +224,7 @@ describe('the useChat transport over Ably', () => {
   it('streams a turn sent straight after a stop alone, when the backend starts it once the stopped turn has ended', async () => {
     const name = uniqueChannelName('chat');
     const agentClient = pubsubClient();
-    const agent = vercelAdaptor(agentClient.channels.get(name));
+    const agent = vercelAdapter(agentClient.channels.get(name));
     const cancelling = new AbortController();
     const agentChannel = agentClient.channels.get(name);
     await agentChannel.subscribe('cancel', () => {
@@ -297,7 +297,7 @@ describe('the useChat transport over Ably', () => {
   it('ends a reply on stop, while the application’s own cancel reaches the agent over the channel', async () => {
     const name = uniqueChannelName('chat');
     const agentClient = pubsubClient();
-    const agent = vercelAdaptor(agentClient.channels.get(name));
+    const agent = vercelAdapter(agentClient.channels.get(name));
     const cancelling = new AbortController();
     // An agent with no address of its own listens for a cancel on the channel.
     const agentChannel = agentClient.channels.get(name);

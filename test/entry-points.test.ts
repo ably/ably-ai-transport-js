@@ -25,10 +25,12 @@ import type * as Ably from '@ably/pubsub-core';
 import type * as AGUI from '@ag-ui/core';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
-import { agUiAdaptor, agUiDecoder } from '../src/ag-ui/index.js';
+import { agUiAdapter, agUiAdaptor, agUiDecoder } from '../src/ag-ui/index.js';
 import type { AnthropicEvent, AnthropicInput, AnthropicStreamEvent } from '../src/anthropic/index.js';
-import { anthropicAdaptor, anthropicDecoder } from '../src/anthropic/index.js';
+import { anthropicAdapter, anthropicAdaptor, anthropicDecoder } from '../src/anthropic/index.js';
 import type {
+  AgentAdapter,
+  AgentAdapterOptions,
   AgentAdaptor,
   AgentAdaptorOptions,
   ChannelWriter,
@@ -66,6 +68,7 @@ import type {
 } from '../src/index.js';
 import {
   consoleLogger,
+  createAgentAdapter,
   createAgentAdaptor,
   createDecoder,
   defineCodec,
@@ -77,7 +80,7 @@ import {
   stripUndefined,
 } from '../src/index.js';
 import type { OpenAIEvent, OpenAIInput, OpenAIStreamEvent } from '../src/openai/index.js';
-import { openaiAdaptor, openaiDecoder } from '../src/openai/index.js';
+import { openaiAdapter, openaiAdaptor, openaiDecoder } from '../src/openai/index.js';
 import type {
   AblyChatTransport,
   ChatTransportOptions,
@@ -85,7 +88,7 @@ import type {
   VercelEvent,
   VercelUserMessage,
 } from '../src/vercel/index.js';
-import { createChatTransport, vercelAdaptor, vercelDecoder } from '../src/vercel/index.js';
+import { createChatTransport, vercelAdapter, vercelAdaptor, vercelDecoder } from '../src/vercel/index.js';
 import { createMockChannel } from './helper/mock-channel.js';
 import { createTestCodec, type TestEvent } from './helper/test-codec.js';
 
@@ -93,18 +96,18 @@ import { createTestCodec, type TestEvent } from './helper/test-codec.js';
 const CODEC_KEYS = ['decode', 'encode', 'id', 'name'];
 
 describe('@ably/ai-transport', () => {
-  it('exports the agent adaptor factory', () => {
-    expect(typeof createAgentAdaptor).toBe('function');
-    expectTypeOf<AgentAdaptor<TestEvent>>().toHaveProperty('pipeEach');
-    expectTypeOf<AgentAdaptor<TestEvent>>().toHaveProperty('newWriter');
-    expectTypeOf<AgentAdaptor<TestEvent>>().toHaveProperty('adoptWriter');
+  it('exports the agent adapter factory', () => {
+    expect(typeof createAgentAdapter).toBe('function');
+    expectTypeOf<AgentAdapter<TestEvent>>().toHaveProperty('pipeEach');
+    expectTypeOf<AgentAdapter<TestEvent>>().toHaveProperty('newWriter');
+    expectTypeOf<AgentAdapter<TestEvent>>().toHaveProperty('adoptWriter');
     expectTypeOf<EventWriter<TestEvent>>().toHaveProperty('close');
     expectTypeOf<EventWriter<TestEvent>>().toHaveProperty('flush');
     expectTypeOf<EventWriterResult>().toHaveProperty('serial');
     expectTypeOf<EventWriterResult>().toHaveProperty('handoff');
     expectTypeOf<WriterHandoff>().toHaveProperty('streams');
     expectTypeOf<WriterOptions>().toHaveProperty('headers');
-    expectTypeOf<AgentAdaptorOptions>().toHaveProperty('headers');
+    expectTypeOf<AgentAdapterOptions>().toHaveProperty('headers');
     expectTypeOf<WrittenEvent<TestEvent>>().toHaveProperty('serial');
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the test is that the deprecated name is still exported, as the same type
     expectTypeOf<Published<TestEvent>>().toEqualTypeOf<WrittenEvent<TestEvent>>();
@@ -166,13 +169,13 @@ describe('@ably/ai-transport', () => {
 });
 
 describe('@ably/ai-transport/vercel', () => {
-  it('exports an agent adaptor factory', () => {
-    const adaptor = vercelAdaptor(createMockChannel());
-    expect(typeof adaptor.send).toBe('function');
-    expect(typeof adaptor.pipe).toBe('function');
-    expect(typeof adaptor.pipeEach).toBe('function');
-    expect(typeof adaptor.newWriter).toBe('function');
-    expect(typeof adaptor.adoptWriter).toBe('function');
+  it('exports an agent adapter factory', () => {
+    const adapter = vercelAdapter(createMockChannel());
+    expect(typeof adapter.send).toBe('function');
+    expect(typeof adapter.pipe).toBe('function');
+    expect(typeof adapter.pipeEach).toBe('function');
+    expect(typeof adapter.newWriter).toBe('function');
+    expect(typeof adapter.adoptWriter).toBe('function');
   });
 
   it('exports a decoder factory', () => {
@@ -198,13 +201,13 @@ describe('@ably/ai-transport/vercel', () => {
 });
 
 describe('@ably/ai-transport/openai', () => {
-  it('exports an agent adaptor factory', () => {
-    const adaptor = openaiAdaptor(createMockChannel());
-    expect(typeof adaptor.send).toBe('function');
-    expect(typeof adaptor.pipe).toBe('function');
-    expect(typeof adaptor.pipeEach).toBe('function');
-    expect(typeof adaptor.newWriter).toBe('function');
-    expect(typeof adaptor.adoptWriter).toBe('function');
+  it('exports an agent adapter factory', () => {
+    const adapter = openaiAdapter(createMockChannel());
+    expect(typeof adapter.send).toBe('function');
+    expect(typeof adapter.pipe).toBe('function');
+    expect(typeof adapter.pipeEach).toBe('function');
+    expect(typeof adapter.newWriter).toBe('function');
+    expect(typeof adapter.adoptWriter).toBe('function');
   });
 
   it('exports a decoder factory', () => {
@@ -220,13 +223,13 @@ describe('@ably/ai-transport/openai', () => {
 });
 
 describe('@ably/ai-transport/ag-ui', () => {
-  it('exports an agent adaptor factory', () => {
-    const adaptor = agUiAdaptor(createMockChannel());
-    expect(typeof adaptor.send).toBe('function');
-    expect(typeof adaptor.pipe).toBe('function');
-    expect(typeof adaptor.pipeEach).toBe('function');
-    expect(typeof adaptor.newWriter).toBe('function');
-    expect(typeof adaptor.adoptWriter).toBe('function');
+  it('exports an agent adapter factory', () => {
+    const adapter = agUiAdapter(createMockChannel());
+    expect(typeof adapter.send).toBe('function');
+    expect(typeof adapter.pipe).toBe('function');
+    expect(typeof adapter.pipeEach).toBe('function');
+    expect(typeof adapter.newWriter).toBe('function');
+    expect(typeof adapter.adoptWriter).toBe('function');
   });
 
   it('exports a decoder factory', () => {
@@ -235,19 +238,19 @@ describe('@ably/ai-transport/ag-ui', () => {
   });
 
   it('carries AG-UI’s event union', () => {
-    expectTypeOf(agUiAdaptor(createMockChannel())).toEqualTypeOf<AgentAdaptor<AGUI.Event>>();
+    expectTypeOf(agUiAdapter(createMockChannel())).toEqualTypeOf<AgentAdapter<AGUI.Event>>();
     expectTypeOf(agUiDecoder()).toEqualTypeOf<Decoder<AGUI.Event>>();
   });
 });
 
 describe('@ably/ai-transport/anthropic', () => {
-  it('exports an agent adaptor factory', () => {
-    const adaptor = anthropicAdaptor(createMockChannel());
-    expect(typeof adaptor.send).toBe('function');
-    expect(typeof adaptor.pipe).toBe('function');
-    expect(typeof adaptor.pipeEach).toBe('function');
-    expect(typeof adaptor.newWriter).toBe('function');
-    expect(typeof adaptor.adoptWriter).toBe('function');
+  it('exports an agent adapter factory', () => {
+    const adapter = anthropicAdapter(createMockChannel());
+    expect(typeof adapter.send).toBe('function');
+    expect(typeof adapter.pipe).toBe('function');
+    expect(typeof adapter.pipeEach).toBe('function');
+    expect(typeof adapter.newWriter).toBe('function');
+    expect(typeof adapter.adoptWriter).toBe('function');
   });
 
   it('exports a decoder factory', () => {
@@ -261,3 +264,33 @@ describe('@ably/ai-transport/anthropic', () => {
     expectTypeOf<AnthropicStreamEvent>().toHaveProperty('type');
   });
 });
+
+/* eslint-disable @typescript-eslint/no-deprecated -- these cases check that the deprecated Adaptor names are still exported */
+describe('the deprecated Adaptor names', () => {
+  it('are the same values as the Adapter names', () => {
+    expect(createAgentAdaptor).toBe(createAgentAdapter);
+    expect(vercelAdaptor).toBe(vercelAdapter);
+    expect(openaiAdaptor).toBe(openaiAdapter);
+    expect(agUiAdaptor).toBe(agUiAdapter);
+    expect(anthropicAdaptor).toBe(anthropicAdapter);
+  });
+
+  it('have the same types as the Adapter names', () => {
+    expectTypeOf(createAgentAdaptor).toEqualTypeOf(createAgentAdapter);
+    expectTypeOf(vercelAdaptor).toEqualTypeOf(vercelAdapter);
+    expectTypeOf(openaiAdaptor).toEqualTypeOf(openaiAdapter);
+    expectTypeOf(agUiAdaptor).toEqualTypeOf(agUiAdapter);
+    expectTypeOf(anthropicAdaptor).toEqualTypeOf(anthropicAdapter);
+    expectTypeOf<AgentAdaptor<TestEvent>>().toEqualTypeOf<AgentAdapter<TestEvent>>();
+    expectTypeOf<AgentAdaptorOptions>().toEqualTypeOf<AgentAdapterOptions>();
+  });
+
+  it('create an adapter that publishes', async () => {
+    const channel = createMockChannel();
+    const options: AgentAdaptorOptions = { headers: { source: 'test' } };
+    const adapter: AgentAdaptor<TestEvent> = createAgentAdaptor(channel, createTestCodec(), options);
+    await adapter.send({ type: 'note', text: 'hello' });
+    expect(channel.publishCalls).toHaveLength(1);
+  });
+});
+/* eslint-enable @typescript-eslint/no-deprecated */

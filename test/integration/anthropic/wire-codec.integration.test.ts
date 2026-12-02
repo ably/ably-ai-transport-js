@@ -13,8 +13,8 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { anthropicAdaptor, anthropicDecoder, type AnthropicEvent } from '../../../src/anthropic/index.js';
-import type { AgentAdaptor } from '../../../src/index.js';
+import { anthropicAdapter, anthropicDecoder, type AnthropicEvent } from '../../../src/anthropic/index.js';
+import type { AgentAdapter } from '../../../src/index.js';
 import { searchTurn, toolResult, toolTurn } from '../../anthropic/codec/fixtures.js';
 import { foldWithMessageStream } from '../../helper/anthropic-fold.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
@@ -22,7 +22,7 @@ import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
 import { streamOf } from '../../helper/test-codec.js';
 import { createDeliveryRecorder, drainHistory } from '../helpers.js';
 
-const adaptorOn = (name: string): AgentAdaptor<AnthropicEvent> => anthropicAdaptor(pubsubClient().channels.get(name));
+const adapterOn = (name: string): AgentAdapter<AnthropicEvent> => anthropicAdapter(pubsubClient().channels.get(name));
 
 const stops = (deliveries: { event?: AnthropicEvent }[]): number =>
   deliveries.filter((d) => d.event?.type === 'message_stop').length;
@@ -46,7 +46,7 @@ describe('Anthropic codec over Ably', () => {
 
   it('streams a tool call, its result and the answer, and folds each turn to the agent’s Message', async () => {
     const name = uniqueChannelName('anthropic');
-    const agent = adaptorOn(name);
+    const agent = adapterOn(name);
     const clientChannel = pubsubClient().channels.get(name);
     const decoder = anthropicDecoder();
     const recorder = createDeliveryRecorder<AnthropicEvent>();
@@ -56,7 +56,7 @@ describe('Anthropic codec over Ably', () => {
     const first = await agent.pipe(streamOf(...toolTurn));
     await recorder.waitFor((d) => stops(d) === 1);
 
-    const sent = await anthropicAdaptor(clientChannel).send({ type: 'input', messages: toolResult });
+    const sent = await anthropicAdapter(clientChannel).send({ type: 'input', messages: toolResult });
     const second = await agent.pipe(streamOf(...searchTurn));
     await recorder.waitFor((d) => stops(d) === 2);
 
@@ -78,7 +78,7 @@ describe('Anthropic codec over Ably', () => {
     );
 
     // The raw shape: a delta carries its text as the body and the rest of the
-    // event under extras.ai.fields, with the adaptor's stream marker beside
+    // event under extras.ai.fields, with the adapter's stream marker beside
     // the type and nothing under extras.headers.
     const delta = recorder.deliveries.find((d) => d.event?.type === 'content_block_delta');
     expect(delta?.message.data).toBe('The user wants ');
@@ -94,7 +94,7 @@ describe('Anthropic codec over Ably', () => {
 
   it('reads both turns from history with each block’s deltas joined, to the same Messages', async () => {
     const name = uniqueChannelName('anthropic');
-    const agent = adaptorOn(name);
+    const agent = adapterOn(name);
     await agent.pipe(streamOf(...toolTurn));
     await agent.pipe(streamOf(...searchTurn));
 
@@ -126,7 +126,7 @@ describe('Anthropic codec over Ably', () => {
     await clientChannel.subscribe(decoder.receive);
 
     // The first writer stops after the text block's first delta of two.
-    const agent = adaptorOn(name);
+    const agent = adapterOn(name);
     const first = agent.newWriter();
     for (const event of toolTurn.slice(0, 8)) first.write(event);
     const { handoff } = await first.close();

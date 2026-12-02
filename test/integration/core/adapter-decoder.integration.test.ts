@@ -1,5 +1,5 @@
 /**
- * The agent adaptor and the decoder over a real Ably channel, with the
+ * The agent adapter and the decoder over a real Ably channel, with the
  * application holding the channel through ably-js.
  *
  * Every scenario here needs the platform: append delivery, the full-content
@@ -11,7 +11,7 @@
 import type * as Ably from '@ably/pubsub-core';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createAgentAdaptor, createDecoder, type Delivery, ErrorCode, type WrittenEvent } from '../../../src/index.js';
+import { createAgentAdapter, createDecoder, type Delivery, ErrorCode, type WrittenEvent } from '../../../src/index.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
 import { createTestCodec, streamOf, type TestEvent, textEvents } from '../../helper/test-codec.js';
@@ -20,7 +20,7 @@ import { controlledStream, createDeliveryRecorder, drainHistory, failingFirstApp
 const isTextEnd = (deliveries: { event?: TestEvent }[]): boolean =>
   deliveries.some((d) => d.event?.type === 'text-end');
 
-describe('agent adaptor and decoder over Ably', () => {
+describe('agent adapter and decoder over Ably', () => {
   afterEach(() => {
     closeAllClients();
   });
@@ -34,10 +34,10 @@ describe('agent adaptor and decoder over Ably', () => {
     decoder.onEvent(recorder.record);
     await clientChannel.subscribe(decoder.receive);
 
-    const adaptor = createAgentAdaptor(agentChannel, createTestCodec());
-    const sent = await createAgentAdaptor(clientChannel, createTestCodec()).send({ type: 'note', text: 'Weather?' });
+    const adapter = createAgentAdapter(agentChannel, createTestCodec());
+    const sent = await createAgentAdapter(clientChannel, createTestCodec()).send({ type: 'note', text: 'Weather?' });
     const yielded: WrittenEvent<TestEvent>[] = [];
-    for await (const published of adaptor.pipeEach(streamOf(...textEvents('m1', 'The weather', ' is mild.')))) {
+    for await (const published of adapter.pipeEach(streamOf(...textEvents('m1', 'The weather', ' is mild.')))) {
       yielded.push(published);
     }
     await recorder.waitFor(isTextEnd);
@@ -59,9 +59,9 @@ describe('agent adaptor and decoder over Ably', () => {
 
   it('gives a decoder that subscribes mid-stream the content so far as one delta', async () => {
     const name = uniqueChannelName();
-    const adaptor = createAgentAdaptor(pubsubClient().channels.get(name), createTestCodec());
+    const adapter = createAgentAdapter(pubsubClient().channels.get(name), createTestCodec());
     const { source, push, finish } = controlledStream<TestEvent>();
-    const piping = adaptor.pipe(source);
+    const piping = adapter.pipe(source);
 
     const earlyChannel = pubsubClient().channels.get(name);
     const early = createDecoder(createTestCodec());
@@ -94,7 +94,7 @@ describe('agent adaptor and decoder over Ably', () => {
 
   it('decodes history paged back from the attach point into what the agent produced, with the deltas joined', async () => {
     const name = uniqueChannelName();
-    await createAgentAdaptor(pubsubClient().channels.get(name), createTestCodec()).pipe(
+    await createAgentAdapter(pubsubClient().channels.get(name), createTestCodec()).pipe(
       streamOf(...textEvents('m1', 'The weather', ' is mild.')),
     );
 
@@ -130,11 +130,11 @@ describe('agent adaptor and decoder over Ably', () => {
 
     const publisher = pubsubClient().channels.get(name);
     await publisher.publish({ name: 'chat.typing', data: { user: 'u1' } });
-    await createAgentAdaptor(publisher, createTestCodec('other-codec')).send({
+    await createAgentAdapter(publisher, createTestCodec('other-codec')).send({
       type: 'note',
       text: 'not yours',
     });
-    await createAgentAdaptor(publisher, createTestCodec()).send({ type: 'note', text: 'yours' });
+    await createAgentAdapter(publisher, createTestCodec()).send({ type: 'note', text: 'yours' });
     await recorder.waitFor((d) => d.length === 3);
 
     expect(recorder.deliveries.map((d: Delivery<TestEvent>) => d.event)).toEqual([
@@ -150,10 +150,10 @@ describe('agent adaptor and decoder over Ably', () => {
     // The first delta is a publish; the injected failure hits the second,
     // which is the stream's first append.
     const flaky = failingFirstAppend(pubsubClient(), new Error('injected append failure'));
-    const adaptor = createAgentAdaptor(flaky.channels.get(name), createTestCodec());
+    const adapter = createAgentAdapter(flaky.channels.get(name), createTestCodec());
     // Drained to the end, so the repair runs before the stream's closer.
     const yielded: WrittenEvent<TestEvent>[] = [];
-    for await (const published of adaptor.pipeEach(streamOf(...textEvents('m1', 'The weather', ' is mild.')))) {
+    for await (const published of adapter.pipeEach(streamOf(...textEvents('m1', 'The weather', ' is mild.')))) {
       yielded.push(published);
     }
     expect(yielded).toHaveLength(4);
@@ -180,7 +180,7 @@ describe('agent adaptor and decoder over Ably', () => {
         // Never closes: the pipe ends only by signal.
       },
     });
-    const piping = createAgentAdaptor(pubsubClient().channels.get(name), createTestCodec()).pipe(source, {
+    const piping = createAgentAdapter(pubsubClient().channels.get(name), createTestCodec()).pipe(source, {
       signal: controller.signal,
     });
 
@@ -216,7 +216,7 @@ describe('agent adaptor and decoder over Ably', () => {
     decoder.onEvent(recorder.record);
     await channel.subscribe(decoder.receive);
 
-    const { serial } = await createAgentAdaptor(pubsubClient().channels.get(name), createTestCodec()).send({
+    const { serial } = await createAgentAdapter(pubsubClient().channels.get(name), createTestCodec()).send({
       type: 'note',
       text: 'to be removed',
     });
@@ -234,7 +234,7 @@ describe('agent adaptor and decoder over Ably', () => {
   it('catches up mid-reply by rewinding to the prompt serial, decoding the reply whole and in order', async () => {
     const name = uniqueChannelName();
     const agentChannel = pubsubClient().channels.get(name);
-    const adaptor = createAgentAdaptor(agentChannel, createTestCodec());
+    const adapter = createAgentAdapter(agentChannel, createTestCodec());
 
     // A watcher that is attached from the start, so the test knows when the
     // reply's first deltas have reached the channel.
@@ -244,10 +244,10 @@ describe('agent adaptor and decoder over Ably', () => {
     watcher.onEvent(watched.record);
     await watcherChannel.subscribe(watcher.receive);
 
-    const { serial: promptSerial } = await adaptor.send({ type: 'note', text: 'What is the weather?' });
+    const { serial: promptSerial } = await adapter.send({ type: 'note', text: 'What is the weather?' });
     if (promptSerial === undefined) throw new Error('send returned no serial');
     const { source, push, finish } = controlledStream<TestEvent>();
-    const piping = adaptor.pipe(source);
+    const piping = adapter.pipe(source);
     push({ type: 'text-start', id: 'm1' });
     push({ type: 'text-delta', id: 'm1', delta: 'The' });
     push({ type: 'text-delta', id: 'm1', delta: ' weather' });
@@ -284,8 +284,8 @@ describe('agent adaptor and decoder over Ably', () => {
     decoder.onEvent(recorder.record);
     await clientChannel.subscribe(decoder.receive);
 
-    const adaptor = createAgentAdaptor(pubsubClient().channels.get(name), createTestCodec());
-    const first = adaptor.newWriter();
+    const adapter = createAgentAdapter(pubsubClient().channels.get(name), createTestCodec());
+    const first = adapter.newWriter();
     first.write({ type: 'text-start', id: 'm1' });
     first.write({ type: 'text-delta', id: 'm1', delta: 'The weather' });
     first.write({ type: 'text-delta', id: 'm1', delta: ' is mild' });
@@ -294,7 +294,7 @@ describe('agent adaptor and decoder over Ably', () => {
     const { serial: closedOn, handoff } = await first.close();
 
     // The handoff is what a relay stores with its checkpoint.
-    const second = adaptor.adoptWriter(handoff);
+    const second = adapter.adoptWriter(handoff);
     second.write({ type: 'text-delta', id: 'm1', delta: ' today' });
     second.write({ type: 'text-delta', id: 'm1', delta: '.' });
     const carried = await second.flush();

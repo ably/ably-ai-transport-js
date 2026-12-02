@@ -11,15 +11,15 @@
 import type { Responses } from 'openai/resources/responses/responses';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { AgentAdaptor } from '../../../src/index.js';
-import { openaiAdaptor, openaiDecoder, type OpenAIEvent } from '../../../src/openai/index.js';
+import type { AgentAdapter } from '../../../src/index.js';
+import { openaiAdapter, openaiDecoder, type OpenAIEvent } from '../../../src/openai/index.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
 import { streamOf } from '../../helper/test-codec.js';
 import { at, decodedOf, textResponse, toolCallResponse } from '../../openai/codec/fixtures.js';
 import { createDeliveryRecorder, drainHistory } from '../helpers.js';
 
-const adaptorOn = (name: string): AgentAdaptor<OpenAIEvent> => openaiAdaptor(pubsubClient().channels.get(name));
+const adapterOn = (name: string): AgentAdapter<OpenAIEvent> => openaiAdapter(pubsubClient().channels.get(name));
 
 const completions = (deliveries: { event?: OpenAIEvent }[]): number =>
   deliveries.filter((d) => d.event?.type === 'response.completed').length;
@@ -29,7 +29,7 @@ describe('OpenAI codec over Ably', () => {
     closeAllClients();
   });
 
-  it('pipes a response through openaiAdaptor that openaiDecoder decodes event for event', async () => {
+  it('pipes a response through openaiAdapter that openaiDecoder decodes event for event', async () => {
     const name = uniqueChannelName('openai');
     const clientChannel = pubsubClient().channels.get(name);
     const decoder = openaiDecoder();
@@ -37,7 +37,7 @@ describe('OpenAI codec over Ably', () => {
     decoder.onEvent(recorder.record);
     await clientChannel.subscribe(decoder.receive);
 
-    await openaiAdaptor(pubsubClient().channels.get(name)).pipe(streamOf(...textResponse));
+    await openaiAdapter(pubsubClient().channels.get(name)).pipe(streamOf(...textResponse));
     await recorder.waitFor((d) => completions(d) === 1);
 
     expect(recorder.events()).toStrictEqual(decodedOf(textResponse));
@@ -45,7 +45,7 @@ describe('OpenAI codec over Ably', () => {
 
   it('streams a tool call, its output as input, and the answer, event for event', async () => {
     const name = uniqueChannelName('openai');
-    const agent = adaptorOn(name);
+    const agent = adapterOn(name);
     const clientChannel = pubsubClient().channels.get(name);
     const clientDecoder = openaiDecoder();
     const recorder = createDeliveryRecorder<OpenAIEvent>();
@@ -58,7 +58,7 @@ describe('OpenAI codec over Ably', () => {
     const items: Responses.ResponseInputItem[] = [
       { type: 'function_call_output', call_id: 'call_1', output: '{"temp":21}' },
     ];
-    const sent = await openaiAdaptor(clientChannel).send({ type: 'input', items });
+    const sent = await openaiAdapter(clientChannel).send({ type: 'input', items });
     const second = await agent.pipe(streamOf(...textResponse));
     await recorder.waitFor((d) => completions(d) === 2);
 
@@ -77,7 +77,7 @@ describe('OpenAI codec over Ably', () => {
     // body; a delta carries its text as the body and the rest of the event
     // under extras.ai.fields, since an append grows the body and carries
     // nothing else. A nested value travels as it is, so the logprobs array
-    // reads back as an array, with the adaptor's stream marker beside the
+    // reads back as an array, with the adapter's stream marker beside the
     // type on the deltas' message and nothing under extras.headers.
     const added = recorder.deliveries.find((d) => d.event?.type === 'response.output_item.added');
     expect(added?.message.data).toEqual(at(toolCallResponse, 1));
@@ -103,7 +103,7 @@ describe('OpenAI codec over Ably', () => {
 
   it('reads a finished response from history as the events the agent produced, with the text deltas joined', async () => {
     const name = uniqueChannelName('openai');
-    await adaptorOn(name).pipe(streamOf(...textResponse));
+    await adapterOn(name).pipe(streamOf(...textResponse));
 
     // Every event reads back as itself except the text deltas, which share
     // one message and come back as one delta carrying the joined text under
@@ -128,7 +128,7 @@ describe('OpenAI codec over Ably', () => {
     await clientChannel.subscribe(decoder.receive);
 
     // The first writer stops after the text's first delta.
-    const agent = adaptorOn(name);
+    const agent = adapterOn(name);
     const first = agent.newWriter();
     for (const event of textResponse.slice(0, 4)) first.write(event);
     const { handoff } = await first.close();

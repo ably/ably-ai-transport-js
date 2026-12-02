@@ -13,7 +13,7 @@ import type * as AI from 'ai';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import { createVercelCodec } from '../../src/vercel/codec/index.js';
-import { type AblyChatTransport, vercelAdaptor, vercelDecoder, type VercelEvent } from '../../src/vercel/index.js';
+import { type AblyChatTransport, vercelAdapter, vercelDecoder, type VercelEvent } from '../../src/vercel/index.js';
 import { createMockChannel } from '../helper/mock-channel.js';
 
 interface MyMetadata {
@@ -42,11 +42,11 @@ describe('Vercel UIMessage generic threading', () => {
     expect(codec).toBeDefined();
   });
 
-  it('types the events the adaptor publishes with the consumer’s message type', () => {
-    const adaptor = vercelAdaptor<MyMetadata, MyDataParts, MyTools>(createMockChannel());
-    type Input = Parameters<typeof adaptor.send>[0];
+  it('types the events the adapter publishes with the consumer’s message type', () => {
+    const adapter = vercelAdapter<MyMetadata, MyDataParts, MyTools>(createMockChannel());
+    type Input = Parameters<typeof adapter.send>[0];
     expectTypeOf<Extract<Input, { type: 'user-message' }>['message']>().toEqualTypeOf<MyMessage>();
-    expect(adaptor).toBeDefined();
+    expect(adapter).toBeDefined();
   });
 
   it('types the events the decoder delivers with the consumer’s message type', () => {

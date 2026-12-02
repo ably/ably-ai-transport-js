@@ -1,8 +1,8 @@
 import * as Ably from '@ably/pubsub-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { AgentAdaptor, MessageHeaders, WriterHandoff } from '../../../src/core/adaptor/index.js';
-import { createAgentAdaptor } from '../../../src/core/adaptor/index.js';
+import type { AgentAdapter, MessageHeaders, WriterHandoff } from '../../../src/core/adapter/index.js';
+import { createAgentAdapter } from '../../../src/core/adapter/index.js';
 import type { Codec } from '../../../src/core/codec/index.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { LogLevel, makeLogger } from '../../../src/logger.js';
@@ -49,21 +49,21 @@ const extrasOf = (message: Ably.Message | undefined): { ai?: Record<string, unkn
 
 describe('an event writer', () => {
   let channel: MockChannel;
-  let adaptor: AgentAdaptor<TestEvent>;
+  let adapter: AgentAdapter<TestEvent>;
 
   beforeEach(() => {
     channel = createMockChannel();
-    adaptor = createAgentAdaptor(channel, createTestCodec());
+    adapter = createAgentAdapter(channel, createTestCodec());
   });
 
   describe('write', () => {
     it('publishes nothing until its first write', () => {
-      adaptor.newWriter();
+      adapter.newWriter();
       expect(channel.publish).not.toHaveBeenCalled();
     });
 
     it('returns before the channel has acknowledged the event, and flush waits for it', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       const pending = Promise.withResolvers<Ably.PublishResult>();
       channel.publish.mockReturnValueOnce(pending.promise);
       writer.write({ type: 'note', text: 'hello' });
@@ -74,7 +74,7 @@ describe('an event writer', () => {
     });
 
     it("writes an event's messages after those of the events handed over before it", async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       const pending = Promise.withResolvers<Ably.PublishResult>();
       channel.publish.mockReturnValueOnce(pending.promise);
       writer.write({ type: 'note', text: 'one' });
@@ -87,7 +87,7 @@ describe('an event writer', () => {
     });
 
     it('appends the later deltas of a stream to the message its first delta opened', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       for (const text of ['a', 'b', 'c']) writer.write(delta(text));
       await expect(writer.flush()).resolves.toMatchObject({ serial: 'serial-1' });
       expect(channel.publishCalls).toMatchObject([{ data: 'a' }]);
@@ -98,7 +98,7 @@ describe('an event writer', () => {
     });
 
     it('sends a delta without waiting for the acknowledgement of the delta before it', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       const pending = Promise.withResolvers<Ably.UpdateDeleteResult>();
       writer.write(delta('a'));
       channel.appendMessage.mockReturnValueOnce(pending.promise);
@@ -111,7 +111,7 @@ describe('an event writer', () => {
     });
 
     it('publishes the end event only once every delta of its message is acknowledged', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       writer.write(delta('a'));
       const pending = Promise.withResolvers<Ably.UpdateDeleteResult>();
       channel.appendMessage.mockReturnValueOnce(pending.promise);
@@ -125,7 +125,7 @@ describe('an event writer', () => {
     });
 
     it('appends to the message of a stream it never ended when a later event reuses the key', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       writer.write(delta('a'));
       writer.write(start);
       writer.write(delta('b'));
@@ -139,9 +139,9 @@ describe('an event writer', () => {
     it('publishes what a pipe publishes for the same events', async () => {
       const events: TestEvent[] = [{ type: 'note', text: 'hi' }, ...textEvents('t1', 'a', 'b', 'c'), { type: 'ping' }];
       const piped = createMockChannel();
-      await createAgentAdaptor(piped, createTestCodec()).pipe(streamOf(...events));
+      await createAgentAdapter(piped, createTestCodec()).pipe(streamOf(...events));
 
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       for (const event of events) writer.write(event);
       await writer.close();
 
@@ -153,7 +153,7 @@ describe('an event writer', () => {
 
   describe('flush', () => {
     it('resolves with the serial of the message the last event landed on', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       await expect(writer.flush()).resolves.toMatchObject({ serial: undefined });
       writer.write({ type: 'ping' });
       await expect(writer.flush()).resolves.toMatchObject({ serial: undefined });
@@ -167,7 +167,7 @@ describe('an event writer', () => {
     });
 
     it('keeps the writer and its streams open, so a later delta carries on the same message', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       writer.write(delta('a'));
       const pending = Promise.withResolvers<Ably.UpdateDeleteResult>();
       channel.appendMessage.mockReturnValueOnce(pending.promise);
@@ -188,7 +188,7 @@ describe('an event writer', () => {
     });
 
     it('writes the events handed over after it once it settles', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       const pending = Promise.withResolvers<Ably.PublishResult>();
       channel.publish.mockReturnValueOnce(pending.promise);
       writer.write({ type: 'note', text: 'before' });
@@ -203,7 +203,7 @@ describe('an event writer', () => {
     });
 
     it('settles as close does once close has been called', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       writer.write(delta('a'));
       channel.appendMessage.mockRejectedValueOnce(channelError());
       writer.write(delta('b'));
@@ -216,7 +216,7 @@ describe('an event writer', () => {
 
   describe('close', () => {
     it('waits for the acks of what it wrote, publishes no end event, and resolves with the last serial', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       writer.write(start);
       writer.write(delta('a'));
       const pending = Promise.withResolvers<Ably.UpdateDeleteResult>();
@@ -231,12 +231,12 @@ describe('an event writer', () => {
     });
 
     it('resolves for a writer that wrote nothing', async () => {
-      await expect(adaptor.newWriter().close()).resolves.toMatchObject({ serial: undefined });
+      await expect(adapter.newWriter().close()).resolves.toMatchObject({ serial: undefined });
       expect(channel.publish).not.toHaveBeenCalled();
     });
 
     it('settles a second close as the first did, its failure included', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       writer.write(delta('a'));
       channel.appendMessage.mockRejectedValueOnce(channelError());
       writer.write(delta('b'));
@@ -253,7 +253,7 @@ describe('an event writer', () => {
     });
 
     it('throws StreamClosed at a write made after close was called, publishing nothing', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       const closed = writer.close();
       expect(() => {
         writer.write({ type: 'note', text: 'late' });
@@ -270,7 +270,7 @@ describe('an event writer', () => {
     });
 
     it('writes the events handed over before it first', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       const pending = Promise.withResolvers<Ably.PublishResult>();
       channel.publish.mockReturnValueOnce(pending.promise);
       writer.write({ type: 'note', text: 'one' });
@@ -285,7 +285,7 @@ describe('an event writer', () => {
 
   describe('await using', () => {
     it('closes the writer when the block is left, repairing what it wrote', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       {
         await using scoped = writer;
         scoped.write(delta('a'));
@@ -301,7 +301,7 @@ describe('an event writer', () => {
     it("throws a failed repair from the block's exit", async () => {
       let thrown: unknown;
       try {
-        await using writer = adaptor.newWriter();
+        await using writer = adapter.newWriter();
         writer.write(delta('a'));
         channel.appendMessage.mockRejectedValueOnce(channelError());
         writer.write(delta('b'));
@@ -315,7 +315,7 @@ describe('an event writer', () => {
 
   describe('abort', () => {
     it('rejects a waiting flush with OperationCancelled at once, and writes none of the events queued behind', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       const pending = Promise.withResolvers<Ably.PublishResult>();
       channel.publish.mockReturnValueOnce(pending.promise);
       writer.write({ type: 'note', text: 'one' });
@@ -336,7 +336,7 @@ describe('an event writer', () => {
     it('repairs no append that failed, and reports no failure for it', async () => {
       const logHandler = vi.fn();
       const logger = makeLogger({ logLevel: LogLevel.Error, logHandler });
-      const writer = createAgentAdaptor(channel, createTestCodec(), { logger }).newWriter();
+      const writer = createAgentAdapter(channel, createTestCodec(), { logger }).newWriter();
       writer.write(delta('a'));
       const pending = Promise.withResolvers<Ably.UpdateDeleteResult>();
       channel.appendMessage.mockReturnValueOnce(pending.promise);
@@ -352,7 +352,7 @@ describe('an event writer', () => {
     });
 
     it('throws StreamClosed at a later write, and rejects a later flush and close with OperationCancelled', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       writer.write(delta('a'));
       writer.abort();
       writer.abort();
@@ -368,7 +368,7 @@ describe('an event writer', () => {
     });
 
     it('goes on reporting the failure that stopped the writer before it', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       const refusal = channelError();
       channel.publish.mockRejectedValueOnce(refusal);
       writer.write({ type: 'note', text: 'one' });
@@ -381,7 +381,7 @@ describe('an event writer', () => {
     });
 
     it('leaves a close that has resolved resolved', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       writer.write(delta('a'));
       const closed = await writer.close();
       writer.abort();
@@ -392,7 +392,7 @@ describe('an event writer', () => {
       const pending = Promise.withResolvers<Ably.PublishResult>();
       channel.publish.mockReturnValueOnce(pending.promise);
       const leave = async (): Promise<void> => {
-        await using writer = adaptor.newWriter();
+        await using writer = adapter.newWriter();
         writer.write({ type: 'note', text: 'one' });
         writer.abort();
       };
@@ -400,7 +400,7 @@ describe('an event writer', () => {
     });
 
     it('ends no stream, so a writer that adopts the last handoff carries it on in the same message', async () => {
-      const first = adaptor.newWriter();
+      const first = adapter.newWriter();
       first.write(start);
       first.write(delta('Hel'));
       const { handoff } = await first.flush();
@@ -409,7 +409,7 @@ describe('an event writer', () => {
       await nextMacrotask();
       first.abort();
 
-      const second = adaptor.adoptWriter(handoff);
+      const second = adapter.adoptWriter(handoff);
       second.write(delta('!'));
       second.write(end);
       await expect(second.close()).resolves.toEqual({ serial: 'serial-3', handoff: { streams: [] } });
@@ -427,7 +427,7 @@ describe('an event writer', () => {
       const logger = makeLogger({ logLevel: LogLevel.Error, logHandler });
       const read = Promise.withResolvers<Ably.Message>();
       channel.getMessage.mockReturnValueOnce(read.promise);
-      const writer = createAgentAdaptor(channel, createTestCodec(), { logger }).adoptWriter({
+      const writer = createAgentAdapter(channel, createTestCodec(), { logger }).adoptWriter({
         streams: [{ key: 't1', serial: 'serial-9' }],
       });
       writer.write(delta('lo'));
@@ -449,7 +449,7 @@ describe('an event writer', () => {
     });
 
     it('drops an event handed over just before it, before any of its writes', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       writer.write({ type: 'note', text: 'one' });
       writer.abort();
       await nextMacrotask();
@@ -459,12 +459,12 @@ describe('an event writer', () => {
 
   describe('carrying on with a new writer, without the handoff', () => {
     it('publishes a later delta as a new message and ends it', async () => {
-      const first = adaptor.newWriter();
+      const first = adapter.newWriter();
       first.write(start);
       first.write(delta('a'));
       await first.close();
 
-      const second = adaptor.newWriter();
+      const second = adapter.newWriter();
       second.write(delta('b'));
       second.write(delta('c'));
       await expect(second.flush()).resolves.toMatchObject({ serial: 'serial-3' });
@@ -483,22 +483,22 @@ describe('an event writer', () => {
     });
 
     it('publishes an end event for a message whose deltas an earlier writer wrote', async () => {
-      const first = adaptor.newWriter();
+      const first = adapter.newWriter();
       first.write(delta('a'));
       await first.close();
 
-      const second = adaptor.newWriter();
+      const second = adapter.newWriter();
       second.write(end);
       await expect(second.close()).resolves.toMatchObject({ serial: 'serial-2' });
       expect(extrasOf(channel.publishCalls[1]).ai).not.toHaveProperty('ends');
     });
 
     it('throws at the call for an event that replaces a message the writer did not begin, publishing nothing', async () => {
-      const first = adaptor.newWriter();
+      const first = adapter.newWriter();
       first.write(delta('a'));
       await first.close();
 
-      const second = adaptor.newWriter();
+      const second = adapter.newWriter();
       expect(() => {
         second.write({ type: 'text-replace', id: 't1', text: 'z' });
       }).toThrowErrorInfo({
@@ -513,7 +513,7 @@ describe('an event writer', () => {
 
   describe('handoff', () => {
     it('names the streams left open, from flush and from close', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       writer.write(start);
       writer.write(delta('a'));
       await expect(writer.flush()).resolves.toEqual({
@@ -525,19 +525,19 @@ describe('an event writer', () => {
     });
 
     it('is empty for a writer that wrote nothing', async () => {
-      await expect(adaptor.newWriter().close()).resolves.toEqual({ serial: undefined, handoff: { streams: [] } });
+      await expect(adapter.newWriter().close()).resolves.toEqual({ serial: undefined, handoff: { streams: [] } });
     });
   });
 
   describe('adopting a writer’s open streams', () => {
     it('carries a stream on in the same message, from a handoff stored as JSON, and ends that message', async () => {
-      const first = adaptor.newWriter();
+      const first = adapter.newWriter();
       first.write(start);
       first.write(delta('Hel'));
       const { handoff } = await first.close();
 
       // eslint-disable-next-line unicorn/prefer-structured-clone -- the round trip through JSON is the point: a handoff is stored as JSON
-      const second = adaptor.adoptWriter(JSON.parse(JSON.stringify(handoff)) as typeof handoff);
+      const second = adapter.adoptWriter(JSON.parse(JSON.stringify(handoff)) as typeof handoff);
       second.write(delta('lo'));
       second.write(end);
       await expect(second.close()).resolves.toEqual({ serial: 'serial-3', handoff: { streams: [] } });
@@ -549,7 +549,7 @@ describe('an event writer', () => {
     });
 
     it('gives the same writer as newWriter for an empty handoff', async () => {
-      const writer = adaptor.adoptWriter({ streams: [] });
+      const writer = adapter.adoptWriter({ streams: [] });
       writer.write(delta('a'));
       await expect(writer.close()).resolves.toEqual({
         serial: 'serial-1',
@@ -561,7 +561,7 @@ describe('an event writer', () => {
     it('stops with the channel’s error when it cannot read an adopted message back', async () => {
       const refusal = channelError();
       channel.getMessage.mockRejectedValueOnce(refusal);
-      const writer = adaptor.adoptWriter({ streams: [{ key: 't1', serial: 'serial-9' }] });
+      const writer = adapter.adoptWriter({ streams: [{ key: 't1', serial: 'serial-9' }] });
       writer.write(delta('lo'));
       await expect(writer.flush()).rejects.toBe(refusal);
       expect(channel.appendMessage).not.toHaveBeenCalled();
@@ -582,13 +582,13 @@ describe('an event writer', () => {
       // eslint-disable-next-line unicorn/no-null -- a handoff read back from JSON can be null
       ['null', null],
     ])('throws InvalidArgument for a handoff with %s', (_what, handoff) => {
-      expect(() => adaptor.adoptWriter(handoff as unknown as WriterHandoff)).toThrowErrorInfoWithCode(
+      expect(() => adapter.adoptWriter(handoff as unknown as WriterHandoff)).toThrowErrorInfoWithCode(
         ErrorCode.InvalidArgument,
       );
     });
 
     it('throws InvalidArgument when the handoff names a stream and the channel cannot read a message', () => {
-      const unreadable = createAgentAdaptor(
+      const unreadable = createAgentAdapter(
         { publish: channel.publish, appendMessage: channel.appendMessage, updateMessage: channel.updateMessage },
         createTestCodec(),
       );
@@ -601,7 +601,7 @@ describe('an event writer', () => {
 
     it("throws InvalidArgument for a header Ably would not store, naming adoptWriter's operation", () => {
       expect(() =>
-        adaptor.adoptWriter({ streams: [] }, { headers: { meta: { nested: true } } as unknown as MessageHeaders }),
+        adapter.adoptWriter({ streams: [] }, { headers: { meta: { nested: true } } as unknown as MessageHeaders }),
       ).toThrowErrorInfo({
         code: ErrorCode.InvalidArgument,
         message: "unable to adopt writer; header 'meta' is not a string, number, boolean or null",
@@ -611,7 +611,7 @@ describe('an event writer', () => {
 
   describe('an event that cannot be written', () => {
     it("throws the codec's own InvalidArgument at the call", () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       expect(() => {
         writer.write(rogue);
       }).toThrowErrorInfo({
@@ -631,7 +631,7 @@ describe('an event writer', () => {
         },
         decode: () => [],
       };
-      const writer = createAgentAdaptor(channel, throwing).newWriter();
+      const writer = createAgentAdapter(channel, throwing).newWriter();
       expect(() => {
         writer.write({ type: 'note', text: 'x' });
       }).toThrowErrorInfo({
@@ -647,7 +647,7 @@ describe('an event writer', () => {
         encode: () => [{ message: { name: 'chat', data: 'x', extras: { ai: { codec: 'misnamed', type: 'note' } } } }],
         decode: () => [],
       };
-      const writer = createAgentAdaptor(channel, misnamed).newWriter();
+      const writer = createAgentAdapter(channel, misnamed).newWriter();
       expect(() => {
         writer.write({ type: 'note', text: 'x' });
       }).toThrowErrorInfo({
@@ -666,7 +666,7 @@ describe('an event writer', () => {
         ],
         decode: () => [],
       };
-      const writer = createAgentAdaptor(channel, keyed).newWriter();
+      const writer = createAgentAdapter(channel, keyed).newWriter();
       writer.write({ type: 'note', text: 'one' });
       expect(() => {
         writer.write({ type: 'note', text: 'two' });
@@ -679,7 +679,7 @@ describe('an event writer', () => {
     });
 
     it('leaves the writer running, and the events around it are written', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       writer.write({ type: 'note', text: 'one' });
       expect(() => {
         writer.write(rogue);
@@ -692,7 +692,7 @@ describe('an event writer', () => {
     it('is logged with no event content', () => {
       const logHandler = vi.fn();
       const logger = makeLogger({ logLevel: LogLevel.Error, logHandler });
-      const writer = createAgentAdaptor(channel, createTestCodec(), { logger }).newWriter();
+      const writer = createAgentAdapter(channel, createTestCodec(), { logger }).newWriter();
       expect(() => {
         writer.write(rogue);
       }).toThrowErrorInfoWithCode(ErrorCode.InvalidArgument);
@@ -706,7 +706,7 @@ describe('an event writer', () => {
 
   describe('a failure to deliver', () => {
     it("stops the writer with the channel's error, as thrown, when the channel refuses a publish", async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       const refusal = channelError();
       channel.publish.mockRejectedValueOnce(refusal);
       writer.write({ type: 'note', text: 'one' });
@@ -719,7 +719,7 @@ describe('an event writer', () => {
     });
 
     it('stops the writer with the capability error the channel threw', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       const denied = new Ably.ErrorInfo('denied', ErrorCode.InsufficientCapability, 401);
       channel.publish.mockRejectedValueOnce(denied);
       writer.write({ type: 'note', text: 'one' });
@@ -727,7 +727,7 @@ describe('an event writer', () => {
     });
 
     it('wraps a failure that is not an ErrorInfo, so the writer always reports one', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       channel.publish.mockRejectedValueOnce(new Error('socket closed'));
       writer.write({ type: 'note', text: 'one' });
       await expect(writer.flush()).rejects.toBeErrorInfo({
@@ -737,7 +737,7 @@ describe('an event writer', () => {
     });
 
     it("stops the writer with the channel's error, as thrown, when the channel refuses a replacement", async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       writer.write(delta('a'));
       const refusal = channelError();
       channel.updateMessage.mockRejectedValueOnce(refusal);
@@ -746,7 +746,7 @@ describe('an event writer', () => {
     });
 
     it('does not write the events queued behind the write that failed', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       const refusal = channelError();
       channel.publish.mockRejectedValueOnce(refusal);
       writer.write({ type: 'note', text: 'one' });
@@ -756,7 +756,7 @@ describe('an event writer', () => {
     });
 
     it('stops the writer when the repair before an end event fails, and publishes no end event', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       writer.write(delta('a'));
       channel.appendMessage.mockRejectedValueOnce(channelError());
       writer.write(delta('b'));
@@ -774,7 +774,7 @@ describe('an event writer', () => {
     });
 
     it("stops the writer when a flush's repair fails", async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       writer.write(delta('a'));
       channel.appendMessage.mockRejectedValueOnce(channelError());
       writer.write(delta('b'));
@@ -794,7 +794,7 @@ describe('an event writer', () => {
     it('is logged once, with no event content', async () => {
       const logHandler = vi.fn();
       const logger = makeLogger({ logLevel: LogLevel.Error, logHandler });
-      const writer = createAgentAdaptor(channel, createTestCodec(), { logger }).newWriter();
+      const writer = createAgentAdapter(channel, createTestCodec(), { logger }).newWriter();
       channel.publish.mockRejectedValueOnce(channelError());
       writer.write({ type: 'note', text: 'private text' });
       await expect(writer.flush()).rejects.toBeErrorInfoWithCode(50000);
@@ -810,7 +810,7 @@ describe('an event writer', () => {
 
   describe('repair', () => {
     it('repairs a delta the channel did not acknowledge before the end event', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       writer.write(delta('a'));
       channel.appendMessage.mockRejectedValueOnce(channelError());
       writer.write(delta('b'));
@@ -821,7 +821,7 @@ describe('an event writer', () => {
     });
 
     it('repairs a delta the channel did not acknowledge when it closes', async () => {
-      const writer = adaptor.newWriter();
+      const writer = adapter.newWriter();
       writer.write(delta('a'));
       channel.appendMessage.mockRejectedValueOnce(channelError());
       writer.write(delta('b'));
@@ -831,8 +831,8 @@ describe('an event writer', () => {
   });
 
   describe('headers', () => {
-    it("lays the writer's headers over the adaptor's defaults on every message", async () => {
-      const withDefaults = createAgentAdaptor(channel, createTestCodec(), { headers: { a: 'default', b: 'default' } });
+    it("lays the writer's headers over the adapter's defaults on every message", async () => {
+      const withDefaults = createAgentAdapter(channel, createTestCodec(), { headers: { a: 'default', b: 'default' } });
       const writer = withDefaults.newWriter({ headers: { b: 'writer' } });
       writer.write(delta('a'));
       writer.write(delta('b'));
@@ -846,7 +846,7 @@ describe('an event writer', () => {
     it('throws InvalidArgument for a header Ably would not store', () => {
       // CAST: deliberately outside MessageHeaders to exercise the runtime check.
       const headers = { meta: { nested: true } } as unknown as MessageHeaders;
-      expect(() => adaptor.newWriter({ headers })).toThrowErrorInfo({
+      expect(() => adapter.newWriter({ headers })).toThrowErrorInfo({
         code: ErrorCode.InvalidArgument,
         message: "unable to create writer; header 'meta' is not a string, number, boolean or null",
       });

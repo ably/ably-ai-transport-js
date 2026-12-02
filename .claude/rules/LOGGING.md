@@ -32,12 +32,12 @@ Levels are hierarchical. Setting the level to `Debug` suppresses `Trace` but sho
 
 ## Logger Initialization and Propagation
 
-Create the logger once in the top-level component a consumer creates (an adaptor, a decoder), then propagate it down via constructor injection. Use `withContext` to add identifying metadata at each layer:
+Create the logger once in the top-level component a consumer creates (an adapter, a decoder), then propagate it down via constructor injection. Use `withContext` to add identifying metadata at each layer:
 
 ```ts
-// Top level — an adaptor always resolves a logger, defaulting to Silent
+// Top level — an adapter always resolves a logger, defaulting to Silent
 this._logger = (options.logger ?? makeLogger({ logLevel: LogLevel.Silent })).withContext({
-  component: 'AgentAdaptor',
+  component: 'AgentAdapter',
 });
 
 // Passed to child components — always the resolved logger, so context
@@ -62,7 +62,7 @@ The logger delegates to a `LogHandler` function. A default `consoleLogger` is pr
 type LogHandler = (message: string, level: LogLevel, context?: LogContext) => void;
 ```
 
-`src/core/adaptor/pipe-writer.ts` is the reference implementation to copy
+`src/core/adapter/pipe-writer.ts` is the reference implementation to copy
 from. The examples below are deliberately generic (`DefaultFoo.bar()`) so they
 cannot drift against a rename — read the real strings off the code, not from
 here.
@@ -78,7 +78,7 @@ The default console logger formats as:
 Log messages follow the pattern `ClassName.methodName(); <description>`.
 Prefix with the component a reader would name: the class where one backs the
 component (`DefaultDecoderCore.`), the public component name where a factory
-composes an object literal (`AgentAdaptor.`, `PipeWriter.`), and the bare
+composes an object literal (`AgentAdapter.`, `PipeWriter.`), and the bare
 function name for a standalone helper (`pipeStream`, `pipeEach`).
 
 ```ts

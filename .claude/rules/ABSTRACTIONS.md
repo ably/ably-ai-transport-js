@@ -4,7 +4,7 @@
 
 The generic layer lives in `src/core/`. Each provider lives in its own
 directory (`src/vercel/`, `src/openai/`, …): its row table under a `codec/`
-subdirectory, and beside it the adaptor and decoder factories that wrap that
+subdirectory, and beside it the adapter and decoder factories that wrap that
 codec. A provider directory may depend on the generic layer and on its own
 provider SDK, never on another provider. It may also hold an adapter to its
 provider's own client framework, in a subdirectory of its own
@@ -20,11 +20,11 @@ point rather than changing an existing one.
 
 | Entry point                    | Purpose                                                                                                         | Peer deps                             |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| `@ably/ai-transport`           | The agent adaptor, the decoder, the codec contract and the `defineCodec` builder                                | a Pub/Sub client                      |
-| `@ably/ai-transport/vercel`    | An adaptor and a decoder over the Vercel AI SDK's `UIMessageChunk`s, and a `useChat` transport over the decoder | a Pub/Sub client, `ai`                |
-| `@ably/ai-transport/openai`    | An adaptor and a decoder over OpenAI Responses stream events                                                    | a Pub/Sub client, `openai`            |
-| `@ably/ai-transport/ag-ui`     | An adaptor and a decoder over AG-UI events                                                                      | a Pub/Sub client, `@ag-ui/core`       |
-| `@ably/ai-transport/anthropic` | An adaptor and a decoder over Anthropic Messages stream events                                                  | a Pub/Sub client, `@anthropic-ai/sdk` |
+| `@ably/ai-transport`           | The agent adapter, the decoder, the codec contract and the `defineCodec` builder                                | a Pub/Sub client                      |
+| `@ably/ai-transport/vercel`    | An adapter and a decoder over the Vercel AI SDK's `UIMessageChunk`s, and a `useChat` transport over the decoder | a Pub/Sub client, `ai`                |
+| `@ably/ai-transport/openai`    | An adapter and a decoder over OpenAI Responses stream events                                                    | a Pub/Sub client, `openai`            |
+| `@ably/ai-transport/ag-ui`     | An adapter and a decoder over AG-UI events                                                                      | a Pub/Sub client, `@ag-ui/core`       |
+| `@ably/ai-transport/anthropic` | An adapter and a decoder over Anthropic Messages stream events                                                  | a Pub/Sub client, `@anthropic-ai/sdk` |
 
 Each row's Purpose is a summary, not a symbol list. The entry point's own
 `index.ts` is the authoritative list.
@@ -46,24 +46,24 @@ preserve.
 
 - **Generic layer** (`src/core/`) defines the codec contract
   (`src/core/codec/codec.ts`), the `defineCodec` builder (`src/core/codec/`),
-  the agent adaptor with its event writer, codec sink, pipe writer and
-  message streams (`src/core/adaptor/`), and the decoder with its core
+  the agent adapter with its event writer, codec sink, pipe writer and
+  message streams (`src/core/adapter/`), and the decoder with its core
   (`src/core/decoder/`). It is framework-agnostic and
   knows nothing about any provider's wire types (Vercel's `UIMessageChunk`,
   OpenAI's `ResponseStreamEvent`). Of what a codec writes it reads only three
   things: the decoder filters on the message name and `extras.ai.codec`, which
   every codec writes as its own `name` and `id`, and the builder reads its own
-  `type` to pick a row. The adaptor's pipe writer writes two fields of its own
+  `type` to pick a row. The adapter's pipe writer writes two fields of its own
   under `extras.ai`, `stream` and `ends`, which the decoder core reads and no
   codec does.
 
 - **Codec layer** (`src/vercel/`, `src/openai/`, …) is one codec per provider,
   a row table built with `defineCodec` against that provider's own types, and
-  the adaptor and decoder factories over it, and, where the provider's client
+  the adapter and decoder factories over it, and, where the provider's client
   framework needs one, an adapter to that framework (see Layout).
 
 The application owns the channel. It gets an `Ably.RealtimeChannel` from
-its Pub/Sub client, hands it to an adaptor on the agent side, and on the client side
+its Pub/Sub client, hands it to an adapter on the agent side, and on the client side
 subscribes to it with `channel.subscribe(decoder.receive)` and pages its
 history through `decoder.decode`. No part of the SDK resolves a channel or
 holds a client. The one part that attaches and detaches a channel is the
@@ -74,11 +74,11 @@ attaches the channel when nothing has, and `close()` detaches only a channel
 its own read attached, so the next reader attaches it again and reads history
 from there. A channel the application attached stays attached.
 
-Codec, adaptor and decoder are distinct. The **codec** owns the wire format:
+Codec, adapter and decoder are distinct. The **codec** owns the wire format:
 which Ably message an event becomes, whether that message is a publish, an
 append or an update, which stream key it belongs to, and which keys it ends,
 and the event each message decodes back to. It holds no state. The **agent
-adaptor** owns writing: the per-writer key table, sending appends and repairing
+adapter** owns writing: the per-writer key table, sending appends and repairing
 a failed one. The **decoder** owns reading: the per-serial state the
 platform's append model forces on a reader, and the filter that keeps other
 messages away from the codec. One rule of the key table shapes every codec's
@@ -92,7 +92,7 @@ message the start event's row cannot decode. With the deltas alone sharing a
 message, history and a late joiner decode the sequence the agent produced, the
 one permitted collapse being consecutive deltas arriving as fewer, larger ones.
 No codec row puts `publish:` on an opener or `append:` on a closer; `publish:`
-under a key is for a message a later `update` replaces. **Neither the adaptor
+under a key is for a message a later `update` replaces. **Neither the adapter
 nor the decoder holds conversation state.**
 Merging an event stream into messages is the application's job, through the
 provider's own reducer, and no reducer or projection contract lives in
@@ -108,7 +108,7 @@ codec wraps each into the zero- or one-element array the `Codec` contract
 speaks. The contract itself is `encode(event): EncodedMessage[]` and
 `decode(message): E[]`, so a hand-written codec can split a payload that is
 too large for one message or fold one message into several events; the
-adaptor writes an event's messages in order, and the decoder returns one
+adapter writes an event's messages in order, and the decoder returns one
 delivery per decoded event, with one `event: undefined` delivery for a message
 that decodes to nothing. No shipped codec uses that room.
 The places the wire departs from one-to-one are the platform's. A late joiner's
@@ -122,7 +122,7 @@ wrote, each carrying more text. The window is the publishing client's
 `appendRollupWindow` transport param, and 0 gives one delivery per append.
 A message stream sends appends as they arrive, and the pipe writer waits only
 before the message that ends a stream, so a closer is never rolled up with, or
-delivered ahead of, the delta before it (`src/core/adaptor/pipe-writer.ts`).
+delivered ahead of, the delta before it (`src/core/adapter/pipe-writer.ts`).
 
 **Wire curation belongs to the codec, at encode.** Every type in the codec's
 event union has a row. A row that returns `undefined` keeps its event off the
@@ -132,10 +132,10 @@ leaking onto the channel or vanishing. The row table's type makes a missing
 row a compile error, so the throw is for a type the provider adds after the
 codec was written.
 
-## The adaptor and decoder surface
+## The adapter and decoder surface
 
-`createAgentAdaptor(channel, codec, { logger?, headers? })`, or a provider's
-`vercelAdaptor(channel)` and its siblings, returns an adaptor with four
+`createAgentAdapter(channel, codec, { logger?, headers? })`, or a provider's
+`vercelAdapter(channel)` and its siblings, returns an adapter with four
 operations. One is the primitive for a stream of events, two are loops over
 it, and `send` publishes one whole message and uses none. `newWriter` gives
 out an event writer, the one thing that writes a stream of events: it owns the
@@ -160,7 +160,7 @@ handoff with nothing more from the old writer reaching the channel. A new writer
 stream's later events without the handoff has no key table to append under,
 so it opens a new message and the first stays open on every decoder. A stream
 stays open in a writer until its closer is written
-(`src/core/adaptor/event-writer.ts`). `pipeEach` gives an event writer
+(`src/core/adapter/event-writer.ts`). `pipeEach` gives an event writer
 each event a stream or async iterable yields, reading the next only when the
 loop asks for it, and flushes the writer on every exit, leaving the loop early
 included. `pipe` is `pipeEach` run to its end, resolving with the serial of
@@ -176,7 +176,7 @@ writer's own failure, the channel's error as it threw it, both come from the
 same step. Like the Pub/Sub message stream, the writer passes a channel's
 error through rather than wrapping it, so nothing has to tell the channel's
 errors from the writer's own, which codes cannot do. See the module doc
-comment on `src/core/adaptor/agent-adaptor.ts` for the current contract.
+comment on `src/core/adapter/agent-adapter.ts` for the current contract.
 
 `createDecoder(codec)`, or a provider's `vercelDecoder()` and its siblings,
 returns a decoder. `receive` is a bound arrow property for
@@ -196,7 +196,7 @@ The application always sees the raw message and decides for itself.
 
 ## Composition, not inheritance
 
-The adaptor and the decoder are assembled from parts, not class hierarchies.
+The adapter and the decoder are assembled from parts, not class hierarchies.
 An event writer composes a sink, which turns each event into channel writes.
 The codec sink composes the codec, the writer's headers and a pipe writer; a
 pipe writer composes the key table from a codec's stream keys to message
@@ -211,10 +211,10 @@ The split follows what a part's state is scoped to. One message's pending
 appends and content live in its message stream; the live keys of one event
 writer, a pipe's included, live in its pipe writer; the event writer itself
 holds only the order of its writes and whether it has stopped or closed, so an
-adaptor holds none of its own and needs no `close`. State scoped to a
+adapter holds none of its own and needs no `close`. State scoped to a
 channel's reader (the decoder core's table of the streams in flight, opened by
 the writer's `stream` marker and freed by its `ends` marker) lives in the
-decoder. A codec holds no state, so one codec value serves every adaptor and
+decoder. A codec holds no state, so one codec value serves every adapter and
 decoder that uses it.
 
 The split also follows what outlives the codec. Streaming patches, which
@@ -222,7 +222,7 @@ mutate one message per response through the Pub/Sub SDK's message stream, are
 to replace the codec. The codec, the codec sink, the pipe writer's key table
 and markers, and the decoder core's stream tracking are the codec's wire
 format and go with it; the message stream here stands in for the SDK's and
-gives way to it; the event writer, the pipe drivers and the adaptor's surface
+gives way to it; the event writer, the pipe drivers and the adapter's surface
 stay. So nothing that stays reads a codec's stream keys or markers: the event
 writer reaches them only through its sink, and a sink of another kind takes
 the codec sink's place.
@@ -281,18 +281,18 @@ wire up the internal classes. Consumers never call `new Default*` directly.
 ### Classes vs plain functions
 
 - **Class** when a component holds state, manages subscriptions, or has a
-  lifecycle (construct/dispose): the adaptor, the decoder and the parts they
+  lifecycle (construct/dispose): the adapter, the decoder and the parts they
   compose.
 - **Plain function** for stateless transformations, one-shot utilities, and a
   codec row's encode and decode. Input in, output out, no retained state.
 
 ## Summary of principles
 
-1. **Generic-vs-codec split.** The adaptor, the decoder and the builder know
+1. **Generic-vs-codec split.** The adapter, the decoder and the builder know
    nothing about any specific provider; each codec (Vercel, OpenAI, …) is a
    row table over its provider's own types.
-2. **Codec, adaptor and decoder separation.** The codec owns the wire format
-   and holds no state; the adaptor owns writing and the per-writer key table;
+2. **Codec, adapter and decoder separation.** The codec owns the wire format
+   and holds no state; the adapter owns writing and the per-writer key table;
    the decoder owns the per-serial reading state. The application owns the
    channel. None holds conversation state.
 3. **The builder is one-to-one.** A row's encode and decode each map one to
@@ -304,7 +304,7 @@ wire up the internal classes. Consumers never call `new Default*` directly.
 5. **Composition, not inheritance.** Compose features; no class hierarchies.
 6. **Interface-first.** Public contracts are interfaces; implementations are
    internal `Default*` classes, exposed via factory functions.
-7. **The adaptor owns two wire fields, and the codec three, all under
+7. **The adapter owns two wire fields, and the codec three, all under
    `extras.ai`, plus the message name.** A row speaks in `data`, `fields` and `headers`: a plain
    publish carries the event in `data`, and a message that is appended to
    carries the appended text in `data` and the event's other fields in
@@ -317,7 +317,7 @@ wire up the internal classes. Consumers never call `new Default*` directly.
    since Ably keeps the last write's name and extras; a decoder reads both
    off the codec and skips any message that carries another. The builder
    does this for every row, and a hand-written codec must do it itself. The
-   adaptor's pipe writer stamps `extras.ai.stream` on every
+   adapter's pipe writer stamps `extras.ai.stream` on every
    write under a live key, so a stream's message carries it however it is
    read back, and `extras.ai.ends`, the serial it ends, on the message that
    ends one; the decoder core reads both to know which messages to remember
@@ -326,12 +326,12 @@ wire up the internal classes. Consumers never call `new Default*` directly.
    row writes it only to expose a field there on purpose. Ably admits only a
    flat map of string, number, boolean and null values under it (error 40032
    otherwise), so the row property is typed to that and written as given; the
-   builder translates and checks nothing. The adaptor adds its default
+   builder translates and checks nothing. The adapter adds its default
    headers and the headers of the call that publishes, or of the event
    writer it opened, those over the defaults, and prefers the row's over both
    where they name a key, so a
    row keeps a header it writes and its `decode` sees the merged map
-   (`src/core/adaptor/headers.ts`), since the wire cannot tell a caller's
+   (`src/core/adapter/headers.ts`), since the wire cannot tell a caller's
    headers from the row's; the shipped codecs rebuild events from `fields` and
    never spread `headers`. A `type`
    key in `fields` travels like any other, and the type the builder matched
@@ -342,7 +342,7 @@ wire up the internal classes. Consumers never call `new Default*` directly.
 9. **Self-contained features.** Each manages its own subscriptions, state, and
    cleanup.
 10. **The application owns the channel.** The SDK never resolves or
-    configures a channel and never holds a client. An adaptor takes a channel
+    configures a channel and never holds a client. An adapter takes a channel
     to write to and a decoder takes messages, so the application chooses the
     channel's options and lifecycle with its Pub/Sub client and can use the
     same channel for its own messages. The `useChat` transport is the one part

@@ -43,8 +43,8 @@ import type { Logger } from '../../logger.js';
 import { errorCause, errorMessage } from '../../utils.js';
 
 /**
- * One event, once the adaptor has written it: what a `pipeEach` loop is
- * handed. Written means the adaptor accepted the event and made the writes
+ * One event, once the adapter has written it: what a `pipeEach` loop is
+ * handed. Written means the adapter accepted the event and made the writes
  * its codec asked for, not that anything reached the channel or was
  * acknowledged: the event may have published a message, appended to or
  * updated a stream's message, or, when the codec keeps it off the channel,
@@ -161,7 +161,7 @@ export type Attempt<E> =
 /**
  * What a new writer needs to carry on the streams a writer left open, in the
  * same messages: the writer's {@link EventWriterResult.handoff}, given to the
- * adaptor's `adoptWriter`. It is plain JSON, so a caller can store it with a
+ * adapter's `adoptWriter`. It is plain JSON, so a caller can store it with a
  * checkpoint and adopt it in another process. Treat it as opaque.
  */
 export interface WriterHandoff {
@@ -180,7 +180,7 @@ export interface EventWriterResult {
   serial: string | undefined;
   /**
    * The streams the writer has open once everything written is on the
-   * channel. A writer the adaptor's `adoptWriter` opens from it carries them
+   * channel. A writer the adapter's `adoptWriter` opens from it carries them
    * on in the same messages, so each stream stays on one serial and its end
    * event ends that serial. Store it beside the progress you record.
    */
@@ -188,7 +188,7 @@ export interface EventWriterResult {
 }
 
 /**
- * Writes one caller's events on a channel, through the adaptor's codec, with
+ * Writes one caller's events on a channel, through the adapter's codec, with
  * one key table for its life. Disposable, so `await using` closes it as
  * {@link EventWriter.close} does.
  * @template E - The codec's event union.
@@ -231,7 +231,7 @@ export interface EventWriter<E> extends AsyncDisposable {
   /**
    * Stop the writer. It does what {@link EventWriter.flush} does, and then
    * refuses every later `write`. It ends no stream: subscribers see a stream
-   * that was part-way through stay open, and a writer the adaptor's
+   * that was part-way through stay open, and a writer the adapter's
    * `adoptWriter` opens from the handoff carries it on in the same message,
    * so a subscriber decodes the same events, on the same serial, as from one
    * writer. Await `close` before writing through the new writer, or its writes

@@ -1,8 +1,8 @@
 import * as Ably from '@ably/pubsub-core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { createCodecSink } from '../../../src/core/adaptor/codec-sink.js';
-import { createPipeWriter } from '../../../src/core/adaptor/pipe-writer.js';
+import { createCodecSink } from '../../../src/core/adapter/codec-sink.js';
+import { createPipeWriter } from '../../../src/core/adapter/pipe-writer.js';
 import type { Codec } from '../../../src/core/codec/index.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { createMockChannel, type MockChannel } from '../../helper/mock-channel.js';

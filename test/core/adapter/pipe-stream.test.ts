@@ -1,17 +1,17 @@
 import * as Ably from '@ably/pubsub-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createCodecSink } from '../../../src/core/adaptor/codec-sink.js';
-import { createEventWriter, type WrittenEvent } from '../../../src/core/adaptor/event-writer.js';
-import type { MessageHeaders } from '../../../src/core/adaptor/headers.js';
+import { createCodecSink } from '../../../src/core/adapter/codec-sink.js';
+import { createEventWriter, type WrittenEvent } from '../../../src/core/adapter/event-writer.js';
+import type { MessageHeaders } from '../../../src/core/adapter/headers.js';
 import {
   pipeEach as pipeEachDriver,
   type PipeResult,
   type PipeSource,
   pipeStream as pipeStreamDriver,
-} from '../../../src/core/adaptor/pipe-stream.js';
-import type { PipeWriter } from '../../../src/core/adaptor/pipe-writer.js';
-import { createPipeWriter } from '../../../src/core/adaptor/pipe-writer.js';
+} from '../../../src/core/adapter/pipe-stream.js';
+import type { PipeWriter } from '../../../src/core/adapter/pipe-writer.js';
+import { createPipeWriter } from '../../../src/core/adapter/pipe-writer.js';
 import type { Codec } from '../../../src/core/codec/index.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { type Logger, LogLevel, makeLogger } from '../../../src/logger.js';
@@ -38,7 +38,7 @@ interface PipeTestOptions {
 
 /**
  * Run `pipeStream` through an event writer opened over `writer`, as the
- * adaptor composes them for a `pipe` call.
+ * adapter composes them for a `pipe` call.
  * @param source - The events to pipe.
  * @param codec - The event writer's codec.
  * @param writer - The pipe writer the event writer holds.
@@ -56,7 +56,7 @@ const pipeStream = async <E>(
 };
 
 /**
- * Run `pipeEach` through an event writer opened over `writer`, as the adaptor
+ * Run `pipeEach` through an event writer opened over `writer`, as the adapter
  * composes them for a `pipeEach` call.
  * @param source - The events to pipe.
  * @param codec - The event writer's codec.
@@ -143,7 +143,7 @@ describe('pipeStream', () => {
       // The start, the message the first delta opens, the end and the note are
       // publishes; only the second delta is an append.
       expect(result).toEqual({ lastPublishSerial: 'serial-4', serial: 'serial-4' });
-      // The deltas' writes carry the adaptor's stream marker and the end
+      // The deltas' writes carry the adapter's stream marker and the end
       // names the message it ends; the start and the note carry neither.
       expect(channel.publishCalls.map((m) => m.extras as unknown)).toEqual([
         { ai: { codec: 'test-codec', type: 'text-start', fields: { id: 'm1' } } },

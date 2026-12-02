@@ -20,7 +20,7 @@ An adapter to a provider's client framework is also tested through that framewor
 
 ### Style
 
-- Mock the channel rather than the Ably SDK; shared mocks live in `test/helper/`. `test/helper/mock-channel.ts` is the channel an adaptor writes to: it records publishes, appends and updates. A decoder takes messages, not a channel, so a decoder test hands it fixture messages directly. The `useChat` transport reads the channel it is handed, so its suites get one from `test/vercel/chat-transport/fixtures.ts` that serves history and live delivery and moves through its states as ably-js does. `test/helper/test-codec.ts` is a `defineCodec` codec that belongs to no provider.
+- Mock the channel rather than the Ably SDK; shared mocks live in `test/helper/`. `test/helper/mock-channel.ts` is the channel an adapter writes to: it records publishes, appends and updates. A decoder takes messages, not a channel, so a decoder test hands it fixture messages directly. The `useChat` transport reads the channel it is handed, so its suites get one from `test/vercel/chat-transport/fixtures.ts` that serves history and live delivery and moves through its states as ably-js does. `test/helper/test-codec.ts` is a `defineCodec` codec that belongs to no provider.
 - An adapter's backend is replaced at `fetch` with `vi.stubGlobal`, undone in `afterEach`.
 - A codec suite round-trips through `test/helper/wire.ts`, which turns what the codec encoded into the inbound messages a subscriber would receive, with the serial bookkeeping the pipe writer does on a real channel, and decodes them back through a fresh decoder core on each call, since a codec holds no state of its own.
 - `flushMicrotasks()` or a `setImmediate` hop (`nextMacrotask()`) to let async work run; never a clock in a test.
@@ -41,9 +41,9 @@ Prove the system works over real Ably. Don't duplicate unit-test edge cases. Eac
 
 Integration tests are written at three levels:
 
-- **Codec level** (`test/integration/vercel/`, `test/integration/openai/`, `test/integration/ag-ui/`): a provider's fixture stream piped through an adaptor over that codec and decoded by a decoder subscribed to a real channel. Where the provider has a reducer, the decoded sequence is folded with it, which is the proof the wire is one the provider accepts.
-- **Adaptor and decoder level** (`test/integration/core/`): send, both pipes, an event writer, live and late subscription, history, foreign messages and repair over a real channel, with the test codec so nothing on screen belongs to a provider.
-- **Adapter level** (`test/integration/vercel/chat-transport.integration.test.ts`): the `useChat` transport against a stubbed backend and an agent piping through `vercelAdaptor`, over a real channel.
+- **Codec level** (`test/integration/vercel/`, `test/integration/openai/`, `test/integration/ag-ui/`): a provider's fixture stream piped through an adapter over that codec and decoded by a decoder subscribed to a real channel. Where the provider has a reducer, the decoded sequence is folded with it, which is the proof the wire is one the provider accepts.
+- **Adapter and decoder level** (`test/integration/core/`): send, both pipes, an event writer, live and late subscription, history, foreign messages and repair over a real channel, with the test codec so nothing on screen belongs to a provider.
+- **Adapter level** (`test/integration/vercel/chat-transport.integration.test.ts`): the `useChat` transport against a stubbed backend and an agent piping through `vercelAdapter`, over a real channel.
 
 ### Environment
 
@@ -76,7 +76,7 @@ Each one has three jobs, and they matter equally: exercise only the public API (
 
 ### What the tier covers today
 
-**Adaptor and decoder**, in `test/integration/core/adaptor-decoder.integration.test.ts`: a reply piped through `pipeEach` and decoded by `channel.subscribe(decoder.receive)` with the serial each event landed on, a decoder subscribing mid-stream, history paged back and fed newest first through `decode()`, the application's own publish and another codec's delivered with no event, a failed append repaired by one update, a pipe aborted by its signal, a delete delivered with no event, a client that joins mid-reply by rewinding to the prompt's serial and decodes the reply whole and in order, and a reply written one event at a time through an event writer, closed part-way through a stream and carried on, on the same serial, by a second writer that adopts its handoff. Each provider suite also pipes through its provider adaptor and decodes through its provider decoder, and writes a stream through two event writers, the second adopting the first's handoff, that a subscriber and history decode as one message.
+**Adapter and decoder**, in `test/integration/core/adapter-decoder.integration.test.ts`: a reply piped through `pipeEach` and decoded by `channel.subscribe(decoder.receive)` with the serial each event landed on, a decoder subscribing mid-stream, history paged back and fed newest first through `decode()`, the application's own publish and another codec's delivered with no event, a failed append repaired by one update, a pipe aborted by its signal, a delete delivered with no event, a client that joins mid-reply by rewinding to the prompt's serial and decodes the reply whole and in order, and a reply written one event at a time through an event writer, closed part-way through a stream and carried on, on the same serial, by a second writer that adopts its handoff. Each provider suite also pipes through its provider adapter and decodes through its provider decoder, and writes a stream through two event writers, the second adopting the first's handoff, that a subscriber and history decode as one message.
 
 **Codec level**, in `test/integration/vercel/wire-codec.integration.test.ts`, `test/integration/openai/wire-codec.integration.test.ts` and `test/integration/ag-ui/wire-codec.integration.test.ts`: a tool-calling turn streamed event for event and folded by the AI SDK's own reducer, a user message under the serial `send` returned, a finished turn read from history as the events the agent produced with each stream's deltas joined into one, a transient data part flagged ephemeral on delivery, the two Responses of a function call round-tripped with the call's output published as input, and an AG-UI run's text, tool-call and chunk streams merged by AG-UI's own reducer from live deliveries and from history into the same messages, with a messages snapshot kept off the channel.
 
@@ -91,7 +91,7 @@ Rather than list the scenarios here (the suite's own `it` titles are the authori
 - **The ephemeral flag.** Whether `extras.ephemeral` is echoed on delivery is the platform's to decide.
 - **Detach timing.** A detach takes a round trip, so a subscription made while one is in flight can be cut off; a mock channel detaches at once.
 
-`test/core/adaptor/agent-adaptor.test.ts` composes the real test codec with the real adaptor against the mock channel, and `test/core/decoder/decoder.test.ts` decodes what the test codec encoded, so both codec boundaries are guarded in the fast tier as well.
+`test/core/adapter/agent-adapter.test.ts` composes the real test codec with the real adapter against the mock channel, and `test/core/decoder/decoder.test.ts` decodes what the test codec encoded, so both codec boundaries are guarded in the fast tier as well.
 
 ### What NOT to integration test
 

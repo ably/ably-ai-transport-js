@@ -1,8 +1,8 @@
 import * as Ably from '@ably/pubsub-core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import type { AgentAdaptor, MessageHeaders, WrittenEvent } from '../../../src/core/adaptor/index.js';
-import { createAgentAdaptor } from '../../../src/core/adaptor/index.js';
+import type { AgentAdapter, MessageHeaders, WrittenEvent } from '../../../src/core/adapter/index.js';
+import { createAgentAdapter } from '../../../src/core/adapter/index.js';
 import { type Codec, defineCodec } from '../../../src/core/codec/index.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { createMockChannel, type MockChannel } from '../../helper/mock-channel.js';
@@ -49,25 +49,25 @@ const taggedCodec = defineCodec({
   },
 });
 
-describe('createAgentAdaptor', () => {
+describe('createAgentAdapter', () => {
   let channel: MockChannel;
-  let adaptor: AgentAdaptor<TestEvent>;
+  let adapter: AgentAdapter<TestEvent>;
 
   beforeEach(() => {
     channel = createMockChannel();
-    adaptor = createAgentAdaptor(channel, createTestCodec());
+    adapter = createAgentAdapter(channel, createTestCodec());
   });
 
   describe('send', () => {
     it('publishes one event named ai with the codec id, and resolves with the serial', async () => {
-      await expect(adaptor.send({ type: 'note', text: 'hello' })).resolves.toEqual({ serial: 'serial-1' });
+      await expect(adapter.send({ type: 'note', text: 'hello' })).resolves.toEqual({ serial: 'serial-1' });
       expect(channel.publishCalls).toEqual([
         { name: 'ai', data: 'hello', extras: { ai: { codec: 'test-codec', type: 'note' } } },
       ]);
     });
 
     it('resolves with no serial when the codec publishes nothing', async () => {
-      await expect(adaptor.send({ type: 'ping' })).resolves.toEqual({ serial: undefined });
+      await expect(adapter.send({ type: 'ping' })).resolves.toEqual({ serial: undefined });
       expect(channel.publish).not.toHaveBeenCalled();
     });
 
@@ -79,7 +79,7 @@ describe('createAgentAdaptor', () => {
         encode: () => [{ message: { data: 'x', extras: { ai: { type: 'x' } } } }],
         decode: () => [],
       };
-      await expect(createAgentAdaptor(channel, unnamed).send({ type: 'x' })).rejects.toBeErrorInfo({
+      await expect(createAgentAdapter(channel, unnamed).send({ type: 'x' })).rejects.toBeErrorInfo({
         code: ErrorCode.InvalidArgument,
         message:
           "unable to send; codec 'unnamed' encoded a message named 'undefined' with codec id 'undefined', and its decoder only reads messages named 'ai' with codec id 'unnamed'",
@@ -88,19 +88,19 @@ describe('createAgentAdaptor', () => {
     });
 
     it('rejects an event that appends, publishing nothing', async () => {
-      const split = createAgentAdaptor(channel, createSplitCodec());
+      const split = createAgentAdapter(channel, createSplitCodec());
       await expect(split.send({ type: 'mixed', text: 'x' })).rejects.toBeErrorInfoWithCode(ErrorCode.InvalidArgument);
       expect(channel.publish).not.toHaveBeenCalled();
     });
 
     it('publishes every message an event encodes to and resolves with the last serial', async () => {
-      const split = createAgentAdaptor(channel, createSplitCodec());
+      const split = createAgentAdapter(channel, createSplitCodec());
       await expect(split.send({ type: 'both', a: 'x', b: 'y' })).resolves.toEqual({ serial: 'serial-2' });
     });
 
     it('rejects InsufficientCapability when the channel refuses the publish for a capability reason', async () => {
       channel.publish.mockRejectedValueOnce(new Ably.ErrorInfo('denied', 40160, 401));
-      await expect(adaptor.send({ type: 'note', text: 'x' })).rejects.toBeErrorInfo({
+      await expect(adapter.send({ type: 'note', text: 'x' })).rejects.toBeErrorInfo({
         code: ErrorCode.InsufficientCapability,
         cause: { code: 40160 },
       });
@@ -108,7 +108,7 @@ describe('createAgentAdaptor', () => {
 
     it('rejects WriteFailed for any other publish failure', async () => {
       channel.publish.mockRejectedValueOnce(new Ably.ErrorInfo('down', 50000, 500));
-      await expect(adaptor.send({ type: 'note', text: 'x' })).rejects.toBeErrorInfo({
+      await expect(adapter.send({ type: 'note', text: 'x' })).rejects.toBeErrorInfo({
         code: ErrorCode.WriteFailed,
         cause: { code: 50000 },
       });
@@ -116,33 +116,33 @@ describe('createAgentAdaptor', () => {
 
     it('rejects InternalError when the ack carries no serial', async () => {
       channel.publish.mockResolvedValueOnce({ serials: [] });
-      await expect(adaptor.send({ type: 'note', text: 'x' })).rejects.toBeErrorInfoWithCode(ErrorCode.InternalError);
+      await expect(adapter.send({ type: 'note', text: 'x' })).rejects.toBeErrorInfoWithCode(ErrorCode.InternalError);
     });
   });
 
   describe('headers', () => {
-    it("lays the call's headers over the adaptor's defaults, and the row's over both", async () => {
-      const tagged = createAgentAdaptor(channel, taggedCodec, { headers: { tenant: 'default', region: 'eu' } });
+    it("lays the call's headers over the adapter's defaults, and the row's over both", async () => {
+      const tagged = createAgentAdapter(channel, taggedCodec, { headers: { tenant: 'default', region: 'eu' } });
       await tagged.send({ type: 'note' }, { headers: { tenant: 'call', region: 'us', requestId: 'r1' } });
       expect(headersOf(channel.publishCalls[0] ?? {})).toEqual({ tenant: 'row', region: 'us', requestId: 'r1' });
     });
 
-    it("carries the adaptor's defaults on a call that passes none", async () => {
-      const withDefaults = createAgentAdaptor(channel, createTestCodec(), { headers: { region: 'eu' } });
+    it("carries the adapter's defaults on a call that passes none", async () => {
+      const withDefaults = createAgentAdapter(channel, createTestCodec(), { headers: { region: 'eu' } });
       await withDefaults.pipe(streamOf(...textEvents('m1', 'a', 'b')));
       const written = [...channel.publishCalls, ...channel.appendCalls];
       expect(written.map((m) => headersOf(m))).toEqual(written.map(() => ({ region: 'eu' })));
     });
 
     it('throws InvalidArgument for a default header Ably would not store', () => {
-      expect(() => createAgentAdaptor(channel, createTestCodec(), { headers: badHeaders })).toThrowErrorInfo({
+      expect(() => createAgentAdapter(channel, createTestCodec(), { headers: badHeaders })).toThrowErrorInfo({
         code: ErrorCode.InvalidArgument,
-        message: "unable to create agent adaptor; header 'meta' is not a string, number, boolean or null",
+        message: "unable to create agent adapter; header 'meta' is not a string, number, boolean or null",
       });
     });
 
     it('rejects a send with a header Ably would not store, publishing nothing', async () => {
-      await expect(adaptor.send({ type: 'note', text: 'x' }, { headers: badHeaders })).rejects.toBeErrorInfoWithCode(
+      await expect(adapter.send({ type: 'note', text: 'x' }, { headers: badHeaders })).rejects.toBeErrorInfoWithCode(
         ErrorCode.InvalidArgument,
       );
       expect(channel.publish).not.toHaveBeenCalled();
@@ -150,7 +150,7 @@ describe('createAgentAdaptor', () => {
 
     it('rejects a pipe with a header Ably would not store before it touches the source', async () => {
       const { iterable, state } = asyncIterableOf<TestEvent>({ type: 'note', text: 'x' });
-      await expect(adaptor.pipe(iterable, { headers: badHeaders })).rejects.toBeErrorInfoWithCode(
+      await expect(adapter.pipe(iterable, { headers: badHeaders })).rejects.toBeErrorInfoWithCode(
         ErrorCode.InvalidArgument,
       );
       expect(state.returned).toBe(false);
@@ -158,7 +158,7 @@ describe('createAgentAdaptor', () => {
     });
 
     it('throws from pipeEach for a header Ably would not store, before the loop starts', () => {
-      expect(() => adaptor.pipeEach(streamOf<TestEvent>(), { headers: badHeaders })).toThrowErrorInfoWithCode(
+      expect(() => adapter.pipeEach(streamOf<TestEvent>(), { headers: badHeaders })).toThrowErrorInfoWithCode(
         ErrorCode.InvalidArgument,
       );
     });
@@ -166,7 +166,7 @@ describe('createAgentAdaptor', () => {
 
   describe('pipe', () => {
     it('writes every event and resolves with the serial of the last publish', async () => {
-      await expect(adaptor.pipe(streamOf(...textEvents('m1', 'a', 'b')))).resolves.toEqual({
+      await expect(adapter.pipe(streamOf(...textEvents('m1', 'a', 'b')))).resolves.toEqual({
         lastPublishSerial: 'serial-3',
         serial: 'serial-3',
       });
@@ -177,14 +177,14 @@ describe('createAgentAdaptor', () => {
       const controller = new AbortController();
       controller.abort();
       await expect(
-        adaptor.pipe(streamOf<TestEvent>({ type: 'note', text: 'x' }), { signal: controller.signal }),
+        adapter.pipe(streamOf<TestEvent>({ type: 'note', text: 'x' }), { signal: controller.signal }),
       ).rejects.toBeErrorInfoWithCode(ErrorCode.OperationCancelled);
     });
 
     it('gives each pipe its own key table, so two pipes may use the same key', async () => {
       await Promise.all([
-        adaptor.pipe(streamOf(...textEvents('m1', 'a'))),
-        adaptor.pipe(streamOf(...textEvents('m1', 'b'))),
+        adapter.pipe(streamOf(...textEvents('m1', 'a'))),
+        adapter.pipe(streamOf(...textEvents('m1', 'b'))),
       ]);
       // Each pipe's first delta opens a message of its own; neither appends.
       expect(channel.appendMessage).not.toHaveBeenCalled();
@@ -196,7 +196,7 @@ describe('createAgentAdaptor', () => {
   describe('pipeEach', () => {
     it('yields each event with the serial of the message it landed on', async () => {
       const events = textEvents('m1', 'a', 'b');
-      await expect(collect(adaptor.pipeEach(streamOf(...events)))).resolves.toEqual([
+      await expect(collect(adapter.pipeEach(streamOf(...events)))).resolves.toEqual([
         { event: events[0], serial: 'serial-1' },
         { event: events[1], serial: 'serial-2' },
         { event: events[2], serial: 'serial-2' },
@@ -208,7 +208,7 @@ describe('createAgentAdaptor', () => {
       const controller = new AbortController();
       controller.abort();
       await expect(
-        collect(adaptor.pipeEach(streamOf<TestEvent>({ type: 'note', text: 'x' }), { signal: controller.signal })),
+        collect(adapter.pipeEach(streamOf<TestEvent>({ type: 'note', text: 'x' }), { signal: controller.signal })),
       ).rejects.toBeErrorInfoWithCode(ErrorCode.OperationCancelled);
     });
   });

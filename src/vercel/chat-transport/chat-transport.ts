@@ -33,7 +33,7 @@ export interface ChatTransportOptions {
   /**
    * The conversation's channel, from the application's Pub/Sub client. Use
    * one channel per conversation: the agent publishes its reply there with
-   * `vercelAdaptor`.
+   * `vercelAdapter`.
    *
    * The transport subscribes a listener of its own on its first call, and
    * attaches the channel if nothing has. History reaches back only to where

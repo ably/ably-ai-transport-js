@@ -1,7 +1,7 @@
 'use client';
 
 import type { Delivery } from '@ably/ai-transport';
-import { type VercelEvent, vercelAdaptor, vercelDecoder } from '@ably/ai-transport/vercel';
+import { type VercelEvent, vercelAdapter, vercelDecoder } from '@ably/ai-transport/vercel';
 import { useChannelStateListener, usePubSubClient } from '@ably/pubsub-device/react';
 import { readUIMessageStream, type UIMessage, type UIMessageChunk } from 'ai';
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -113,8 +113,8 @@ export function Chat({ channelName, stored, onDiscontinuity }: ChatProps) {
   // until the next change.
   const client = usePubSubClient();
   const channel = client.channels.get(channelName);
-  // The page publishes the user's message through an adaptor on the channel.
-  const adaptor = useMemo(() => vercelAdaptor(channel), [channel]);
+  // The page publishes the user's message through an adapter on the channel.
+  const adapter = useMemo(() => vercelAdapter(channel), [channel]);
   const [attached, setAttached] = useState(channel.state === 'attached');
   // Whether this mount has seen the channel attached. The first ATTACHED it
   // sees is the attach its own effect started, so it does not count as a
@@ -232,7 +232,7 @@ export function Chat({ channelName, stored, onDiscontinuity }: ChatProps) {
     let serial: string | undefined;
     setSending(true);
     try {
-      ({ serial } = await adaptor.send({ type: 'user-message', message }, { headers: { requestId: message.id } }));
+      ({ serial } = await adapter.send({ type: 'user-message', message }, { headers: { requestId: message.id } }));
     } catch (error) {
       // The prompt never reached the channel, so it goes back in the box.
       console.error('send failed', error);

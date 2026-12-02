@@ -6,10 +6,10 @@
 
 Ably AI Transport carries an AI agent's output over an Ably channel. Your agent pipes LLM output to clients over Ably messages, and every client on the channel receives each event as it is produced, in realtime. A client that reconnects picks up where it left off, and a conversation is available on all the user's devices.
 
-Your application holds the channel through the Ably Pub/Sub SDK. On the agent, an adaptor publishes an LLM's events onto that channel. In the client, a decoder turns each message the channel delivers, live or from history, back into the same events. Your application merges the event stream into its own messages. The SDK includes an adaptor and a decoder for the Vercel AI SDK, the OpenAI Responses API, the Anthropic Messages API and AG-UI, and you can define your own format with the `defineCodec` builder. Everything is built on [Ably](https://ably.com/) channels, so ordering, persistence, history, and presence come from the platform rather than from your application code.
+Your application holds the channel through the Ably Pub/Sub SDK. On the agent, an adapter publishes an LLM's events onto that channel. In the client, a decoder turns each message the channel delivers, live or from history, back into the same events. Your application merges the event stream into its own messages. The SDK includes an adapter and a decoder for the Vercel AI SDK, the OpenAI Responses API, the Anthropic Messages API and AG-UI, and you can define your own format with the `defineCodec` builder. Everything is built on [Ably](https://ably.com/) channels, so ordering, persistence, history, and presence come from the platform rather than from your application code.
 
 > [!NOTE]
-> From 1.0.0, the SDK follows semantic versioning, so a breaking change comes in a new major version. [CHANGELOG.md](./CHANGELOG.md) records what moved in each release, and the migration guides walk through each move: [0.9.0 to 0.10.0](./docs/migrations/0.9.0-to-0.10.0.md), [0.10.0 to 0.11.0](./docs/migrations/0.10.0-to-0.11.0.md) for the Ably Pub/Sub v3 packages, and [0.11.0 to 1.0.0](./docs/migrations/0.11.0-to-1.0.0.md) for the move from the transport to adaptors and decoders.
+> From 1.0.0, the SDK follows semantic versioning, so a breaking change comes in a new major version. [CHANGELOG.md](./CHANGELOG.md) records what moved in each release, and the migration guides walk through each move: [0.9.0 to 0.10.0](./docs/migrations/0.9.0-to-0.10.0.md), [0.10.0 to 0.11.0](./docs/migrations/0.10.0-to-0.11.0.md) for the Ably Pub/Sub v3 packages, and [0.11.0 to 1.0.0](./docs/migrations/0.11.0-to-1.0.0.md) for the move from the transport to adapters and decoders.
 
 Find out more:
 
@@ -77,7 +77,7 @@ import { streamText, convertToModelMessages, toUIMessageStream, type UIMessage }
 import { openai } from '@ai-sdk/openai';
 import { createRealtimeClient, ErrorInfo } from '@ably/pubsub-server';
 import { ErrorCode } from '@ably/ai-transport';
-import { vercelAdaptor } from '@ably/ai-transport/vercel';
+import { vercelAdapter } from '@ably/ai-transport/vercel';
 
 const pubsubClient = createRealtimeClient({ key: process.env.ABLY_API_KEY });
 
@@ -91,8 +91,8 @@ export async function POST(req: Request) {
   await recordMessage(channelName, message);
   const messages: UIMessage[] = await loadConversation(channelName);
 
-  // You get the channel from your own client; the adaptor publishes on it.
-  const adaptor = vercelAdaptor(pubsubClient.channels.get(channelName));
+  // You get the channel from your own client; the adapter publishes on it.
+  const adapter = vercelAdapter(pubsubClient.channels.get(channelName));
 
   const result = streamText({
     model: openai('gpt-4o-mini'),
@@ -111,7 +111,7 @@ export async function POST(req: Request) {
   // without one, every reply reaches the client with the same empty id.
   const headers = { requestId: message.id };
   try {
-    await adaptor.pipe(
+    await adapter.pipe(
       toUIMessageStream({
         stream: result.fullStream,
         originalMessages: messages,
@@ -124,7 +124,7 @@ export async function POST(req: Request) {
     // The pipe published no `finish`, so tell the clients the reply has
     // ended. Best effort: the publish may fail for the same reason the pipe did.
     try {
-      await adaptor.send({ type: 'abort' }, { headers });
+      await adapter.send({ type: 'abort' }, { headers });
     } catch (sendError) {
       console.error('abort publish failed', sendError);
     }
@@ -134,10 +134,10 @@ export async function POST(req: Request) {
 }
 ```
 
-`pipe` runs unattended. `pipeEach` writes the same stream and hands each event back once it is written, with the serial of the message it landed on, so the agent can act inside the loop. The adaptor reads the next event only when the loop body has finished.
+`pipe` runs unattended. `pipeEach` writes the same stream and hands each event back once it is written, with the serial of the message it landed on, so the agent can act inside the loop. The adapter reads the next event only when the loop body has finished.
 
 ```typescript
-for await (const { event, serial } of adaptor.pipeEach(stream, { signal })) {
+for await (const { event, serial } of adapter.pipeEach(stream, { signal })) {
   if (event.type === 'finish') await db.saveReplySerial(serial);
   heartbeat();
 }
@@ -145,10 +145,10 @@ for await (const { event, serial } of adaptor.pipeEach(stream, { signal })) {
 
 Like `pipe`, `pipeEach` flushes the stream's appends and repairs any that failed before it settles, however the loop ends: the source ending, the pipe failing, the signal, or a `break`, a `return` or a throw in the loop body. A stop writes nothing more and ends no stream, so a client sees a stream that was cut off stay open, with its full text. Leaving the loop waits for that repair. Stopping early does not stop the source either: a `ReadableStream` is released, not cancelled, so abort the model call with the same signal if it should stop too.
 
-Both pipes are shorthand. A stream of events is written through an event writer, which `adaptor.newWriter()` gives out, and a pipe opens one, writes each event its source yields, and flushes it when it stops. A pipe still reports a failure as `PipeFailed`; the writer's own codes, below, are for code that drives a writer itself. Open a writer yourself when your code is handed events one at a time and has no source to pipe: a consumer that takes events off a queue, or an SDK that calls back with each event. `write` hands an event over and returns at once, without waiting for the channel; the writer makes the writes in the order you call them.
+Both pipes are shorthand. A stream of events is written through an event writer, which `adapter.newWriter()` gives out, and a pipe opens one, writes each event its source yields, and flushes it when it stops. A pipe still reports a failure as `PipeFailed`; the writer's own codes, below, are for code that drives a writer itself. Open a writer yourself when your code is handed events one at a time and has no source to pipe: a consumer that takes events off a queue, or an SDK that calls back with each event. `write` hands an event over and returns at once, without waiting for the channel; the writer makes the writes in the order you call them.
 
 ```typescript
-const writer = adaptor.newWriter({ headers });
+const writer = adapter.newWriter({ headers });
 for await (const entry of queue.readFrom(offset)) {
   if (entry.type === 'event') {
     writer.write(entry.event);
@@ -162,7 +162,7 @@ for await (const entry of queue.readFrom(offset)) {
 await writer.close();
 ```
 
-`flush` makes the writes you have already called and waits until what was written is on the channel, repairing it where an append failed, then resolves with the serial of the message the last event landed on and a handoff naming the streams still open. The writer stays open, and a stream that was part-way through carries on. Record how far you have written once `flush` resolves. `close` does what `flush` does and then refuses later writes; it ends no stream. Calling `close` again settles as the first call did. `await using writer = adaptor.newWriter()` closes the writer however the block is left.
+`flush` makes the writes you have already called and waits until what was written is on the channel, repairing it where an append failed, then resolves with the serial of the message the last event landed on and a handoff naming the streams still open. The writer stays open, and a stream that was part-way through carries on. Record how far you have written once `flush` resolves. `close` does what `flush` does and then refuses later writes; it ends no stream. Calling `close` again settles as the first call did. `await using writer = adapter.newWriter()` closes the writer however the block is left.
 
 An event the codec cannot write throws `InvalidArgument` from its `write`. Nothing is published for it, writing it again fails the same way, and the writer carries on.
 
@@ -173,7 +173,7 @@ A failure to get a write onto the channel stops the writer, with one of these er
 
 Once the writer has stopped, the events queued behind the failed write are not written and nothing more is published. The next `flush` and `close` reject with the error, and the next `write` throws it. Open a new writer and replay from the last point you recorded. A `write` after `close` throws `StreamClosed`.
 
-To carry on in another process, such as after a restart, store the handoff with the progress you record, and give the later events to a writer that `adaptor.adoptWriter(handoff)` gives out. The handoff is plain JSON. The new writer carries each open stream on in the same message: a later delta appends to it and the stream's end event ends it, so a client decodes the same events, on the same serial, as if one writer had written them all, and history holds the stream as one message. The first write to an adopted stream reads its message back with the channel's `getMessage`, so a failed append can be repaired. Close the first writer and wait for the close before writing through the new one, or the two write to the same messages. A new writer given the later events without the handoff opens new messages for them, and every client keeps its record of the first message open for as long as it runs. Keep one writer for a run of events and flush it where you record progress, rather than opening a writer per event: a writer joins a stream's events only while it is open. A stream stays open in its writer until its end event is written, so close the writer when a stream is cut off before its end, or a later stream that reuses its id would append to the same message.
+To carry on in another process, such as after a restart, store the handoff with the progress you record, and give the later events to a writer that `adapter.adoptWriter(handoff)` gives out. The handoff is plain JSON. The new writer carries each open stream on in the same message: a later delta appends to it and the stream's end event ends it, so a client decodes the same events, on the same serial, as if one writer had written them all, and history holds the stream as one message. The first write to an adopted stream reads its message back with the channel's `getMessage`, so a failed append can be repaired. Close the first writer and wait for the close before writing through the new one, or the two write to the same messages. A new writer given the later events without the handoff opens new messages for them, and every client keeps its record of the first message open for as long as it runs. Keep one writer for a run of events and flush it where you record progress, rather than opening a writer per event: a writer joins a stream's events only while it is open. A stream stays open in its writer until its end event is written, so close the writer when a stream is cut off before its end, or a later stream that reuses its id would append to the same message.
 
 ### Client
 
@@ -182,7 +182,7 @@ The client subscribes to the channel through the Ably Pub/Sub SDK and passes eve
 ```typescript
 import { readUIMessageStream, type UIMessage, type UIMessageChunk } from 'ai';
 import { createClient } from '@ably/pubsub-device';
-import { vercelAdaptor, vercelDecoder } from '@ably/ai-transport/vercel';
+import { vercelAdapter, vercelDecoder } from '@ably/ai-transport/vercel';
 
 const pubsubClient = createClient({ authUrl: '/api/auth/token' });
 const channelName = 'conversations:abc';
@@ -217,7 +217,7 @@ async function merge(stream: ReadableStream<UIMessageChunk>) {
 // Your own message comes back as an ordinary delivery under the serial send
 // returns; the agent hydrates the rest of the conversation from its store.
 const message: UIMessage = { id: 'm1', role: 'user', parts: [{ type: 'text', text: "what's the weather?" }] };
-const { serial } = await vercelAdaptor(channel).send(
+const { serial } = await vercelAdapter(channel).send(
   { type: 'user-message', message },
   { headers: { requestId: message.id } },
 );
@@ -252,21 +252,21 @@ The channel keeps its `rewind` param. After the channel goes DETACHED or FAILED 
 
 ### Tagging a turn
 
-`send`, `pipe`, `pipeEach` and `newWriter` take `headers`, a flat map of string, number, boolean or null values that the adaptor includes in `extras.headers` on every message the call, or the writer, publishes. An adaptor can carry default headers as well, `vercelAdaptor(channel, { headers })`. A call's headers win over the defaults, and any headers the codec writes win over both.
+`send`, `pipe`, `pipeEach` and `newWriter` take `headers`, a flat map of string, number, boolean or null values that the adapter includes in `extras.headers` on every message the call, or the writer, publishes. An adapter can carry default headers as well, `vercelAdapter(channel, { headers })`. A call's headers win over the defaults, and any headers the codec writes win over both.
 
 You can read the headers from the raw Ably message in a delivery, `message.extras.headers`, or in the `headers` field passed to `decode` in the codec builder.
 
 ### AG-UI
 
-`agUiAdaptor` and `agUiDecoder` carry [AG-UI](https://docs.ag-ui.com) events. An agent pipes its event stream, and every client decodes the same events and can merge them with AG-UI's own reducer, such as an `AbstractAgent` from `@ag-ui/client`.
+`agUiAdapter` and `agUiDecoder` carry [AG-UI](https://docs.ag-ui.com) events. An agent pipes its event stream, and every client decodes the same events and can merge them with AG-UI's own reducer, such as an `AbstractAgent` from `@ag-ui/client`.
 
 ```typescript
-import { agUiAdaptor, agUiDecoder } from '@ably/ai-transport/ag-ui';
+import { agUiAdapter, agUiDecoder } from '@ably/ai-transport/ag-ui';
 
-const adaptor = agUiAdaptor(channel);
+const adapter = agUiAdapter(channel);
 
 // Agent: the runId header goes on every message of the run.
-await adaptor.pipe(events, { headers: { runId } });
+await adapter.pipe(events, { headers: { runId } });
 
 // Client: decode what the channel delivers.
 const decoder = agUiDecoder();
@@ -277,28 +277,28 @@ The codec does not support `MESSAGES_SNAPSHOT`, and some events change on the wi
 
 - The codec does not publish `MESSAGES_SNAPSHOT`, and an inbound one does not decode to an event. A snapshot holds the whole conversation and grows past the Ably message size limit. Your application can load the conversation from its own store, and join the channel at a run boundary.
 - `TEXT_MESSAGE_CONTENT`, `TOOL_CALL_ARGS` and `REASONING_MESSAGE_CONTENT` append to one message per stream. History and a client that joins late read one delta event per stream, with the text joined. That event carries the `timestamp`, `metadata` and `rawEvent` of the last delta only.
-- Every `*_CHUNK` event is its own message. A chunk stream does not have an end event, so the adaptor cannot hold the next message back until Ably has acknowledged the stream's appends. An agent that wants one message per stream in history can emit the START, CONTENT and END events.
+- Every `*_CHUNK` event is its own message. A chunk stream does not have an end event, so the adapter cannot hold the next message back until Ably has acknowledged the stream's appends. An agent that wants one message per stream in history can emit the START, CONTENT and END events.
 - Every other event travels whole, `RUN_STARTED` with its `input` as your agent emits it. The codec does not check sizes, so a large `RUN_STARTED`, `STATE_SNAPSHOT`, `ACTIVITY_SNAPSHOT`, `TOOL_CALL_RESULT` or `RUN_FINISHED` fails its publish, and `pipe` rejects.
 
 AG-UI's reducer rejects a stream that does not start with `RUN_STARTED`, and its state deltas patch the state the client already holds. So a client must join at a run boundary, with its messages and state loaded from your store. Your agent should pipe one run at a time to a channel.
 
 ### Anthropic
 
-`anthropicAdaptor` and `anthropicDecoder` carry the stream events of the [Messages API](https://platform.claude.com/docs/en/build-with-claude/streaming), as `@anthropic-ai/sdk` yields them. An agent pipes `client.messages.stream()`, and every client decodes the same events and can merge them with the SDK's own reducer, `MessageStream.fromReadableStream`. A client starts a turn, or answers a tool call with `tool_result` blocks, by sending the codec's own `input` event, which carries `MessageParam`s.
+`anthropicAdapter` and `anthropicDecoder` carry the stream events of the [Messages API](https://platform.claude.com/docs/en/build-with-claude/streaming), as `@anthropic-ai/sdk` yields them. An agent pipes `client.messages.stream()`, and every client decodes the same events and can merge them with the SDK's own reducer, `MessageStream.fromReadableStream`. A client starts a turn, or answers a tool call with `tool_result` blocks, by sending the codec's own `input` event, which carries `MessageParam`s.
 
 ```typescript
 import Anthropic from '@anthropic-ai/sdk';
-import { anthropicAdaptor } from '@ably/ai-transport/anthropic';
+import { anthropicAdapter } from '@ably/ai-transport/anthropic';
 
-const adaptor = anthropicAdaptor(channel);
+const adapter = anthropicAdapter(channel);
 
 // Client: the user's message, or the results of the tools the last turn called.
-await adaptor.send({ type: 'input', messages: [{ role: 'user', content: 'What is the weather in London?' }] });
+await adapter.send({ type: 'input', messages: [{ role: 'user', content: 'What is the weather in London?' }] });
 
 // Agent: pipe the stream as the SDK returns it, then keep the reply for the next turn.
 const stream = claude.messages.stream({ model, max_tokens, messages }); // claude = new Anthropic()
 try {
-  await adaptor.pipe(stream);
+  await adapter.pipe(stream);
   const reply = await stream.finalMessage();
   messages.push({ role: 'assistant', content: reply.content });
 } catch (error) {
@@ -307,7 +307,7 @@ try {
   // the pipe did, so it is best effort.
   const apiError = error instanceof Anthropic.APIError ? error : undefined;
   try {
-    await adaptor.send({
+    await adapter.send({
       type: 'error',
       error: {
         type: apiError?.type ?? 'api_error',
@@ -367,10 +367,10 @@ The codec does not support the beta stream (`client.beta.messages.stream()`) or 
 
 ### Your own format
 
-`defineCodec` builds a codec from one row per event type, and `createAgentAdaptor` and `createDecoder` wrap it the way the provider factories wrap theirs.
+`defineCodec` builds a codec from one row per event type, and `createAgentAdapter` and `createDecoder` wrap it the way the provider factories wrap theirs.
 
 ```typescript
-import { createAgentAdaptor, createDecoder, defineCodec } from '@ably/ai-transport';
+import { createAgentAdapter, createDecoder, defineCodec } from '@ably/ai-transport';
 
 const codec = defineCodec({
   id: 'my-format',
@@ -379,7 +379,7 @@ const codec = defineCodec({
     /* one { encode, decode } row per event type */
   },
 });
-const adaptor = createAgentAdaptor(channel, codec);
+const adapter = createAgentAdapter(channel, codec);
 const decoder = createDecoder(codec);
 ```
 
@@ -428,7 +428,7 @@ The transport subscribes to the channel on its first call and attaches it if not
 
 `POST /api/chat` receives `{ chatId, trigger, messageId, messages }`, plus any `body` in the request options of the call that sends the turn: `sendMessage`, `regenerate`, or `addToolOutput` and `addToolApprovalResponse` when `sendAutomaticallyWhen` sends it. The AI SDK's own transport sends `id` where this one sends `chatId`. The transport reads only the response's status, and on a failure the start of its body, for the error. The reply goes over the channel, so the backend can answer at once and run the agent past the response, for example in Next.js `after()`. A reply then goes on when the tab that asked for it reloads or closes, and stops only when the agent is told to: `useChat` aborts its reply on unmount too, so send the cancel from the Stop button, not from cleanup code. Turns on a channel run one at a time: the transport cannot tell one turn's chunks from another's, so the backend starts a turn only once the previous one has published its end.
 
-The agent pipes `toUIMessageStream` onto the chat's channel with `vercelAdaptor`, as in the agent example above. That opens each turn with a `start` chunk and ends it with `finish`, or with `abort` when the model call is aborted, as when the agent hears the cancel the Stop button publishes. When the model fails it writes `error`, sometimes followed by `finish`, and the reply ends at the `error`. On any other exit the agent publishes `abort` or `error` itself, and an agent that fails before it streams anything publishes `error`. If the agent dies before it can, whatever runs it, such as a workflow, publishes `error` for it, which ends the reply even if the agent died before its `start`. Without a terminal chunk the turn looks like it is still running, and every tab showing it stays `streaming` until Stop. A turn has one `start` and one end: when merging several UI message streams into one turn, pass `sendStart: false` to every stream but the first and `sendFinish: false` to every stream but the last. A reply carries only what is written from `start` to the end, so write any data part that updates after the model finishes before the turn's `finish`: merge the model's stream with `sendFinish: false` and write `finish` last. Pass `logger` to see what the transport logs, such as a turn whose request failed.
+The agent pipes `toUIMessageStream` onto the chat's channel with `vercelAdapter`, as in the agent example above. That opens each turn with a `start` chunk and ends it with `finish`, or with `abort` when the model call is aborted, as when the agent hears the cancel the Stop button publishes. When the model fails it writes `error`, sometimes followed by `finish`, and the reply ends at the `error`. On any other exit the agent publishes `abort` or `error` itself, and an agent that fails before it streams anything publishes `error`. If the agent dies before it can, whatever runs it, such as a workflow, publishes `error` for it, which ends the reply even if the agent died before its `start`. Without a terminal chunk the turn looks like it is still running, and every tab showing it stays `streaming` until Stop. A turn has one `start` and one end: when merging several UI message streams into one turn, pass `sendStart: false` to every stream but the first and `sendFinish: false` to every stream but the last. A reply carries only what is written from `start` to the end, so write any data part that updates after the model finishes before the turn's `finish`: merge the model's stream with `sendFinish: false` and write `finish` last. Pass `logger` to see what the transport logs, such as a turn whose request failed.
 
 Some of what the transport relies on arrived in patch releases of `ai` and `@ai-sdk/react`; `createChatTransport`'s documentation lists them.
 

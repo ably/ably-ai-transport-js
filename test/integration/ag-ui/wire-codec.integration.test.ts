@@ -13,8 +13,8 @@ import type * as AGUI from '@ag-ui/core';
 import { EventType } from '@ag-ui/core';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { agUiAdaptor, agUiDecoder } from '../../../src/ag-ui/index.js';
-import type { AgentAdaptor } from '../../../src/index.js';
+import { agUiAdapter, agUiDecoder } from '../../../src/ag-ui/index.js';
+import type { AgentAdapter } from '../../../src/index.js';
 import {
   chunkRun,
   decodedOf,
@@ -33,7 +33,7 @@ import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
 import { streamOf } from '../../helper/test-codec.js';
 import { createDeliveryRecorder, drainHistory } from '../helpers.js';
 
-const adaptorOn = (name: string): AgentAdaptor<AGUI.Event> => agUiAdaptor(pubsubClient().channels.get(name));
+const adapterOn = (name: string): AgentAdapter<AGUI.Event> => agUiAdapter(pubsubClient().channels.get(name));
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
@@ -85,7 +85,7 @@ describe('AG-UI codec over Ably', () => {
 
   it('streams a tool-calling run, event for event, and merges it with AG-UI’s reducer', async () => {
     const name = uniqueChannelName('ag-ui');
-    const agent = adaptorOn(name);
+    const agent = adapterOn(name);
     const clientChannel = pubsubClient().channels.get(name);
     const clientDecoder = agUiDecoder();
     const recorder = createDeliveryRecorder<AGUI.Event>();
@@ -244,7 +244,7 @@ describe('AG-UI codec over Ably', () => {
     const recorder = createDeliveryRecorder<AGUI.Event>();
     clientDecoder.onEvent(recorder.record);
     await clientChannel.subscribe(clientDecoder.receive);
-    await adaptorOn(name).pipe(streamOf(...textRun));
+    await adapterOn(name).pipe(streamOf(...textRun));
     await recorder.waitFor((d) => finished(d) === 1);
 
     // Live, the three text deltas share one message: the first creates it
@@ -425,7 +425,7 @@ describe('AG-UI codec over Ably', () => {
     const recorder = createDeliveryRecorder<AGUI.Event>();
     clientDecoder.onEvent(recorder.record);
     await clientChannel.subscribe(clientDecoder.receive);
-    await adaptorOn(name).pipe(streamOf(...textRun));
+    await adapterOn(name).pipe(streamOf(...textRun));
     await recorder.waitFor((d) => finished(d) === 1);
 
     // The run's start arrives as the agent emitted it, with the prompt on its
@@ -463,7 +463,7 @@ describe('AG-UI codec over Ably', () => {
     clientDecoder.onEvent(recorder.record);
     await clientChannel.subscribe(clientDecoder.receive);
     const run = withRawEvents(textRun);
-    await adaptorOn(name).pipe(streamOf(...run));
+    await adapterOn(name).pipe(streamOf(...run));
     await recorder.waitFor((d) => finished(d) === 1);
 
     // Live, every event arrives with its rawEvent, each text delta included.
@@ -486,7 +486,7 @@ describe('AG-UI codec over Ably', () => {
     const recorder = createDeliveryRecorder<AGUI.Event>();
     clientDecoder.onEvent(recorder.record);
     await clientChannel.subscribe(clientDecoder.receive);
-    await adaptorOn(name).pipe(streamOf(...reasoningRun));
+    await adapterOn(name).pipe(streamOf(...reasoningRun));
     await recorder.waitFor((d) => finished(d) === 1);
 
     expect(recorder.events()).toStrictEqual(reasoningRun);
@@ -708,7 +708,7 @@ describe('AG-UI codec over Ably', () => {
     const recorder = createDeliveryRecorder<AGUI.Event>();
     clientDecoder.onEvent(recorder.record);
     await clientChannel.subscribe(clientDecoder.receive);
-    await adaptorOn(name).pipe(streamOf(...chunkRun));
+    await adapterOn(name).pipe(streamOf(...chunkRun));
     await recorder.waitFor((d) => finished(d) === 1);
 
     const stored = await drainHistory(pubsubClient().channels.get(name), agUiDecoder());
@@ -728,7 +728,7 @@ describe('AG-UI codec over Ably', () => {
     ]);
   });
 
-  it('pipes a run through agUiAdaptor that agUiDecoder decodes and AG-UI’s reducer merges', async () => {
+  it('pipes a run through agUiAdapter that agUiDecoder decodes and AG-UI’s reducer merges', async () => {
     const name = uniqueChannelName('ag-ui');
     const clientChannel = pubsubClient().channels.get(name);
     const decoder = agUiDecoder();
@@ -736,7 +736,7 @@ describe('AG-UI codec over Ably', () => {
     decoder.onEvent(recorder.record);
     await clientChannel.subscribe(decoder.receive);
 
-    await agUiAdaptor(pubsubClient().channels.get(name)).pipe(streamOf(...chunkRun));
+    await agUiAdapter(pubsubClient().channels.get(name)).pipe(streamOf(...chunkRun));
     await recorder.waitFor((d) => finished(d) === 1);
 
     const merged = await foldWithAGUIReducer(recorder.events(), history);
@@ -759,7 +759,7 @@ describe('AG-UI codec over Ably', () => {
     await clientChannel.subscribe(clientDecoder.receive);
 
     const run = [...textRun.slice(0, -1), messagesSnapshot, ...textRun.slice(-1)];
-    await adaptorOn(name).pipe(streamOf(...run));
+    await adapterOn(name).pipe(streamOf(...run));
     await recorder.waitFor((d) => finished(d) === 1);
 
     expect(recorder.deliveries.map((d) => d.event)).toStrictEqual(decodedOf(run));
@@ -774,7 +774,7 @@ describe('AG-UI codec over Ably', () => {
     await clientChannel.subscribe(decoder.receive);
 
     // The first writer stops after the text's second delta of three.
-    const agent = adaptorOn(name);
+    const agent = adapterOn(name);
     const first = agent.newWriter();
     for (const event of textRun.slice(0, 4)) first.write(event);
     const { handoff } = await first.close();

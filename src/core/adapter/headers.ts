@@ -1,11 +1,11 @@
 /**
  * The headers a `send` or `pipe` call, or an event writer, attaches to every
- * message it publishes, over the defaults an agent adaptor was created with.
+ * message it publishes, over the defaults an agent adapter was created with.
  *
  * They ride under `extras.headers`, the key Ably provides for a publisher's
  * own fields, alongside the headers the codec's encode row wrote. Where two
  * sources name a key, the row's value wins over the call's, and the call's
- * over the adaptor's default, so a row keeps a header it sets.
+ * over the adapter's default, so a row keeps a header it sets.
  * Ably admits only a flat map of string, number, boolean and null values under
  * that key, so the type admits the same, and `prepareHeaders` checks it once
  * per call, before anything is published, for a caller outside TypeScript or
@@ -35,7 +35,7 @@ export type MessageHeaders = Record<string, HeaderPrimitive>;
  */
 export const prepareHeaders = (
   headers: Record<string, unknown> | undefined,
-  operation: 'send' | 'pipe' | 'create writer' | 'adopt writer' | 'create agent adaptor',
+  operation: 'send' | 'pipe' | 'create writer' | 'adopt writer' | 'create agent adapter',
 ): MessageHeaders | undefined => {
   if (headers === undefined) return undefined;
   const prepared: MessageHeaders = {};
@@ -71,9 +71,9 @@ export const withHeaders = (message: Ably.Message, headers: MessageHeaders): Abl
 };
 
 /**
- * The call's headers over an adaptor's defaults, the call's winning where both
+ * The call's headers over an adapter's defaults, the call's winning where both
  * name a key.
- * @param defaults - The adaptor's checked defaults, or `undefined` for none.
+ * @param defaults - The adapter's checked defaults, or `undefined` for none.
  * @param call - The call's checked headers, or `undefined` for none.
  * @returns The merged headers, or `undefined` when neither has any.
  */

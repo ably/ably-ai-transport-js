@@ -6,12 +6,12 @@
  * connection of its own, with the run's prompt in `RUN_STARTED`'s input. The
  * agent in the browser reads the run off the thread's channel, and AG-UI's own
  * reducer folds it into the agent's messages. A second tab joins a run in
- * progress with the developer's own `connect()`. The platform is what makes
- * these worth running: a run leaves the channel attached, and a join detaches
- * it and attaches it again; a detach takes a round trip, and the next attach
- * must wait for it; a join's history reaches back only from where the channel
- * attached; and the first append after an attach arrives as the full text so
- * far.
+ * progress with the developer's own `connect()`, which its subclass of the
+ * agent overrides. The platform is what makes these worth running: a run
+ * leaves the channel attached, and a join detaches it and attaches it again;
+ * a detach takes a round trip, and the next attach must wait for it; a join's
+ * history reaches back only from where the channel attached; and the first
+ * append after an attach arrives as the full text so far.
  */
 
 import type * as Ably from '@ably/pubsub-core';
@@ -20,7 +20,7 @@ import { EventType } from '@ag-ui/core';
 import { Observable } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createAblyAgent } from '../../../src/ag-ui/client/index.js';
+import { AblyAgent } from '../../../src/ag-ui/client/index.js';
 import { agUiAdapter, agUiDecoder } from '../../../src/ag-ui/index.js';
 import type { PipeResult } from '../../../src/index.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
@@ -227,6 +227,21 @@ const readRunsAfter = (
   });
 
 /**
+ * The developer's own agent, whose `connect()` is the join. It reads the
+ * thread's channel, which the agent gives a subclass, after the serial its
+ * `connectAgent()` was called with in `forwardedProps`, and under the agent's
+ * own `abortController`, which `abortRun()` aborts. It holds no state of its
+ * own.
+ */
+class ThreadAgent extends AblyAgent {
+  protected override connect(input: AGUI.RunAgentInput): Observable<AGUI.BaseEvent> {
+    // CAST: forwardedProps is untyped, and the join passes its serial there.
+    const { serial } = input.forwardedProps as { serial?: string };
+    return readRunsAfter(this.channel, serial, this.abortController.signal);
+  }
+}
+
+/**
  * The text of the assistant messages an agent holds.
  * @param messages - The agent's messages.
  * @returns Each assistant message's text, in order.
@@ -255,7 +270,7 @@ describe('the AG-UI agent over Ably', () => {
       return new Response(undefined, { status: 202 });
     };
     const browser = pubsubClient();
-    const agent = createAblyAgent({
+    const agent = new AblyAgent({
       url: '/api/agent',
       threadId,
       channel: browser.channels.get(threadId),
@@ -291,7 +306,7 @@ describe('the AG-UI agent over Ably', () => {
     channel.on((change) => {
       states.push(change.current);
     });
-    const agent = createAblyAgent({ url: '/api/agent', threadId, channel, fetch: backend });
+    const agent = new AblyAgent({ url: '/api/agent', threadId, channel, fetch: backend });
 
     agent.addMessage(prompt);
     await agent.runAgent();
@@ -317,7 +332,7 @@ describe('the AG-UI agent over Ably', () => {
     const browser = pubsubClient();
     const channel = browser.channels.get(threadId);
     await channel.attach();
-    const agent = createAblyAgent({ url: '/api/agent', threadId, channel, fetch: backend });
+    const agent = new AblyAgent({ url: '/api/agent', threadId, channel, fetch: backend });
 
     // The application lets the channel go, and the tab sends at once.
     const detaching = channel.detach();
@@ -343,7 +358,7 @@ describe('the AG-UI agent over Ably', () => {
     };
     const browser = pubsubClient();
     const channel = browser.channels.get(threadId, { attachOnSubscribe: false });
-    const agent = createAblyAgent({ url: '/api/agent', threadId, channel, fetch: backend });
+    const agent = new AblyAgent({ url: '/api/agent', threadId, channel, fetch: backend });
 
     agent.addMessage(prompt);
     await agent.runAgent();
@@ -375,7 +390,7 @@ describe('the AG-UI agent over Ably', () => {
     // This tab sends the first run, which leaves its channel attached.
     const joiningBrowser = pubsubClient();
     const joiningChannel = joiningBrowser.channels.get(threadId);
-    const joining = createAblyAgent({ url: '/api/agent', threadId, channel: joiningChannel, fetch: backend });
+    const joining = new ThreadAgent({ url: '/api/agent', threadId, channel: joiningChannel, fetch: backend });
     joining.addMessage(prompt);
     await joining.runAgent();
     // The developer's store holds the first run, with the serial its pipe resolved with.
@@ -384,7 +399,7 @@ describe('the AG-UI agent over Ably', () => {
 
     // Another tab sends the second run.
     const sendingBrowser = pubsubClient();
-    const sending = createAblyAgent({
+    const sending = new AblyAgent({
       url: '/api/agent',
       threadId,
       channel: sendingBrowser.channels.get(threadId),
@@ -396,9 +411,8 @@ describe('the AG-UI agent over Ably', () => {
     const running = sending.runAgent();
     await reached;
 
-    // connect() is protected in AG-UI's types, so the join is assigned over it.
-    Object.assign(joining, { connect: () => readRunsAfter(joiningChannel, stored.serial) });
-    const joined = joining.connectAgent();
+    // The join reads the runs after the serial the store holds.
+    const joined = joining.connectAgent({ forwardedProps: { serial: stored.serial } });
     // The join detaches the channel its run left attached, then attaches it again.
     await joiningChannel.whenState('detached');
     await joiningChannel.whenState('attached');
@@ -428,7 +442,7 @@ describe('the AG-UI agent over Ably', () => {
       return new Response(undefined, { status: 202 });
     };
     const sendingBrowser = pubsubClient();
-    const sending = createAblyAgent({
+    const sending = new AblyAgent({
       url: '/api/agent',
       threadId,
       channel: sendingBrowser.channels.get(threadId),
@@ -441,8 +455,7 @@ describe('the AG-UI agent over Ably', () => {
 
     const joiningBrowser = pubsubClient();
     const joiningChannel = joiningBrowser.channels.get(threadId, { attachOnSubscribe: false });
-    const joining = createAblyAgent({ url: '/api/agent', threadId, channel: joiningChannel });
-    Object.assign(joining, { connect: () => readRunsAfter(joiningChannel) });
+    const joining = new ThreadAgent({ url: '/api/agent', threadId, channel: joiningChannel });
     const joined = joining.connectAgent();
     await joiningChannel.whenState('attached');
     for (const event of run.slice(3)) source.push(event);
@@ -494,7 +507,7 @@ describe('the AG-UI agent over Ably', () => {
     };
     const cancels: { threadId: string; runId: string }[] = [];
     const sendingBrowser = pubsubClient();
-    const sending = createAblyAgent({
+    const sending = new AblyAgent({
       url: '/api/agent',
       threadId,
       channel: sendingBrowser.channels.get(threadId),
@@ -522,8 +535,7 @@ describe('the AG-UI agent over Ably', () => {
     await reached;
     const joiningBrowser = pubsubClient();
     const joiningChannel = joiningBrowser.channels.get(threadId);
-    const joining = createAblyAgent({ url: '/api/agent', threadId, channel: joiningChannel });
-    Object.assign(joining, { connect: () => readRunsAfter(joiningChannel) });
+    const joining = new ThreadAgent({ url: '/api/agent', threadId, channel: joiningChannel });
     const outcomes: string[] = [];
     const joined = joining.connectAgent(undefined, {
       onRunFinishedEvent: ({ outcome }) => {
@@ -583,7 +595,7 @@ describe('the AG-UI agent over Ably', () => {
       await agentClient.channels.get(cancel.threadId).publish({ name: 'cancel', data: { runId: cancel.runId } });
     };
     const sendingBrowser = pubsubClient();
-    const sending = createAblyAgent({
+    const sending = new AblyAgent({
       url: '/api/agent',
       threadId,
       channel: sendingBrowser.channels.get(threadId),
@@ -604,7 +616,7 @@ describe('the AG-UI agent over Ably', () => {
 
     const joiningBrowser = pubsubClient();
     const joiningChannel = joiningBrowser.channels.get(threadId);
-    const joining = createAblyAgent({ url: '/api/agent', threadId, channel: joiningChannel });
+    const joining = new ThreadAgent({ url: '/api/agent', threadId, channel: joiningChannel });
     const cancels: { threadId: string; runId: string }[] = [];
     let cancelled: Promise<void> = Promise.resolve();
     let stopRun: string | undefined;
@@ -629,8 +641,6 @@ describe('the AG-UI agent over Ably', () => {
     });
     // The join reads under a controller of its own, which abortRun() aborts.
     joining.abortController = new AbortController();
-    const { signal } = joining.abortController;
-    Object.assign(joining, { connect: () => readRunsAfter(joiningChannel, undefined, signal) });
     const joined = joining.connectAgent();
     await joinedRun;
 

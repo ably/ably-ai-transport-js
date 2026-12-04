@@ -21,10 +21,10 @@ import { errorCause, errorMessage, responseText } from '../../utils.js';
 import { ChannelRead } from './channel-read.js';
 
 /**
- * Options for {@link createAblyAgent}: `HttpAgent`'s, and the thread's
- * channel. `url`, `headers` and `fetch` make the request `runAgent()` posts,
- * and `threadId`, `initialMessages` and `initialState` set up the agent, as
- * they do for `HttpAgent`.
+ * Options for {@link AblyAgent}: `HttpAgent`'s, and the thread's channel.
+ * `url`, `headers` and `fetch` make the request `runAgent()` posts, and
+ * `threadId`, `initialMessages` and `initialState` set up the agent, as they
+ * do for `HttpAgent`.
  */
 export interface AblyAgentOptions extends AGUI.HttpAgentConfig {
   /**
@@ -196,22 +196,109 @@ const maxEntriesOf = (agent: AGUI.HttpAgent): number | undefined => {
   return typeof limit === 'number' ? limit : undefined;
 };
 
-class AblyAgent extends AGUI.HttpAgent {
+/**
+ * An AG-UI agent whose runs arrive over the thread's Ably channel.
+ *
+ * It is AG-UI's own `HttpAgent`, so it works wherever an `HttpAgent` does,
+ * and AG-UI's own reducer builds its `messages` and `state`. An application
+ * creates it with `new`, and can extend it, as it does AG-UI's own agents.
+ *
+ * `runAgent()` attaches the thread's channel if it isn't attached, then posts
+ * the run's `RunAgentInput` to `url` as `HttpAgent` does, with its `headers`
+ * and `fetch`. It reads the run from the channel rather than from the
+ * response: from the `RUN_STARTED` whose `runId` is the input's to that run's
+ * `RUN_FINISHED` or `RUN_ERROR`, passing over everything else. Attaching
+ * first means the run's first event can't be missed however fast the backend
+ * publishes it. The agent reads the response to its end without using it, so
+ * the request stays open as long as the backend holds it. The channel stays
+ * attached after the run, until the application detaches it.
+ *
+ * The backend pipes the run's AG-UI events onto the channel with
+ * `agUiAdapter`. It can answer at once and run its agent past the response,
+ * or hold the response open for the whole run. Nothing on the wire beyond
+ * AG-UI's events says which run an event belongs to, so the backend:
+ *
+ * - publishes a thread's runs one at a time: a run's `RUN_STARTED` goes out
+ *   only after the previous run's `RUN_FINISHED` or `RUN_ERROR`;
+ * - publishes `RUN_STARTED` with the input's `runId`, by which the agent
+ *   finds its run;
+ * - ends every run with `RUN_FINISHED` or `RUN_ERROR`. A run with no end
+ *   never ends in a tab that reads it;
+ * - refuses an input it can't run with a status outside 2xx, since a
+ *   `RUN_ERROR` published before the run's `RUN_STARTED` reaches no tab.
+ *
+ * A run fails, and `runAgent()` rejects:
+ *
+ * - with `WriteFailed` when its request gets no response, with the
+ *   `statusCode` 500, or an answer outside 2xx, with that answer's status;
+ * - with `SessionContinuityNotGuaranteed` when the channel becomes FAILED or
+ *   SUSPENDED, or attaches again without resuming, while the run is read,
+ *   since the run may have missed events;
+ * - with the failure's own code when the channel refuses the attach, or is
+ *   FAILED, which ably-js subscribes on only once the application has
+ *   attached it again;
+ * - with `MessageDecodeFailed` when a message of the run cannot
+ *   be decoded;
+ * - with `InvalidArgument` when AG-UI refuses the input.
+ *
+ * A run ends with no end event, as `HttpAgent`'s run ends when its response
+ * closes early, when another run's `RUN_STARTED` comes before its end, since
+ * the backend runs one run at a time and so this run's backend stopped
+ * without ending it; and when the channel becomes DETACHED, as it does when
+ * the page closes its Ably client.
+ *
+ * `abortRun()` aborts the request of the run sent last, as `HttpAgent`'s
+ * does, and so does aborting the `abortController` given to `runAgent()`. The
+ * run then ends in this tab with `RUN_ERROR` and the code `abort`. That
+ * reaches the request and this tab only, so an agent that runs past the
+ * request goes on, and other tabs read on to the run's end.
+ * `detachActiveRun()` stops reading the run; a run it stops before the
+ * channel attached is still posted, as `HttpAgent`'s request already is by
+ * then.
+ *
+ * `connectAgent()` is `HttpAgent`'s: it applies the events the agent's
+ * `connect()` returns. The agent doesn't implement `connect()`, as
+ * `HttpAgent` doesn't, so `connectAgent()` reads nothing, and leaves the
+ * agent's `messages` and `state` as they are. A subclass that overrides
+ * `connect()` gives `connectAgent()` its events.
+ */
+export class AblyAgent extends AGUI.HttpAgent {
   // Set in the constructor and again in clone(): AbstractAgent.clone() builds
   // the copy with Object.create, so no constructor or field initialiser runs
   // on it.
   private _channel: Ably.RealtimeChannel;
   private _logger: Logger;
 
+  /**
+   * Create the agent of one thread, which reads every run from `channel`.
+   * @param options - See {@link AblyAgentOptions}.
+   * @throws {Ably.ErrorInfo} `InvalidArgument` when `channel` is not a channel.
+   */
   constructor(options: AblyAgentOptions) {
     super(options);
+    const { channel }: { channel: unknown } = options;
+    if (!isRecord(channel) || typeof channel.subscribe !== 'function') {
+      throw new Ably.ErrorInfo(
+        "unable to create the agent; channel must be the thread's Ably channel",
+        ErrorCode.InvalidArgument,
+        400,
+      );
+    }
     this._channel = options.channel;
     this._logger = (options.logger ?? makeLogger({ logLevel: LogLevel.Silent })).withContext({
       component: 'AblyAgent',
     });
   }
 
-  clone(): AGUI.HttpAgent {
+  /**
+   * Copy the agent, as `HttpAgent`'s `clone()` does. The copy reads the same
+   * channel. AG-UI builds a copy from the agent's own prototype and runs no
+   * constructor on it, so the copy of a subclass is of that subclass, and a
+   * subclass with fields of its own overrides `clone()` to set them on the
+   * copy.
+   * @returns The copy.
+   */
+  clone(): AblyAgent {
     // CAST: HttpAgent.clone() copies through AbstractAgent.clone(), which
     // builds the copy from this agent's own prototype.
     const cloned = super.clone() as AblyAgent;
@@ -379,81 +466,3 @@ class AblyAgent extends AGUI.HttpAgent {
     stream.end(failure);
   }
 }
-
-/**
- * Create an AG-UI agent whose runs arrive over the thread's Ably channel.
- *
- * It returns AG-UI's own `HttpAgent` type, so it works wherever an
- * `HttpAgent` does, and AG-UI's own reducer builds its `messages` and
- * `state`.
- *
- * `runAgent()` attaches the thread's channel if it isn't attached, then posts
- * the run's `RunAgentInput` to `url` as `HttpAgent` does, with its `headers`
- * and `fetch`. It reads the run from the channel rather than from the
- * response: from the `RUN_STARTED` whose `runId` is the input's to that run's
- * `RUN_FINISHED` or `RUN_ERROR`, passing over everything else. Attaching
- * first means the run's first event can't be missed however fast the backend
- * publishes it. The agent reads the response to its end without using it, so
- * the request stays open as long as the backend holds it. The channel stays
- * attached after the run, until the application detaches it.
- *
- * The backend pipes the run's AG-UI events onto the channel with
- * `agUiAdapter`. It can answer at once and run its agent past the response,
- * or hold the response open for the whole run. Nothing on the wire beyond
- * AG-UI's events says which run an event belongs to, so the backend:
- *
- * - publishes a thread's runs one at a time: a run's `RUN_STARTED` goes out
- *   only after the previous run's `RUN_FINISHED` or `RUN_ERROR`;
- * - publishes `RUN_STARTED` with the input's `runId`, by which the agent
- *   finds its run;
- * - ends every run with `RUN_FINISHED` or `RUN_ERROR`. A run with no end
- *   never ends in a tab that reads it;
- * - refuses an input it can't run with a status outside 2xx, since a
- *   `RUN_ERROR` published before the run's `RUN_STARTED` reaches no tab.
- *
- * A run fails, and `runAgent()` rejects:
- *
- * - with `WriteFailed` when its request gets no response, with the
- *   `statusCode` 500, or an answer outside 2xx, with that answer's status;
- * - with `SessionContinuityNotGuaranteed` when the channel becomes FAILED or
- *   SUSPENDED, or attaches again without resuming, while the run is read,
- *   since the run may have missed events;
- * - with the failure's own code when the channel refuses the attach, or is
- *   FAILED, which ably-js subscribes on only once the application has
- *   attached it again;
- * - with `MessageDecodeFailed` when a message of the run cannot
- *   be decoded;
- * - with `InvalidArgument` when AG-UI refuses the input.
- *
- * A run ends with no end event, as `HttpAgent`'s run ends when its response
- * closes early, when another run's `RUN_STARTED` comes before its end, since
- * the backend runs one run at a time and so this run's backend stopped
- * without ending it; and when the channel becomes DETACHED, as it does when
- * the page closes its Ably client.
- *
- * `abortRun()` aborts the request of the run sent last, as `HttpAgent`'s
- * does, and so does aborting the `abortController` given to `runAgent()`. The
- * run then ends in this tab with `RUN_ERROR` and the code `abort`. That
- * reaches the request and this tab only, so an agent that runs past the
- * request goes on, and other tabs read on to the run's end.
- * `detachActiveRun()` stops reading the run; a run it stops before the
- * channel attached is still posted, as `HttpAgent`'s request already is by
- * then.
- *
- * `connectAgent()` is `HttpAgent`'s: it reads nothing, and leaves the agent's
- * `messages` and `state` as they are.
- * @param options - See {@link AblyAgentOptions}.
- * @returns The agent.
- * @throws {Ably.ErrorInfo} `InvalidArgument` when `channel` is not a channel.
- */
-export const createAblyAgent = (options: AblyAgentOptions): AGUI.HttpAgent => {
-  const { channel }: { channel: unknown } = options;
-  if (!isRecord(channel) || typeof channel.subscribe !== 'function') {
-    throw new Ably.ErrorInfo(
-      "unable to create the agent; channel must be the thread's Ably channel",
-      ErrorCode.InvalidArgument,
-      400,
-    );
-  }
-  return new AblyAgent(options);
-};

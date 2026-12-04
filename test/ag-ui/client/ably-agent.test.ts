@@ -4,7 +4,7 @@ import { EventType } from '@ag-ui/core';
 import * as Rx from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
-import { type AblyAgentOptions, createAblyAgent } from '../../../src/ag-ui/client/index.js';
+import { AblyAgent, type AblyAgentOptions } from '../../../src/ag-ui/client/index.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { LogLevel } from '../../../src/logger.js';
 import { recordingLogger } from '../../helper/logger.js';
@@ -37,8 +37,8 @@ const acceptingBackend = (): Backend => vi.fn(async () => new Response(undefined
  * @param options - Options to add or override.
  * @returns The agent.
  */
-const agentOn = (fixture: ChannelFixture, backend: Backend, options: Partial<AblyAgentOptions> = {}): AGUI.HttpAgent =>
-  createAblyAgent({
+const agentOn = (fixture: ChannelFixture, backend: Backend, options: Partial<AblyAgentOptions> = {}): AblyAgent =>
+  new AblyAgent({
     url: '/api/agent',
     threadId: THREAD,
     channel: fixture.channel,
@@ -122,7 +122,18 @@ const prompt: AGUI.Message = { id: 'u1', role: 'user', content: 'Hello?' };
 const reply = textRun('r1', 'm1', ['Hi ', 'there']);
 const replyMessage: AGUI.Message = { id: 'm1', role: 'assistant', content: 'Hi there' };
 
-describe('createAblyAgent', () => {
+/**
+ * An agent as an application extends it, with a `connect()` of its own. The
+ * developer's join of a run in progress reads the run from the channel; this
+ * one hands over the run another tab started, prompt and all.
+ */
+class JoiningAgent extends AblyAgent {
+  protected connect(): Rx.Observable<AGUI.BaseEvent> {
+    return Rx.from(withPrompt(reply, prompt));
+  }
+}
+
+describe('AblyAgent', () => {
   beforeEach(() => {
     // AG-UI logs a failed run to the console before it rejects.
     vi.spyOn(console, 'error').mockImplementation(() => {
@@ -141,7 +152,7 @@ describe('createAblyAgent', () => {
     // CAST: options as JavaScript code could pass them.
     const options = { url: '/api/agent', channel } as unknown as AblyAgentOptions;
 
-    expect(() => createAblyAgent(options)).toThrowErrorInfo({ code: ErrorCode.InvalidArgument, statusCode: 400 });
+    expect(() => new AblyAgent(options)).toThrowErrorInfo({ code: ErrorCode.InvalidArgument, statusCode: 400 });
   });
 
   describe('runAgent()', () => {
@@ -639,12 +650,9 @@ describe('createAblyAgent', () => {
       expect(fixture.channel.subscribe).not.toHaveBeenCalled();
     });
 
-    it('applies the events the agent’s connect() returns, as the developer’s own join of a run in progress does', async () => {
+    it('applies the events a subclass’s connect() returns, as the developer’s own join of a run in progress does', async () => {
       const fixture = channelWith();
-      const agent = agentOn(fixture, acceptingBackend());
-      // The developer's join reads the run from the channel; here it hands
-      // over the run another tab started, prompt and all.
-      Object.assign(agent, { connect: () => Rx.from(withPrompt(reply, prompt)) });
+      const agent = new JoiningAgent({ url: '/api/agent', threadId: THREAD, channel: fixture.channel });
 
       const { newMessages } = await agent.connectAgent();
 
@@ -667,6 +675,18 @@ describe('createAblyAgent', () => {
 
       expect(backend).toHaveBeenCalledWith('/api/agent', expect.anything());
       expect(replies(copy.messages)).toEqual(['Hi there']);
+      expect(agent.messages).toEqual([]);
+    });
+
+    it('copies a subclass as that subclass, so its connect() serves the copy', async () => {
+      const fixture = channelWith();
+      const agent = new JoiningAgent({ url: '/api/agent', threadId: THREAD, channel: fixture.channel });
+
+      const copy = agent.clone();
+      await copy.connectAgent();
+
+      expect(copy).toBeInstanceOf(JoiningAgent);
+      expect(copy.messages).toEqual([prompt, replyMessage]);
       expect(agent.messages).toEqual([]);
     });
   });

@@ -16,7 +16,7 @@ and `vitest.config.integration.ts` (`*.integration.test.ts`).
 
 Every exported function and every non-trivial internal module gets its own test file. Tests live under `test/`, mirroring the `src/` layout. Aim for 90%+ line coverage.
 
-An adapter to a provider's client framework is also tested through that framework's own client, so the framework's reducer, stop and resume run against it: the `useChat` transport has a suite that drives it with the AI SDK's `AbstractChat`, beside its per-module suites. The AG-UI agent is AG-UI's own `HttpAgent`, so its suite drives it through AG-UI's own `runAgent()`, `abortRun()` and `connectAgent()`, and AG-UI's event checks and reducer run in every run it reads.
+An adapter to a provider's client framework is also tested through that framework's own client, so the framework's reducer, stop and resume run against it: the `useChat` transport has a suite that drives it with the AI SDK's `AbstractChat`, beside its per-module suites. The AG-UI agent is AG-UI's own `HttpAgent`, so its suite drives it through AG-UI's own `runAgent()`, `abortRun()` and `connectAgent()`, and AG-UI's event checks and reducer run in every run it reads. An application extends the agent, so the suite extends it too, with a subclass whose `connect()` gives `connectAgent()` its events.
 
 ### Style
 

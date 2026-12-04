@@ -15,7 +15,7 @@ Tests mirror `src/` under `test/`.
 
 The package ships six entry points, each with its own `index.ts` (see the
 table). That `index.ts` is the authoritative list of what is public: only
-types and functions it re-exports are public API. A new codec adds a new entry
+what it re-exports is public API. A new codec adds a new entry
 point rather than changing an existing one. An adapter that loads its
 framework's code at runtime gets an entry point of its own as well, so the
 codec's entry point, which backends load, never loads the framework: the
@@ -264,9 +264,12 @@ The shape a component takes is a choice with a reason, not a single mandate:
 - **Plain internal class or factory-composed object literal** where the
   component is only ever composed by a factory in the same layer. Nothing
   outside names the type, so an interface would be ceremony.
-- **Internal subclass of a framework's class** where the framework's API is
-  a class the framework's own code takes, as AG-UI's agents are: the factory
-  returns the framework's type, and the class stays internal. Fields the
+- **Exported subclass of a framework's class** where the framework's API is
+  a class its developers create with `new` and extend, as AG-UI's agents are.
+  AG-UI leaves members such as `connect()` to a subclass, and a factory that
+  returns a ready object puts them out of reach, so the class itself is the
+  entry point, with no factory in front of it. Its public and protected
+  members are public API, the ones it inherits included. Fields the
   framework's own copy of an instance skips, as AG-UI's `clone()` skips the
   constructor, are set again where it copies, so they cannot be `readonly`.
 
@@ -296,6 +299,8 @@ implementation.
 
 Public entry points (`createFoo()`) are factory functions that instantiate and
 wire up the internal classes. Consumers never call `new Default*` directly.
+The one class a consumer creates with `new` is the AG-UI agent, which is
+exported for applications to extend (see Class pattern).
 
 ### Classes vs plain functions
 
@@ -325,7 +330,8 @@ wire up the internal classes. Consumers never call `new Default*` directly.
    dependency's API is the class.
 6. **Interface-first.** Public contracts are interfaces; implementations are
    internal `Default*` classes, exposed via factory functions. A subclass of
-   a framework's class is exposed as the framework's type.
+   a framework's class that the framework's developers extend is exported as
+   a class.
 7. **The adapter owns two wire fields, and the codec three, all under
    `extras.ai`, plus the message name.** A row speaks in `data`, `fields` and `headers`: a plain
    publish carries the event in `data`, and a message that is appended to

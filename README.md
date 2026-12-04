@@ -284,14 +284,14 @@ AG-UI's reducer rejects a stream that does not start with `RUN_STARTED`, and its
 
 ### AG-UI agent
 
-`@ably/ai-transport/ag-ui/client` ships `createAblyAgent`, an AG-UI `HttpAgent` whose runs arrive over the thread's Ably channel. `runAgent()` posts the run's `RunAgentInput` to your backend as `HttpAgent` does, and reads the run's events from the channel rather than from the response. AG-UI's own reducer builds the agent's messages, so the agent works wherever an `HttpAgent` does. The [AG-UI guide](https://ably.com/docs/ai-transport/frameworks/ag-ui) shows how to restore a thread, stop your agent and join a run in progress.
+`@ably/ai-transport/ag-ui/client` ships `AblyAgent`, an AG-UI `HttpAgent` whose runs arrive over the thread's Ably channel. `runAgent()` posts the run's `RunAgentInput` to your backend as `HttpAgent` does, and reads the run's events from the channel rather than from the response. AG-UI's own reducer builds the agent's messages, so the agent works wherever an `HttpAgent` does. The [AG-UI guide](https://ably.com/docs/ai-transport/frameworks/ag-ui) shows how to restore a thread, stop your agent and join a run in progress.
 
 ```typescript
-import { createAblyAgent } from '@ably/ai-transport/ag-ui/client';
+import { AblyAgent } from '@ably/ai-transport/ag-ui/client';
 import { createClient } from '@ably/pubsub-device';
 
 const client = createClient({ authUrl: '/api/ably-token' });
-const agent = createAblyAgent({
+const agent = new AblyAgent({
   url: '/api/agent',
   threadId,
   // The thread's channel, the one your backend pipes the thread's runs onto.
@@ -303,7 +303,9 @@ The agent reads every run from the channel it's created with, so create an agent
 
 Your backend pipes each run's AG-UI events onto the thread's channel with `agUiAdapter`. Nothing on the wire beyond AG-UI's events says which run an event belongs to, so the backend publishes a thread's runs one at a time, publishes `RUN_STARTED` with the input's `runId`, ends every run with `RUN_FINISHED` or `RUN_ERROR`, and refuses an input it can't run with a status outside 2xx. It can answer the POST at once and run the agent past the response, so a run goes on when the tab that sent it reloads.
 
-`abortRun()` aborts the run's request, as `HttpAgent`'s does, and ends the run in this tab with `RUN_ERROR` and the code `abort`. An agent that runs past the request goes on, and other tabs read on to the run's end. `connectAgent()` reads nothing, as `HttpAgent`'s does. Pass `logger` to see what the agent logs, such as a run whose request failed.
+`abortRun()` aborts the run's request, as `HttpAgent`'s does, and ends the run in this tab with `RUN_ERROR` and the code `abort`. An agent that runs past the request goes on, and other tabs read on to the run's end. Pass `logger` to see what the agent logs, such as a run whose request failed.
+
+`AblyAgent` is a class, as AG-UI's own agents are, so you can extend it. `connectAgent()` reads nothing, as `HttpAgent`'s does, until your subclass overrides `connect()`: it then applies the events `connect()` returns. A subclass reads the thread's channel as `this.channel`.
 
 ### Anthropic
 

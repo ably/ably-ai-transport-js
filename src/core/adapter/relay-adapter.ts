@@ -153,7 +153,26 @@ const toRelayResult = (result: EventWriterResult): RelayAdapterResult => {
  * @returns The factory.
  * @throws {Ably.ErrorInfo} `InvalidArgument` when a header value is not a string, number, boolean or null.
  */
-export const createRelayAdapter = <E>(codec: Codec<E>, options: AgentAdapterOptions = {}): RelayAdapterFactory<E> => {
+export const createRelayAdapter = <E>(codec: Codec<E>, options: AgentAdapterOptions = {}): RelayAdapterFactory<E> =>
+  createMappedRelayAdapter(codec, options, (data: E) => data);
+
+/**
+ * Create a relay adapter factory that turns each event's `data` into the
+ * codec's event before writing it, for a producer whose Workflow Stream
+ * carries something other than the codec's events.
+ * @template D - What the relay's events carry as `data`.
+ * @template E - The codec's event union.
+ * @param codec - The codec that turns events into Ably messages.
+ * @param options - As for {@link createRelayAdapter}.
+ * @param toEvent - Turns an event's `data` into the codec's event, or into `undefined` for one with nothing to write, which the adapter skips. Whatever it throws, `write` throws, and an error from the codec's `noRowError` as the relay's unsupported event.
+ * @returns The factory.
+ * @throws {Ably.ErrorInfo} `InvalidArgument` when a header value is not a string, number, boolean or null.
+ */
+export const createMappedRelayAdapter = <D, E>(
+  codec: Codec<E>,
+  options: AgentAdapterOptions,
+  toEvent: (data: D) => E | undefined,
+): RelayAdapterFactory<D> => {
   // Checked here, so a bad header fails when the worker registers the factory
   // rather than on the route's first attempt.
   prepareHeaders(options.headers, 'create relay adapter');
@@ -169,9 +188,14 @@ export const createRelayAdapter = <E>(codec: Codec<E>, options: AgentAdapterOpti
     // narrows to a WriterHandoff; adoptWriter checks its shape before use.
     const writer = handoff === null ? adapter.newWriter() : adapter.adoptWriter(handoff as unknown as WriterHandoff);
     return {
-      write: ({ data }) => {
+      write: ({ topic, offset, data }) => {
         try {
-          writer.write(data);
+          const event = toEvent(data);
+          if (event === undefined) {
+            logger.debug('RelayAdapter.write(); nothing to write for the event', { topic, offset });
+            return;
+          }
+          writer.write(event);
         } catch (error) {
           throw isNoRowError(error) ? unsupportedEvent(error) : error;
         }

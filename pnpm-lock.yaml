@@ -209,14 +209,14 @@ importers:
     dependencies:
       '@ably/pubsub-core':
         specifier: ^3.0.0
-        version: 3.2.0
+        version: 3.3.0
     devDependencies:
       '@ably/pubsub-device':
-        specifier: ^3.0.0
-        version: 3.2.0
+        specifier: ^3.3.0
+        version: 3.3.0
       '@ably/pubsub-server':
-        specifier: ^3.0.0
-        version: 3.2.0
+        specifier: ^3.3.0
+        version: 3.3.0
       '@ag-ui/client':
         specifier: 1.0.4
         version: 1.0.4(zod@4.4.3)
@@ -313,12 +313,12 @@ importers:
 
 packages:
 
-  '@ably/pubsub-core@3.2.0':
-    resolution: {integrity: sha512-KH59X8MKgciOlDdf6LpiSYOqrugGVSe0CTxcEkOLOWhO4l59NGOych/OXUQDqdnElsdmKsOy7WscclEGQWb0Vw==}
+  '@ably/pubsub-core@3.3.0':
+    resolution: {integrity: sha512-Df8Ck5ZfteFy3um4q6lkR9w8DR9Tlw+P8aOifgYx1ufDqY+Gl3+AXPzTYqsaB2ODR42hwdKP/ZqteNvgj2rV0Q==}
     engines: {node: '>=22'}
 
-  '@ably/pubsub-device@3.2.0':
-    resolution: {integrity: sha512-BYHLNAjcDOh0qZUt5KfUijGTjupmmh8zKXmCfobmi0aWyaA6sxP/j4D5rTIhi6tHYUfLpM9H7QhFhiXrwu71mw==}
+  '@ably/pubsub-device@3.3.0':
+    resolution: {integrity: sha512-u3nVIDCQ25ZqaG8OP/P0SF0UMpkjzFkPsOddiUC5IO6M5sGBfwi2aGDCv2NrEROLGNi4yddPw2+CrvjIkfEfVg==}
     engines: {node: '>=22'}
     peerDependencies:
       react: '>=16.8.0'
@@ -329,8 +329,8 @@ packages:
       react-dom:
         optional: true
 
-  '@ably/pubsub-server@3.2.0':
-    resolution: {integrity: sha512-pQp0mC8Piq8kKUEZzmICt/d0NEusTx3KEG4BhHtCVPbeR0UyPLsSSjrQpiZd6ZVDy2x2N03vn4voUjE6e/mxeA==}
+  '@ably/pubsub-server@3.3.0':
+    resolution: {integrity: sha512-uB8MPeGRq2jRqOg7JXa167yqsrWGu54Jth2R2NDGPjLmVeSN3WvQuBarf3WXEZAMVZzatOmHbi7As7Z54ll5SQ==}
     engines: {node: '>=22'}
     peerDependencies:
       '@temporalio/activity': 1.x
@@ -1711,8 +1711,8 @@ packages:
   html-escaper@2.0.2:
     resolution: {integrity: sha512-H2iMtd0I4Mt5eYiapRdIDjp+XzelXQ0tFE4JS7YFwFevXXMmOp9myNrUvCg0D6ws8iqkRPBfKHgbwig1SmlLfg==}
 
-  http-cache-semantics@4.2.0:
-    resolution: {integrity: sha512-dTxcvPXqPvXBQpq5dUr6mEMJX4oIEFv6bwom3FDwKRDsuIjjJGANqhBuoAn9c1RQJIdAKav33ED65E2ys+87QQ==}
+  http-cache-semantics@4.3.0:
+    resolution: {integrity: sha512-M5t5LlJpS1UHMjvwRQVdFHvPISGeLAxNcrWuJkeGh0KxsqCHZ1O3NXZU/8x7cD0BDcGW8kapxMKTvwlqrNkHkA==}
 
   http2-wrapper@1.0.3:
     resolution: {integrity: sha512-V+23sDMr12Wnz7iTcDeJr3O6AIxlnvT/bmaAAAP/Xda35C90p9599p0F1eHR/N1KILWSoWVAiOMFjBBXaXSMxg==}
@@ -2507,11 +2507,11 @@ packages:
 
 snapshots:
 
-  '@ably/pubsub-core@3.2.0': {}
+  '@ably/pubsub-core@3.3.0': {}
 
-  '@ably/pubsub-device@3.2.0':
+  '@ably/pubsub-device@3.3.0':
     dependencies:
-      '@ably/pubsub-core': 3.2.0
+      '@ably/pubsub-core': 3.3.0
       dequal: 2.0.3
       fastestsmallesttextencoderdecoder: 1.0.22
       got: 11.8.6
@@ -2521,9 +2521,9 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@ably/pubsub-server@3.2.0':
+  '@ably/pubsub-server@3.3.0':
     dependencies:
-      '@ably/pubsub-core': 3.2.0
+      '@ably/pubsub-core': 3.3.0
       dequal: 2.0.3
       got: 11.8.6
       ws: 8.23.0
@@ -3460,7 +3460,7 @@ snapshots:
     dependencies:
       clone-response: 1.0.3
       get-stream: 5.2.0
-      http-cache-semantics: 4.2.0
+      http-cache-semantics: 4.3.0
       keyv: 4.5.4
       lowercase-keys: 2.0.0
       normalize-url: 6.1.0
@@ -3858,7 +3858,7 @@ snapshots:
 
   html-escaper@2.0.2: {}
 
-  http-cache-semantics@4.2.0: {}
+  http-cache-semantics@4.3.0: {}
 
   http2-wrapper@1.0.3:
     dependencies:

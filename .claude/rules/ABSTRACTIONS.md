@@ -85,8 +85,8 @@ attached.
 
 Codec, adapter and decoder are distinct. The **codec** owns the wire format:
 which Ably message an event becomes, whether that message is a publish, an
-append or an update, which stream key it belongs to, and which keys it ends,
-and the event each message decodes back to. It holds no state. The **agent
+append or an update, which stream key it belongs to, which keys it starts
+and ends, and the event each message decodes back to. It holds no state. The **agent
 adapter** owns writing: the per-writer key table, sending appends and repairing
 a failed one. The **decoder** owns reading: the per-serial state the
 platform's append model forces on a reader, and the filter that keeps other
@@ -101,7 +101,14 @@ message the start event's row cannot decode. With the deltas alone sharing a
 message, history and a late joiner decode the sequence the agent produced, the
 one permitted collapse being consecutive deltas arriving as fewer, larger ones.
 No codec row puts `publish:` on an opener or `append:` on a closer; `publish:`
-under a key is for a message a later `update` replaces. **Neither the adapter
+under a key is for a message a later `update` replaces. **A stream's opener
+names its key with `starts:`**, which forgets the key when a stream is still
+live under it, so the deltas after it open a message of their own. Providers
+reuse ids across responses (Anthropic's block index, Chat Completions' `"0"`),
+and a writer outlives a response wherever one is carried on across turns, as
+the relay's is; without `starts`, a stream cut off before its end would take
+the next response's deltas onto its message. The cut-off message is left
+unended. **Neither the adapter
 nor the decoder holds conversation state.**
 Merging an event stream into messages is the application's job, through the
 provider's own reducer, and no reducer or projection contract lives in

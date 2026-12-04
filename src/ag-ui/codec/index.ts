@@ -5,7 +5,8 @@
  * `text:{messageId}`, `TOOL_CALL_ARGS` under `tool:{toolCallId}` and
  * `REASONING_MESSAGE_CONTENT` under `reasoning:{messageId}`. Each carries its
  * `delta` as the message `data` and the rest of the event as `fields`; the
- * first delta publishes the message, the rest append to it, and the matching
+ * first delta publishes the message, the rest append to it, the matching
+ * `*_START` is a plain publish that starts the key afresh, and the matching
  * `*_END` is a plain publish that ends the key. The prefixes keep the streams
  * that share one id apart: a text message and a reasoning message can share a
  * `messageId`.
@@ -131,7 +132,7 @@ export const createAGUICodec = (): Codec<AGUI.Event> =>
       // Text messages. A delta carries its text as `data` and the rest of the
       // event as `fields`, since an append grows `data` and does not carry
       // anything else; the end event is published whole and ends the key.
-      TEXT_MESSAGE_START: plain(),
+      TEXT_MESSAGE_START: { encode: (e) => ({ data: e, starts: textKey(e.messageId) }), decode: event },
       TEXT_MESSAGE_CONTENT: {
         encode: ({ delta, ...rest }) => ({ data: delta, fields: rest, append: textKey(rest.messageId) }),
         decode: deltaEvent,
@@ -143,7 +144,7 @@ export const createAGUICodec = (): Codec<AGUI.Event> =>
       TEXT_MESSAGE_CHUNK: plain(),
 
       // Tool calls, keyed by the call id.
-      TOOL_CALL_START: plain(),
+      TOOL_CALL_START: { encode: (e) => ({ data: e, starts: toolKey(e.toolCallId) }), decode: event },
       TOOL_CALL_ARGS: {
         encode: ({ delta, ...rest }) => ({ data: delta, fields: rest, append: toolKey(rest.toolCallId) }),
         decode: deltaEvent,
@@ -159,7 +160,7 @@ export const createAGUICodec = (): Codec<AGUI.Event> =>
       // that can hold several reasoning messages; each message streams under
       // its id.
       REASONING_START: plain(),
-      REASONING_MESSAGE_START: plain(),
+      REASONING_MESSAGE_START: { encode: (e) => ({ data: e, starts: reasoningKey(e.messageId) }), decode: event },
       REASONING_MESSAGE_CONTENT: {
         encode: ({ delta, ...rest }) => ({ data: delta, fields: rest, append: reasoningKey(rest.messageId) }),
         decode: deltaEvent,

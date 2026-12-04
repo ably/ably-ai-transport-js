@@ -14,3 +14,11 @@ export type { EventWriter, EventWriterResult, Published, WriterHandoff, WrittenE
 export type { MessageHeaders } from './headers.js';
 export type { ChannelWriter } from './message-stream.js';
 export type { PipeResult, PipeSource } from './pipe-stream.js';
+export type {
+  RelayAdapter,
+  RelayAdapterFactory,
+  RelayAdapterResult,
+  RelayEvent,
+  RelayJsonValue,
+} from './relay-adapter.js';
+export { createRelayAdapter } from './relay-adapter.js';

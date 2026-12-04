@@ -11,13 +11,18 @@ export type {
   PipeSource,
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- Published stays exported as a deprecated alias of WrittenEvent, so code that names it still compiles
   Published,
+  RelayAdapter,
+  RelayAdapterFactory,
+  RelayAdapterResult,
+  RelayEvent,
+  RelayJsonValue,
   SendOptions,
   SendResult,
   WriterHandoff,
   WriterOptions,
   WrittenEvent,
 } from './core/adapter/index.js';
-export { createAgentAdapter } from './core/adapter/index.js';
+export { createAgentAdapter, createRelayAdapter } from './core/adapter/index.js';
 // eslint-disable-next-line @typescript-eslint/no-deprecated -- the Adaptor names stay exported as deprecated aliases of the Adapter names, so code that names them still compiles and runs
 export { type AgentAdaptor, type AgentAdaptorOptions, createAgentAdaptor } from './core/adapter/index.js';
 

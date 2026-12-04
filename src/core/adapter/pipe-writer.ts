@@ -12,7 +12,14 @@
  * `publish` under a key opens a message stream. `append` to a key that is not
  * live opens one with the message, so a stream's first delta opens the message
  * the later deltas append to; `append` to a live key appends through its
- * stream. `update` routes to a live key's stream, and `ends` forgets a key. The
+ * stream. `update` routes to a live key's stream, and `ends` forgets a key.
+ * `starts` forgets a key too, before the message is written: the event opens
+ * a new stream under the key, so a stream still open there was cut off before
+ * its end, and the new stream's first delta opens a message of its own rather
+ * than appending to the cut-off one. Providers reuse ids across responses (a
+ * content block index, a fixed `"0"`), and a writer that outlives a response
+ * would otherwise carry the next response's text onto a message its stream
+ * never ended. The
  * table, and the markers below, are the codec's wire format; the writes to one
  * message and their repair are the message stream's.
  *
@@ -104,7 +111,7 @@ export interface PipeWriter {
    * failure surfaces from the flush that runs when its stream ends or the
    * event writer flushes. An update resolves once acked, with the stream's
    * serial.
-   * @throws {Ably.ErrorInfo} `InvalidArgument` for a publish under a live key or an update to a key that is not live; `InternalError` when a publish returns no serial; `StreamedMessageFinalizeFailed` when a stream this message ends could not be repaired.
+   * @throws {Ably.ErrorInfo} `InvalidArgument` for a publish under a live key or an update to a key that is not live; `InternalError` when a publish returns no serial; `StreamedMessageFinalizeFailed` when a stream this message starts afresh or ends could not be repaired.
    */
   write(encoded: EncodedMessage): Promise<WriteResult>;
   /**
@@ -175,9 +182,11 @@ class DefaultPipeWriter implements PipeWriter {
   }
 
   async write(encoded: EncodedMessage): Promise<WriteResult> {
-    const { message, publish, append, update, ends } = encoded;
+    const { message, publish, append, update, ends, starts } = encoded;
     let result: WriteResult;
     this._assertRunning();
+
+    if (starts !== undefined) await this._forgetCutOff(starts);
 
     // The message that ends a stream lands after the stream's appends and the
     // repair of any that failed: sent behind an unacked delta it could be
@@ -221,7 +230,8 @@ class DefaultPipeWriter implements PipeWriter {
 
   reserve(messages: EncodedMessage[]): void {
     const live = new Set(this._reserved);
-    for (const { append, publish, update, ends } of messages) {
+    for (const { append, publish, update, ends, starts } of messages) {
+      if (starts !== undefined) live.delete(starts);
       if (update !== undefined && !live.has(update)) {
         throw new Ably.ErrorInfo(
           `unable to write event; it updates stream '${update}', which this writer has not opened`,
@@ -305,6 +315,26 @@ class DefaultPipeWriter implements PipeWriter {
     if (stream === undefined) return;
     this._logger?.trace('PipeWriter.write(); settling appends before the message that ends the stream', { key });
     await this._repair([stream]);
+  }
+
+  /**
+   * Forget a key a new stream opens, when a stream is still live under it.
+   * The cut-off stream's appends are settled and repaired first, so its
+   * message holds everything written to it, and it is left without an end.
+   * @param key - The stream.
+   * @throws {Ably.ErrorInfo} `StreamedMessageFinalizeFailed` when the repair fails.
+   */
+  private async _forgetCutOff(key: string): Promise<void> {
+    const serial = this._serialOf(key);
+    if (serial === undefined) return;
+    await this._settle(key);
+    this._assertRunning();
+    this._streams.delete(key);
+    this._adopted.delete(key);
+    this._logger?.debug('PipeWriter.write(); new stream under a live key, leaving the open one unended', {
+      key,
+      serial,
+    });
   }
 
   /**

@@ -81,6 +81,27 @@ describe('createRelayAdapter', () => {
     expect(channel.appendCalls.map((m): unknown[] => [m.serial, m.data])).toEqual([['serial-2', 'lo']]);
   });
 
+  it('opens a new message for a stream whose id a stream cut off before its end used, across a checkpoint', async () => {
+    const channel = createMockChannel();
+    const factory = createRelayAdapter(createTestCodec());
+
+    const first = factory(channel, NO_HANDOFF);
+    first.write(relayed({ type: 'text-start', id: '0' }, 0));
+    first.write(relayed({ type: 'text-delta', id: '0', delta: 'cut' }, 1));
+    const checkpoint = await first.flush();
+
+    const second = factory(channel, throughHistory(checkpoint.handoff));
+    second.write(relayed({ type: 'text-start', id: '0' }, 2));
+    second.write(relayed({ type: 'text-delta', id: '0', delta: 'turn two' }, 3));
+    second.write(relayed({ type: 'text-end', id: '0' }, 4));
+    const closed = await second.close();
+
+    expect(channel.appendCalls).toEqual([]);
+    expect(channel.publishCalls.map((m): unknown => m.data)).toEqual(['', 'cut', '', 'turn two', '']);
+    expect(aiOf(channel.publishCalls.at(-1))?.[ENDS_FIELD]).toBe('serial-4');
+    expect(closed).toEqual({ handoff: NO_HANDOFF });
+  });
+
   it('returns nothing from write, as the relay requires', () => {
     const adapter = createRelayAdapter(createTestCodec())(createMockChannel(), NO_HANDOFF);
     // Typed as the relay calls it: the relay reads what write returns, and fails the activity on a promise.

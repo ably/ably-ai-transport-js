@@ -32,7 +32,7 @@ export const createTestCodec = (id = 'test-codec'): Codec<TestEvent> =>
     typeOf: (e: TestEvent) => e.type,
     events: {
       'text-start': {
-        encode: (e) => ({ fields: { id: e.id } }),
+        encode: (e) => ({ fields: { id: e.id }, starts: e.id }),
         decode: ({ fields }) => ({ type: 'text-start', id: idOf(fields) }),
       },
       'text-delta': {

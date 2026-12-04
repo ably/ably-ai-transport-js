@@ -7,8 +7,9 @@
  * delta carries its text as the message `data` and the rest of the chunk as
  * `fields`, the first delta publishes the message under the stream id or tool
  * call id, and the rest append to it. The start chunk before them and the
- * end chunk after them are plain publishes of their own, and the end chunk
- * ends the key. `tool-input-available` is the closer of a tool input stream;
+ * end chunk after them are plain publishes of their own; the start chunk
+ * starts the key afresh, since providers reuse part ids across responses, and
+ * the end chunk ends the key. `tool-input-available` is the closer of a tool input stream;
  * the SDK emits it straight from a `tool-call` when a provider does not
  * stream tool input, so it ends the key when there is one.
  *
@@ -96,11 +97,13 @@ export const createVercelCodec = <
     id: CODEC_ID,
     typeOf: (e: VercelEvent) => e.type,
     events: {
-      // Streams: the start is a plain publish, each delta appends its text as
-      // `data` under the key with the rest of the chunk as `fields` (the first
-      // one opening the message), and the end is a plain publish that ends
-      // the key.
-      'text-start': plain(),
+      // Streams: the start is a plain publish that starts the key afresh, each
+      // delta appends its text as `data` under the key with the rest of the
+      // chunk as `fields` (the first one opening the message), and the end is
+      // a plain publish that ends the key. Providers reuse part ids across
+      // responses, so a start begins a new message even when an earlier
+      // stream under the id never ended.
+      'text-start': { encode: (e) => ({ data: e, starts: e.id }), decode: event },
       'text-delta': {
         encode: ({ delta, ...rest }) => ({ data: delta, fields: rest, append: rest.id }),
         // CAST: trust boundary of what was received on the wire. delta is string data, and entire record is VercelEvent
@@ -110,7 +113,7 @@ export const createVercelCodec = <
         encode: (e) => ({ data: e, ends: e.id }),
         decode: event,
       },
-      'reasoning-start': plain(),
+      'reasoning-start': { encode: (e) => ({ data: e, starts: e.id }), decode: event },
       'reasoning-delta': {
         encode: ({ delta, ...rest }) => ({ data: delta, fields: rest, append: rest.id }),
         // CAST: trust boundary of what was received on the wire. delta is string data, and entire record is VercelEvent
@@ -120,7 +123,7 @@ export const createVercelCodec = <
         encode: (e) => ({ data: e, ends: e.id }),
         decode: event,
       },
-      'tool-input-start': plain(),
+      'tool-input-start': { encode: (e) => ({ data: e, starts: e.toolCallId }), decode: event },
       'tool-input-delta': {
         encode: ({ inputTextDelta, ...rest }) => ({ data: inputTextDelta, fields: rest, append: rest.toolCallId }),
         // CAST: trust boundary of what was received on the wire. inputTextDelta is string data, and entire record is VercelEvent

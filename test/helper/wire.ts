@@ -24,7 +24,8 @@ export const encodeAll = <E>(codec: Codec<E>, events: E[]): EncodedMessage[] => 
  * messages: a publish, or an append to a key that is not live, becomes a
  * `message.create` with a fresh serial that is remembered under its key; an
  * append to a live key or an update becomes the matching action on the key's
- * serial with a fresh version; and `ends` forgets its key. Every write under a
+ * serial with a fresh version; `starts` forgets its key before the message and
+ * `ends` after it. Every write under a
  * live key carries the adapter's `stream` marker and a closer carries `ends`
  * with the serial it ends, as the pipe writer stamps them. This mirrors the
  * pipe writer's key table.
@@ -37,7 +38,8 @@ export const deliveriesOf = (encoded: EncodedMessage[]): Ably.InboundMessage[] =
   let versions = 0;
   const messages: Ably.InboundMessage[] = [];
 
-  for (const { message, publish, append, update, ends } of encoded) {
+  for (const { message, publish, append, update, ends, starts } of encoded) {
+    if (starts !== undefined) keys.delete(starts);
     const key = append ?? update;
     const live = key === undefined ? undefined : keys.get(key);
     const ended = ends === undefined ? undefined : keys.get(ends);

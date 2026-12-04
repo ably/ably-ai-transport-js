@@ -55,7 +55,7 @@ describe('the AG-UI codec', () => {
     it('appends a text message’s deltas under its id and publishes the rest whole', () => {
       expect(wireOf(codec, textRun)).toEqual([
         { data: at(textRun, 0) },
-        { data: at(textRun, 1) },
+        { data: at(textRun, 1), starts: 'text:m1' },
         { data: 'It is ', append: 'text:m1' },
         { data: '21°C in ', append: 'text:m1' },
         { data: 'London.', append: 'text:m1' },
@@ -92,7 +92,7 @@ describe('the AG-UI codec', () => {
     it('appends a tool call’s arguments under its call id', () => {
       expect(wireOf(codec, toolRun)).toEqual([
         { data: at(toolRun, 0) },
-        { data: at(toolRun, 1) },
+        { data: at(toolRun, 1), starts: 'tool:t1' },
         { data: '{"city":', append: 'tool:t1' },
         { data: '"London"}', append: 'tool:t1' },
         { data: at(toolRun, 4), ends: 'tool:t1' },

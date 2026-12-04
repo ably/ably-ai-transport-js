@@ -5,7 +5,9 @@
  * stream, because the agent sends it only after `pipe` has finished.
  *
  * Text, thinking and tool input deltas append to one message per content
- * block, keyed by the block's index, and `content_block_stop` ends the key.
+ * block, keyed by the block's index. `content_block_start` starts the key
+ * afresh, since every message numbers its blocks from 0, and
+ * `content_block_stop` ends it.
  * Signature and citation deltas are messages of their own: the SDK's reducer
  * sets a signature and collects citations rather than joining text, and puts
  * both on their block whatever order they arrive in.
@@ -166,7 +168,7 @@ export const createAnthropicCodec = (): Codec<AnthropicEvent> =>
       message_delta: plain(),
       message_stop: plain(),
 
-      content_block_start: plain(),
+      content_block_start: { encode: (e) => ({ data: e, starts: String(e.index) }), decode: event },
       content_block_delta: {
         encode: encodeDelta,
         decode: deltaEvent,

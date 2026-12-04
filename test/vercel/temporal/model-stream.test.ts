@@ -3,6 +3,7 @@ import * as AITest from 'ai/test';
 import { describe, expect, it } from 'vitest';
 
 import { ErrorCode } from '../../../src/errors.js';
+import type { VercelCrossMajorChunk } from '../../../src/vercel/index.js';
 import { chunkOfModelStreamPart } from '../../../src/vercel/temporal/model-stream.js';
 import { foldWithProviderReducer } from '../../helper/ui-message-fold.js';
 
@@ -15,7 +16,8 @@ const encoder = new TextEncoder();
  */
 const bytesOf = (part: unknown): Uint8Array => encoder.encode(JSON.stringify(part));
 
-const chunkOf = (part: unknown): AI.UIMessageChunk | undefined => chunkOfModelStreamPart(bytesOf(part));
+const chunkOf = (part: unknown): AI.UIMessageChunk | VercelCrossMajorChunk | undefined =>
+  chunkOfModelStreamPart(bytesOf(part));
 
 const finishPart = {
   type: 'finish',
@@ -83,6 +85,10 @@ describe('chunkOfModelStreamPart', () => {
     [
       { type: 'text-end', id: 't' },
       { type: 'text-end', id: 't' },
+    ],
+    [
+      { type: 'custom', kind: 'anthropic.message_start', providerMetadata: { anthropic: { id: 'msg_1' } } },
+      { type: 'custom', kind: 'anthropic.message_start', providerMetadata: { anthropic: { id: 'msg_1' } } },
     ],
     [
       { type: 'text-end', id: 't', citations: [{ type: 'url', url: 'https://example.com', citedText: 'London' }] },
@@ -193,6 +199,7 @@ describe('chunkOfModelStreamPart', () => {
     ['JSON that is not an object', bytesOf(['text-delta'])],
     ['a part with no type', bytesOf({ id: 't' })],
     ['a part lacking a field its chunk needs', bytesOf({ type: 'text-delta', id: 't' })],
+    ['a custom part whose kind names no provider', bytesOf({ type: 'custom', kind: 'message_start' })],
   ])('throws a 400 InvalidArgument for %s', (_, bytes) => {
     expect(() => chunkOfModelStreamPart(bytes)).toThrowErrorInfo({ code: ErrorCode.InvalidArgument, statusCode: 400 });
   });
@@ -200,6 +207,7 @@ describe('chunkOfModelStreamPart', () => {
   it.runIf(speaksV4)("gives the chunks the AI SDK's toUIMessageStream gives for the same model call", async () => {
     const parts = [
       { type: 'stream-start', warnings: [] },
+      { type: 'custom', kind: 'anthropic.message_start', providerMetadata: { anthropic: { id: 'msg_1' } } },
       { type: 'response-metadata', id: 'r1', modelId: 'm' },
       { type: 'reasoning-start', id: 'r' },
       { type: 'reasoning-delta', id: 'r', delta: 'The user wants the weather.' },
@@ -239,7 +247,10 @@ describe('chunkOfModelStreamPart', () => {
       { type: 'text-end', id: 't' },
       finishPart,
     ];
-    const chunks = parts.map((part) => chunkOf(part)).filter((chunk) => chunk !== undefined);
+    // These parts give only chunk types every supported release has, which the reducer takes.
+    const chunks = parts
+      .map((part) => chunkOf(part))
+      .filter((chunk): chunk is AI.UIMessageChunk => chunk !== undefined);
 
     const message = await foldWithProviderReducer([
       { type: 'start', messageId: 'msg_1' },

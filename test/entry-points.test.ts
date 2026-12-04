@@ -56,6 +56,11 @@ import type {
   PipeResult,
   PipeSource,
   Published,
+  RelayAdapter,
+  RelayAdapterFactory,
+  RelayAdapterResult,
+  RelayEvent,
+  RelayJsonValue,
   RowEvent,
   RowEventType,
   RowMessage,
@@ -71,6 +76,7 @@ import {
   createAgentAdapter,
   createAgentAdaptor,
   createDecoder,
+  createRelayAdapter,
   defineCodec,
   ErrorCode,
   errorInfoIs,
@@ -111,6 +117,19 @@ describe('@ably/ai-transport', () => {
     expectTypeOf<WrittenEvent<TestEvent>>().toHaveProperty('serial');
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the test is that the deprecated name is still exported, as the same type
     expectTypeOf<Published<TestEvent>>().toEqualTypeOf<WrittenEvent<TestEvent>>();
+  });
+
+  it('exports the relay adapter factory and its types', () => {
+    // eslint-disable-next-line unicorn/no-null -- the relay passes null when a route starts
+    const adapter = createRelayAdapter(createTestCodec())(createMockChannel(), null);
+    expect(typeof adapter.write).toBe('function');
+    expect(typeof adapter.flush).toBe('function');
+    expect(typeof adapter.close).toBe('function');
+    expect(typeof adapter.abort).toBe('function');
+    expectTypeOf(createRelayAdapter<TestEvent>).returns.toEqualTypeOf<RelayAdapterFactory<TestEvent>>();
+    expectTypeOf<RelayAdapterFactory<TestEvent>>().returns.toEqualTypeOf<RelayAdapter<TestEvent>>();
+    expectTypeOf<RelayEvent<TestEvent>>().toHaveProperty('data');
+    expectTypeOf<RelayAdapterResult['handoff']>().toEqualTypeOf<RelayJsonValue | null>();
   });
 
   it('exports the codec builder and the decoder', () => {

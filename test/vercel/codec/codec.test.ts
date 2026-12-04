@@ -41,12 +41,12 @@ describe('the Vercel codec', () => {
       ).toEqual([
         { name: 'ai', data: turn[0] },
         { name: 'ai', data: turn[1] },
-        { name: 'ai', data: turn[2] },
+        { name: 'ai', data: turn[2], starts: 'call_1' },
         { name: 'ai', data: '{"city":', append: 'call_1' },
         { name: 'ai', data: '"London"}', append: 'call_1' },
         { name: 'ai', data: turn[5], ends: 'call_1' },
         { name: 'ai', data: turn[6] },
-        { name: 'ai', data: turn[7] },
+        { name: 'ai', data: turn[7], starts: 'txt_1' },
         { name: 'ai', data: 'It is 21°C', append: 'txt_1' },
         { name: 'ai', data: ' in London.', append: 'txt_1' },
         { name: 'ai', data: turn[10], ends: 'txt_1' },
@@ -193,6 +193,17 @@ describe('the Vercel codec', () => {
         { type: 'data-weather', id: 'w1', data: { temp: 21 } },
       ];
       expect(roundTrip(codec, chunks)).toStrictEqual(chunks);
+    });
+
+    it('reads a stream that reuses the id of one cut off before its end back from history on a message of its own', () => {
+      const chunks: VercelEvent[] = [
+        { type: 'text-start', id: '0' },
+        { type: 'text-delta', id: '0', delta: 'cut' },
+        { type: 'text-start', id: '0' },
+        { type: 'text-delta', id: '0', delta: 'It is 21°C' },
+        { type: 'text-end', id: '0' },
+      ];
+      expect(historyOf(encodeAll(codec, chunks)).flatMap((m) => codec.decode(m))).toStrictEqual(chunks);
     });
 
     it('decodes history as the sequence the agent produced, with each stream’s deltas joined', () => {

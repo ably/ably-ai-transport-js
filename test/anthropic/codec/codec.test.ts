@@ -40,16 +40,16 @@ describe('the Anthropic codec', () => {
     it('appends a block’s deltas under its index and publishes the rest whole', () => {
       expect(wireOf(codec, toolTurn)).toEqual([
         { data: at(toolTurn, 0) },
-        { data: at(toolTurn, 1) },
+        { data: at(toolTurn, 1), starts: '0' },
         { data: 'The user wants ', append: '0' },
         { data: 'the weather.', append: '0' },
         { data: at(toolTurn, 4) },
         { data: at(toolTurn, 5), ends: '0' },
-        { data: at(toolTurn, 6) },
+        { data: at(toolTurn, 6), starts: '1' },
         { data: 'Let me check ', append: '1' },
         { data: 'London.', append: '1' },
         { data: at(toolTurn, 9), ends: '1' },
-        { data: at(toolTurn, 10) },
+        { data: at(toolTurn, 10), starts: '2' },
         { data: '', append: '2' },
         { data: '{"city":', append: '2' },
         { data: ' "London"}', append: '2' },
@@ -98,12 +98,12 @@ describe('the Anthropic codec', () => {
     it('publishes a block that does not stream whole in its start, and its stop ends no live key', () => {
       expect(wireOf(codec, searchTurn.slice(0, 8))).toEqual([
         { data: at(searchTurn, 0) },
-        { data: at(searchTurn, 1) },
+        { data: at(searchTurn, 1), starts: '0' },
         { data: at(searchTurn, 2), ends: '0' },
-        { data: at(searchTurn, 3) },
+        { data: at(searchTurn, 3), starts: '1' },
         { data: '{"query": "London weather"}', append: '1' },
         { data: at(searchTurn, 5), ends: '1' },
-        { data: at(searchTurn, 6) },
+        { data: at(searchTurn, 6), starts: '2' },
         { data: at(searchTurn, 7), ends: '2' },
       ]);
     });
@@ -131,7 +131,7 @@ describe('the Anthropic codec', () => {
     it('publishes an error as its own message, not as part of the unfinished text block', () => {
       expect(wireOf(codec, failedTurn)).toEqual([
         { data: at(failedTurn, 0) },
-        { data: at(failedTurn, 1) },
+        { data: at(failedTurn, 1), starts: '0' },
         { data: 'It is ', append: '0' },
         { data: at(failedTurn, 3) },
       ]);

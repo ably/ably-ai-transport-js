@@ -76,8 +76,8 @@ from there. A channel the application attached stays attached.
 
 Codec, adapter and decoder are distinct. The **codec** owns the wire format:
 which Ably message an event becomes, whether that message is a publish, an
-append or an update, which stream key it belongs to, and which keys it ends,
-and the event each message decodes back to. It holds no state. The **agent
+append or an update, which stream key it belongs to, which keys it starts
+and ends, and the event each message decodes back to. It holds no state. The **agent
 adapter** owns writing: the per-writer key table, sending appends and repairing
 a failed one. The **decoder** owns reading: the per-serial state the
 platform's append model forces on a reader, and the filter that keeps other
@@ -92,7 +92,14 @@ message the start event's row cannot decode. With the deltas alone sharing a
 message, history and a late joiner decode the sequence the agent produced, the
 one permitted collapse being consecutive deltas arriving as fewer, larger ones.
 No codec row puts `publish:` on an opener or `append:` on a closer; `publish:`
-under a key is for a message a later `update` replaces. **Neither the adapter
+under a key is for a message a later `update` replaces. **A stream's opener
+names its key with `starts:`**, which forgets the key when a stream is still
+live under it, so the deltas after it open a message of their own. Providers
+reuse ids across responses (Anthropic's block index, Chat Completions' `"0"`),
+and a writer outlives a response wherever one is carried on across turns, as
+the relay's is; without `starts`, a stream cut off before its end would take
+the next response's deltas onto its message. The cut-off message is left
+unended. **Neither the adapter
 nor the decoder holds conversation state.**
 Merging an event stream into messages is the application's job, through the
 provider's own reducer, and no reducer or projection contract lives in
@@ -177,6 +184,20 @@ same step. Like the Pub/Sub message stream, the writer passes a channel's
 error through rather than wrapping it, so nothing has to tell the channel's
 errors from the writer's own, which codes cannot do. See the module doc
 comment on `src/core/adapter/agent-adapter.ts` for the current contract.
+
+`createRelayAdapter(codec)` returns the adapter factory the Pub/Sub SDK's Temporal Workflow Streams relay
+(`@ably/pubsub-server/temporal`) calls once per activity attempt. It is an
+event writer in the relay's shape, nothing more: a `null` handoff opens a
+writer and any other adopts it, `flush` and `close` hand the writer's handoff
+back as the relay's JSON (`null` when no stream is open), and `abort` is the
+writer's. The relay's types are declared structurally in
+`src/core/adapter/relay-adapter.ts` rather than imported, so the package takes
+no Temporal dependency; a factory stays assignable to the relay's
+`RelayAdapterFactory`, which the relay's own `RelayEvent` fields keep true.
+An event of a type the codec has no row for (`noRowError` in
+`src/core/codec/define-codec.ts` marks the error) is thrown to the relay as
+one it skips, since the relay's own taxonomy cannot otherwise tell a producer
+newer than the codec from a malformed event.
 
 `createDecoder(codec)`, or a provider's `vercelDecoder()` and its siblings,
 returns a decoder. `receive` is a bound arrow property for

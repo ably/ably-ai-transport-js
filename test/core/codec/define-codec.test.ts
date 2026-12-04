@@ -230,6 +230,17 @@ describe('defineCodec', () => {
       ]);
     });
 
+    it('carries starts beside a plain publish', () => {
+      const starting = defineCodec({
+        id: 'test',
+        typeOf: (e: { type: 'a' }) => e.type,
+        events: { a: { encode: () => ({ starts: 'k' }), decode: () => ({ type: 'a' as const }) } },
+      });
+      expect(starting.encode({ type: 'a' })).toEqual([
+        { message: { name: 'ai', data: '', extras: { ai: { codec: 'test', type: 'a' } } }, starts: 'k' },
+      ]);
+    });
+
     it('returns no message when the row publishes nothing', () => {
       expect(testCodec.encode({ type: 'ping' })).toEqual([]);
     });

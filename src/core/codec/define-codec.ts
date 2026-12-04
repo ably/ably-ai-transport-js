@@ -175,6 +175,8 @@ export interface EncodedRow extends RowMessage {
   update?: string;
   /** Forget this key once this message is written. Independent of where the message itself goes. See {@link EncodedMessage.ends}. */
   ends?: string;
+  /** Forget this key before this message is written, since the event opens a new stream under it. See {@link EncodedMessage.starts}. */
+  starts?: string;
   /** Publish as an ephemeral message: delivered to subscribers, kept out of history. Written as `extras.ephemeral`. */
   ephemeral?: boolean;
 }
@@ -375,6 +377,7 @@ export const defineCodec = <E, K extends string>(config: DefineCodecConfig<E, K>
       if (produced.append !== undefined) encoded.append = produced.append;
       if (produced.update !== undefined) encoded.update = produced.update;
       if (produced.ends !== undefined) encoded.ends = produced.ends;
+      if (produced.starts !== undefined) encoded.starts = produced.starts;
       return [encoded];
     },
     decode: (message) => {

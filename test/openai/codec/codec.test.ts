@@ -22,7 +22,7 @@ describe('the OpenAI codec', () => {
       // the deltas streamed sent empty; a delta carries its text, appended.
       const expected = decodedOf(toolCallResponse);
       expect(encoded.map(({ message, ...ops }) => ({ data: message.data as unknown, ...ops }))).toEqual([
-        { data: expected[0] },
+        { data: expected[0], starts: 'fc_1' },
         { data: '{"city":', append: 'fc_1' },
         { data: '"London"}', append: 'fc_1' },
         { data: expected[3], ends: 'fc_1' },

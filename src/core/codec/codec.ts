@@ -50,6 +50,15 @@ export interface EncodedMessage {
   update?: string;
   /** Forget this key once this message has been written. Independent of where the message itself goes. */
   ends?: string;
+  /**
+   * Forget this key before this message is written, when a stream is still
+   * open under it. The event opens a new stream under the key, so one still
+   * open there was cut off before its end event, and the next write under the
+   * key opens a new message rather than appending to the cut-off one. Nothing
+   * ends the cut-off message on the channel. Independent of where the message
+   * itself goes.
+   */
+  starts?: string;
 }
 
 /**

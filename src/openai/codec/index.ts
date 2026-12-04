@@ -12,7 +12,9 @@
  * item id and content index, and the `output_text`, `refusal` and
  * `reasoning_text` deltas append under it until the matching `*.done`. A
  * reasoning summary is keyed by item id and summary index, and its text
- * deltas append until `reasoning_summary_text.done`.
+ * deltas append until `reasoning_summary_text.done`. The event that opens
+ * each stream (`output_item.added`, `content_part.added`,
+ * `reasoning_summary_part.added`) starts its key afresh.
  *
  * Ably's append replaces the stored `extras` with the extras from the last
  * append operation. So when history returns the message the deltas built, it
@@ -255,7 +257,7 @@ export const createOpenAICodec = (): Codec<OpenAIEvent> =>
       // carries its text as `data` and the rest of the event as `fields`, since
       // an append grows `data` and carries nothing else; its closer publishes
       // the event whole with the field that repeats that text emptied.
-      'response.output_item.added': plain(),
+      'response.output_item.added': { encode: (e) => ({ data: e, starts: e.item.id }), decode: event },
       'response.output_item.done': {
         encode: (e) => ({ data: { ...e, item: withoutRepeatedContent(e.item) } }),
         decode: event,
@@ -270,7 +272,7 @@ export const createOpenAICodec = (): Codec<OpenAIEvent> =>
       },
 
       // Content parts: output text, refusal and reasoning text share the key.
-      'response.content_part.added': plain(),
+      'response.content_part.added': { encode: (e) => ({ data: e, starts: contentSlot(e) }), decode: event },
       'response.content_part.done': {
         encode: (e) => ({ data: { ...e, part: emptiedPart(e.part) } }),
         decode: event,
@@ -302,7 +304,7 @@ export const createOpenAICodec = (): Codec<OpenAIEvent> =>
       'response.output_text.annotation.added': plain(),
 
       // Reasoning summaries.
-      'response.reasoning_summary_part.added': plain(),
+      'response.reasoning_summary_part.added': { encode: (e) => ({ data: e, starts: summarySlot(e) }), decode: event },
       'response.reasoning_summary_part.done': {
         encode: (e) => ({ data: { ...e, part: emptiedPart(e.part) } }),
         decode: event,

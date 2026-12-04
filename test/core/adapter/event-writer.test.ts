@@ -124,14 +124,18 @@ describe('an event writer', () => {
       expect(extrasOf(channel.publishCalls[1]).ai).toMatchObject({ ends: 'serial-1' });
     });
 
-    it('appends to the message of a stream it never ended when a later event reuses the key', async () => {
+    it('opens a new message for a stream that reuses the key of one it never ended', async () => {
       const writer = adapter.newWriter();
+      writer.write(start);
       writer.write(delta('a'));
       writer.write(start);
       writer.write(delta('b'));
-      await expect(writer.flush()).resolves.toMatchObject({ serial: 'serial-1' });
-      expect(channel.publishCalls).toHaveLength(2);
-      expect(channel.appendCalls).toMatchObject([{ serial: 'serial-1', data: 'b' }]);
+      await expect(writer.flush()).resolves.toMatchObject({ serial: 'serial-4' });
+      expect(channel.publishCalls.map((m): unknown => m.data)).toEqual(['', 'a', '', 'b']);
+      expect(channel.appendCalls).toEqual([]);
+      await expect(writer.close()).resolves.toMatchObject({
+        handoff: { streams: [{ key: 't1', serial: 'serial-4' }] },
+      });
     });
   });
 

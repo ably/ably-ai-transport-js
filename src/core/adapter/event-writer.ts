@@ -31,9 +31,10 @@
  * writes not yet made, repairs nothing and ends no stream.
  *
  * A stream stays open in the writer until the event that ends it is written,
- * so a later event under the same key appends to the same message. A caller
- * that abandons a stream, such as a turn cut off before its end event, closes
- * the writer before it writes a stream that reuses the key.
+ * or until an event that opens a new stream under the same key: a codec marks
+ * a stream's opening event with `starts`, so a stream cut off before its end
+ * event, such as by a failed model call, does not take the next stream's
+ * deltas when a provider reuses the id. The cut-off message is left unended.
  */
 
 import * as Ably from '@ably/pubsub-core';

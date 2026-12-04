@@ -22,6 +22,10 @@ const end = (key: string, extras: unknown = {}): EncodedMessage => ({
   append: key,
   ends: key,
 });
+const start = (key: string): EncodedMessage => ({
+  message: { name: 'ai', data: '', extras: {} },
+  starts: key,
+});
 const update = (key: string, data: string, extras: unknown = {}): EncodedMessage => ({
   message: { data, extras },
   update: key,
@@ -375,6 +379,43 @@ describe('createPipeWriter', () => {
       await writer.write({ message: { name: 'ai', data: 'result', extras: {} }, ends: 'k1' });
       // The key is no longer live, so an update to it has nothing to target.
       await expect(writer.write(update('k1', 'late'))).rejects.toBeErrorInfoWithCode(ErrorCode.InvalidArgument);
+    });
+  });
+
+  describe('starts', () => {
+    it('forgets a live key before the message, so the next append opens a message of its own', async () => {
+      await writer.write(append('k1', 'cut'));
+      await writer.write(start('k1'));
+      await expect(writer.write(append('k1', 'new'))).resolves.toEqual({ serial: 'serial-3', published: true });
+      expect(dataOf(channel.publishCalls)).toEqual(['cut', '', 'new']);
+      expect(channel.publishCalls[1]?.extras).toEqual({});
+      expect(channel.appendCalls).toEqual([]);
+      expect(writer.openStreams()).toEqual([{ key: 'k1', serial: 'serial-3' }]);
+    });
+
+    it('repairs a failed append of the cut-off stream before forgetting it', async () => {
+      await writer.write(append('k1', 'The'));
+      channel.appendMessage.mockRejectedValueOnce(new Error('network'));
+      await writer.write(append('k1', ' wea'));
+      await writer.write(start('k1'));
+      expect(channel.updateCalls.map((m) => [m.serial, m.data as unknown])).toEqual([['serial-1', 'The wea']]);
+    });
+
+    it('forgets an adopted key without reading its message back', async () => {
+      await writer.write(append('k1', 'Hel'));
+      const adopting = createPipeWriter(channel, undefined, writer.openStreams());
+      await adopting.write(start('k1'));
+      await adopting.write(append('k1', 'new'));
+      expect(channel.getMessage).not.toHaveBeenCalled();
+      expect(channel.appendCalls).toEqual([]);
+      expect(adopting.openStreams()).toEqual([{ key: 'k1', serial: 'serial-3' }]);
+    });
+
+    it('records in reserve that the key is no longer live', () => {
+      writer.reserve([append('k1', 'a')]);
+      expect(() => {
+        writer.reserve([start('k1'), update('k1', 'b')]);
+      }).toThrowErrorInfoWithCode(ErrorCode.InvalidArgument);
     });
   });
 

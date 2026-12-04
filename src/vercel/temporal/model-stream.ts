@@ -38,6 +38,7 @@ import { noRowError } from '../../core/codec/define-codec.js';
 import { isRecord } from '../../core/wire.js';
 import { ErrorCode } from '../../errors.js';
 import { errorMessage, stripUndefined } from '../../utils.js';
+import type { VercelCrossMajorChunk } from '../codec/events.js';
 
 /** The error text a model's `error` part becomes, as the AI SDK's `toUIMessageStream` writes it by default, so a provider's error detail stays off the channel. */
 const MASKED_ERROR = 'An error occurred.';
@@ -99,6 +100,21 @@ const citationsOf = (part: Record<string, unknown>): TextEndCitations | undefine
  */
 const inputEncodingOf = (part: Record<string, unknown>): 'json' | 'text' | undefined =>
   part.inputEncoding === 'json' || part.inputEncoding === 'text' ? part.inputEncoding : undefined;
+
+/**
+ * A `custom` part's `kind`, which names the provider and the event as
+ * `provider.event`.
+ * @param part - The part.
+ * @returns The kind.
+ * @throws {Ably.ErrorInfo} `InvalidArgument` when the kind is not a string of that shape.
+ */
+const kindOf = (part: Record<string, unknown>): `${string}.${string}` => {
+  const kind = stringOf(part, 'kind');
+  if (!isProviderKind(kind)) throw unreadable(`custom has a kind with no provider prefix: ${kind}`);
+  return kind;
+};
+
+const isProviderKind = (kind: string): kind is `${string}.${string}` => /^[^.]+\..+$/.test(kind);
 
 /**
  * The chunk for a `tool-call` part: its input parsed, or a `tool-input-error`
@@ -169,7 +185,9 @@ const toolResultChunk = (part: Record<string, unknown>): AI.UIMessageChunk => {
  * @returns The chunk, or `undefined` for a part the AI SDK gives no chunk for.
  * @throws {Ably.ErrorInfo} `InvalidArgument` when a field the chunk needs is missing, or, marked as the codec's no-row error, for a part type with no mapping here.
  */
-const chunkOfPart = (part: Record<string, unknown> & { type: string }): AI.UIMessageChunk | undefined => {
+const chunkOfPart = (
+  part: Record<string, unknown> & { type: string },
+): AI.UIMessageChunk | VercelCrossMajorChunk | undefined => {
   switch (part.type) {
     case 'text-start':
     case 'reasoning-start':
@@ -230,8 +248,11 @@ const chunkOfPart = (part: Record<string, unknown> & { type: string }): AI.UIMes
     case 'source': {
       return undefined;
     }
+    case 'custom': {
+      return stripUndefined({ type: 'custom' as const, kind: kindOf(part), providerMetadata: metadataOf(part) });
+    }
     // Every other type, the ones the AI SDK gives a chunk for that is not
-    // made here (`file`, `reasoning-file`, `custom`, `tool-approval-request`)
+    // made here (`file`, `reasoning-file`, `tool-approval-request`)
     // and the ones it does not know, is reported as having no row, so a relay
     // skips the part and counts it rather than dropping it unseen.
     default: {
@@ -246,7 +267,7 @@ const chunkOfPart = (part: Record<string, unknown> & { type: string }): AI.UIMes
  * @returns The chunk, or `undefined` for a part the AI SDK gives no chunk for.
  * @throws {Ably.ErrorInfo} `InvalidArgument` when the bytes are not JSON of an object with a string `type`, or a part lacks a field its chunk needs; marked as the codec's no-row error for a part type with no mapping here.
  */
-export const chunkOfModelStreamPart = (bytes: Uint8Array): AI.UIMessageChunk | undefined => {
+export const chunkOfModelStreamPart = (bytes: Uint8Array): AI.UIMessageChunk | VercelCrossMajorChunk | undefined => {
   let part: unknown;
   try {
     part = JSON.parse(decoder.decode(bytes));

@@ -12,12 +12,15 @@
  * chunks that open and end a whole reply, `start` and `finish`, are the
  * workflow's to publish.
  *
- * Each part maps on its own, so two details of `toUIMessageStream` that need
+ * Each part maps on its own, so the details of `toUIMessageStream` that need
  * state across parts, or the workflow's tool definitions, are not repeated:
  * a text block's `providerMetadata` is on the delta that carried it rather
  * than on every later delta of the block, and a tool's chunks carry `dynamic`
- * only when the part does. The AI SDK's reducer keeps a part's metadata
- * across deltas, so the merged message is the same.
+ * only when the part does, and no `title` or `toolMetadata`, which the AI SDK
+ * takes from the workflow's tool rather than the model's part. The AI SDK's
+ * reducer keeps a part's metadata across deltas, so the merged message is
+ * the same. A test compares this conversion with `toUIMessageStream`'s for
+ * one model call, to catch a field the AI SDK starts passing on.
  *
  * The parts are read from the wire, so each is checked rather than trusted,
  * and the shapes below are declared here rather than imported from
@@ -62,9 +65,6 @@ const stringOf = (part: Record<string, unknown>, key: string): string => {
   return value;
 };
 
-const optionalString = (part: Record<string, unknown>, key: string): string | undefined =>
-  typeof part[key] === 'string' ? part[key] : undefined;
-
 const optionalBoolean = (part: Record<string, unknown>, key: string): boolean | undefined =>
   typeof part[key] === 'boolean' ? part[key] : undefined;
 
@@ -72,6 +72,33 @@ const metadataOf = (part: Record<string, unknown>): AI.ProviderMetadata | undefi
   // CAST: provider metadata is JSON keyed by provider; the AI SDK's own type
   // is that shape, which a record check is as far as the wire can be checked.
   isRecord(part.providerMetadata) ? (part.providerMetadata as AI.ProviderMetadata) : undefined;
+
+/**
+ * The type of a `text-end` chunk's `citations`, read off the chunk union
+ * rather than named, since only some supported AI SDK releases have it.
+ */
+type TextEndCitations = Extract<AI.UIMessageChunk, { type: 'text-end' }> extends { citations?: infer C } ? C : never;
+
+/**
+ * The citations a `text-end` part carries, passed on as the AI SDK passes them.
+ * @param part - The part.
+ * @returns The citations, or `undefined` when the part carries none.
+ */
+const citationsOf = (part: Record<string, unknown>): TextEndCitations | undefined => {
+  const { citations } = part;
+  if (!Array.isArray(citations) || !citations.every((citation) => isRecord(citation))) return undefined;
+  // CAST: citations are JSON from the wire in the provider's citation shape,
+  // which a record check per citation is as far as it can be checked.
+  return citations as TextEndCitations;
+};
+
+/**
+ * How a `tool-input-start` part's input deltas are encoded.
+ * @param part - The part.
+ * @returns `json` or `text`, or `undefined` when the part names neither.
+ */
+const inputEncodingOf = (part: Record<string, unknown>): 'json' | 'text' | undefined =>
+  part.inputEncoding === 'json' || part.inputEncoding === 'text' ? part.inputEncoding : undefined;
 
 /**
  * The chunk for a `tool-call` part: its input parsed, or a `tool-input-error`
@@ -145,10 +172,17 @@ const toolResultChunk = (part: Record<string, unknown>): AI.UIMessageChunk => {
 const chunkOfPart = (part: Record<string, unknown> & { type: string }): AI.UIMessageChunk | undefined => {
   switch (part.type) {
     case 'text-start':
-    case 'text-end':
     case 'reasoning-start':
     case 'reasoning-end': {
       return stripUndefined({ type: part.type, id: stringOf(part, 'id'), providerMetadata: metadataOf(part) });
+    }
+    case 'text-end': {
+      return stripUndefined({
+        type: 'text-end' as const,
+        id: stringOf(part, 'id'),
+        citations: citationsOf(part),
+        providerMetadata: metadataOf(part),
+      });
     }
     case 'text-delta':
     case 'reasoning-delta': {
@@ -164,10 +198,10 @@ const chunkOfPart = (part: Record<string, unknown> & { type: string }): AI.UIMes
         type: 'tool-input-start' as const,
         toolCallId: stringOf(part, 'id'),
         toolName: stringOf(part, 'toolName'),
+        inputEncoding: inputEncodingOf(part),
         providerExecuted: optionalBoolean(part, 'providerExecuted'),
         providerMetadata: metadataOf(part),
         dynamic: optionalBoolean(part, 'dynamic'),
-        title: optionalString(part, 'title'),
       });
     }
     case 'tool-input-delta': {

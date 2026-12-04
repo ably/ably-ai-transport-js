@@ -1,4 +1,5 @@
-import type * as AI from 'ai';
+import * as AI from 'ai';
+import * as AITest from 'ai/test';
 import { describe, expect, it } from 'vitest';
 
 import { ErrorCode } from '../../../src/errors.js';
@@ -25,6 +26,50 @@ const finishPart = {
   finishReason: { unified: 'stop', raw: 'stop' },
 };
 
+/** A mock model that streams the parts it is given, as `ai/test`'s `MockLanguageModelV4` does. */
+type MockModelConstructor = new (options: {
+  doStream: { stream: ReadableStream<unknown> };
+}) => Parameters<typeof AI.streamText>[0]['model'];
+
+/** The standalone `toUIMessageStream`, over a `streamText` result's `stream`. */
+type ToUIMessageStream = (options: {
+  stream: ReadableStream<unknown>;
+  tools?: AI.ToolSet;
+}) => ReadableStream<AI.UIMessageChunk>;
+
+// The plugin's parts are `LanguageModelV4` parts, which only releases with
+// `MockLanguageModelV4` and the standalone `toUIMessageStream` speak. Both are
+// read by name, so the suite compiles on every supported release and the
+// comparison skips on one without them.
+const testExports: Record<string, unknown> = { ...AITest };
+const aiExports: Record<string, unknown> = { ...AI };
+const { MockLanguageModelV4: mockModel } = testExports;
+const { toUIMessageStream: standaloneToUIMessageStream } = aiExports;
+const speaksV4 = typeof mockModel === 'function' && typeof standaloneToUIMessageStream === 'function';
+
+/**
+ * The chunks the AI SDK gives for one model call that streams `parts`: through
+ * `streamText` with the workflow's tools and `toUIMessageStream`, as the
+ * workflow would stream them if it could.
+ * @param parts - The model call's stream parts.
+ * @param tools - The workflow's tools.
+ * @returns The chunks, without the `start` and `finish` the workflow publishes.
+ */
+const sdkChunksOf = async (parts: unknown[], tools: AI.ToolSet): Promise<AI.UIMessageChunk[]> => {
+  // CAST: checked to be functions by `speaksV4`, which gates every caller.
+  const Model = mockModel as MockModelConstructor;
+  const toUIMessageStream = standaloneToUIMessageStream as ToUIMessageStream;
+  const model = new Model({
+    doStream: { stream: AITest.convertArrayToReadableStream(parts) },
+  });
+  const result = AI.streamText({ model, prompt: 'hi', tools });
+  // Read by name, as above: the result's `stream` is on the same releases.
+  const stream: unknown = Reflect.get(result, 'stream');
+  if (!(stream instanceof ReadableStream)) throw new TypeError('streamText gave no stream');
+  const chunks = await AITest.convertReadableStreamToArray(toUIMessageStream({ stream, tools }));
+  return chunks.filter((chunk) => chunk.type !== 'start' && chunk.type !== 'finish');
+};
+
 describe('chunkOfModelStreamPart', () => {
   it.each([
     [
@@ -40,6 +85,14 @@ describe('chunkOfModelStreamPart', () => {
       { type: 'text-end', id: 't' },
     ],
     [
+      { type: 'text-end', id: 't', citations: [{ type: 'url', url: 'https://example.com', citedText: 'London' }] },
+      { type: 'text-end', id: 't', citations: [{ type: 'url', url: 'https://example.com', citedText: 'London' }] },
+    ],
+    [
+      { type: 'tool-input-start', id: 'c1', toolName: 'weather', inputEncoding: 'yaml' },
+      { type: 'tool-input-start', toolCallId: 'c1', toolName: 'weather' },
+    ],
+    [
       { type: 'reasoning-start', id: 'r' },
       { type: 'reasoning-start', id: 'r' },
     ],
@@ -52,8 +105,21 @@ describe('chunkOfModelStreamPart', () => {
       { type: 'reasoning-end', id: 'r' },
     ],
     [
-      { type: 'tool-input-start', id: 'c1', toolName: 'weather', providerExecuted: true, title: 'Weather' },
-      { type: 'tool-input-start', toolCallId: 'c1', toolName: 'weather', providerExecuted: true, title: 'Weather' },
+      {
+        type: 'tool-input-start',
+        id: 'c1',
+        toolName: 'weather',
+        providerExecuted: true,
+        inputEncoding: 'text',
+        title: 'Weather',
+      },
+      {
+        type: 'tool-input-start',
+        toolCallId: 'c1',
+        toolName: 'weather',
+        providerExecuted: true,
+        inputEncoding: 'text',
+      },
     ],
     [
       { type: 'tool-input-delta', id: 'c1', delta: '{"city":' },
@@ -129,6 +195,35 @@ describe('chunkOfModelStreamPart', () => {
     ['a part lacking a field its chunk needs', bytesOf({ type: 'text-delta', id: 't' })],
   ])('throws a 400 InvalidArgument for %s', (_, bytes) => {
     expect(() => chunkOfModelStreamPart(bytes)).toThrowErrorInfo({ code: ErrorCode.InvalidArgument, statusCode: 400 });
+  });
+
+  it.runIf(speaksV4)("gives the chunks the AI SDK's toUIMessageStream gives for the same model call", async () => {
+    const parts = [
+      { type: 'stream-start', warnings: [] },
+      { type: 'response-metadata', id: 'r1', modelId: 'm' },
+      { type: 'reasoning-start', id: 'r' },
+      { type: 'reasoning-delta', id: 'r', delta: 'The user wants the weather.' },
+      { type: 'reasoning-end', id: 'r', providerMetadata: { anthropic: { signature: 'sig' } } },
+      { type: 'text-start', id: 't' },
+      { type: 'text-delta', id: 't', delta: 'Checking ' },
+      { type: 'text-delta', id: 't', delta: 'London.' },
+      {
+        type: 'text-end',
+        id: 't',
+        citations: [{ type: 'url', url: 'https://example.com', title: 'Example', citedText: 'London' }],
+      },
+      { type: 'tool-input-start', id: 'c1', toolName: 'weather', inputEncoding: 'json', title: 'Weather' },
+      { type: 'tool-input-delta', id: 'c1', delta: '{"city":' },
+      { type: 'tool-input-delta', id: 'c1', delta: '"London"}' },
+      { type: 'tool-input-end', id: 'c1' },
+      { type: 'tool-call', toolCallId: 'c1', toolName: 'weather', input: '{"city":"London"}' },
+      { ...finishPart, finishReason: { unified: 'tool-calls', raw: 'tool_use' } },
+    ];
+    const tools = { weather: AI.tool({ inputSchema: AI.jsonSchema<{ city: string }>({ type: 'object' }) }) };
+
+    const ours = parts.map((part) => chunkOf(part)).filter((chunk) => chunk !== undefined);
+
+    expect(ours).toStrictEqual(await sdkChunksOf(parts, tools));
   });
 
   it("gives a model call's parts as chunks the AI SDK's reducer folds into the reply", async () => {

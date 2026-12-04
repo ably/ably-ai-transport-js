@@ -94,7 +94,13 @@ import type {
   VercelEvent,
   VercelUserMessage,
 } from '../src/vercel/index.js';
-import { createChatTransport, vercelAdapter, vercelAdaptor, vercelDecoder } from '../src/vercel/index.js';
+import {
+  createChatTransport,
+  vercelAdapter,
+  vercelAdaptor,
+  vercelDecoder,
+  vercelTemporalRelayAdapter,
+} from '../src/vercel/index.js';
 import { createMockChannel } from './helper/mock-channel.js';
 import { createTestCodec, type TestEvent } from './helper/test-codec.js';
 
@@ -195,6 +201,12 @@ describe('@ably/ai-transport/vercel', () => {
     expect(typeof adapter.pipeEach).toBe('function');
     expect(typeof adapter.newWriter).toBe('function');
     expect(typeof adapter.adoptWriter).toBe('function');
+  });
+
+  it("exports the relay adapter factory for Temporal's AI SDK plugin", () => {
+    expectTypeOf(vercelTemporalRelayAdapter).returns.toEqualTypeOf<RelayAdapterFactory<VercelEvent | Uint8Array>>();
+    // eslint-disable-next-line unicorn/no-null -- the relay passes null when a route starts
+    expect(typeof vercelTemporalRelayAdapter()(createMockChannel(), null).write).toBe('function');
   });
 
   it('exports a decoder factory', () => {

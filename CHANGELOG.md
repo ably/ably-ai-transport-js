@@ -2,6 +2,23 @@
 
 This contains only the most important and/or user-facing changes; for a full changelog, see the commit history.
 
+## [1.2.0](https://github.com/ably/ably-ai-transport-js/tree/1.2.0) (2026-12-07)
+
+[Full Changelog](https://github.com/ably/ably-ai-transport-js/compare/1.1.0...1.2.0)
+
+### New Features
+
+- **"Adapter" is the canonical spelling.** `createAgentAdapter`, `AgentAdapter`, `AgentAdapterOptions`, `vercelAdapter`, `openaiAdapter`, `anthropicAdapter` and `agUiAdapter` replace the "Adaptor" names, which stay exported as deprecated aliases. [#417](https://github.com/ably/ably-ai-transport-js/pull/417)
+- **Write events one at a time with an event writer.** `adapter.newWriter()` gives out an `EventWriter`: `write` hands over an event, `flush` waits until the events written so far have landed, and `close` does the same and ends the writer. [#385](https://github.com/ably/ably-ai-transport-js/pull/385)
+- **Carry a stream on with another writer.** A writer's `flush()` and `close()` resolve with a `WriterHandoff`, and `adapter.adoptWriter(handoff)` gives out a writer that carries the open streams on in the same messages. `EventWriter.abort()` stops a writer at once, so a retry can adopt its last handoff. [#401](https://github.com/ably/ably-ai-transport-js/pull/401), [#404](https://github.com/ably/ably-ai-transport-js/pull/404)
+- **The AG-UI codec carries events as the agent emits them.** `RUN_STARTED` keeps its `input.messages`, so the agent can fan the prompt that started a run out to every client, and every event keeps its `rawEvent`. `agUiAdapter` and `agUiDecoder` carry AG-UI's own `Event`, without the codec's `run-input` event. [#395](https://github.com/ably/ably-ai-transport-js/pull/395)
+- **The Vercel codec carries the `steering-message` chunk** that `ai` 7 added. [#391](https://github.com/ably/ably-ai-transport-js/pull/391)
+- **Clearer names in the pipe API and error codes.** `PipeResult.lastPublishSerial` replaces `serial`, `WrittenEvent` replaces `Published`, and `ErrorCode.WriteFailed` and `ErrorCode.MessageDecodeFailed` replace `SessionSendFailed` and `SessionMessageProcessingFailed`. The old names stay as deprecated aliases. [#397](https://github.com/ably/ably-ai-transport-js/pull/397), [#398](https://github.com/ably/ably-ai-transport-js/pull/398)
+
+### Bug Fixes
+
+- A pipe logs its failure at error level, with the step that failed and no event content. [#399](https://github.com/ably/ably-ai-transport-js/pull/399)
+
 ## [1.1.0](https://github.com/ably/ably-ai-transport-js/tree/1.1.0) (2026-11-20)
 
 [Full Changelog](https://github.com/ably/ably-ai-transport-js/compare/1.0.0...1.1.0)

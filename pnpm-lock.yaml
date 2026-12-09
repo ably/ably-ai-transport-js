@@ -209,14 +209,14 @@ importers:
     dependencies:
       '@ably/pubsub-core':
         specifier: ^3.0.0
-        version: 3.2.0
+        version: 3.4.0
     devDependencies:
       '@ably/pubsub-device':
-        specifier: ^3.0.0
-        version: 3.2.0
+        specifier: ^3.4.0
+        version: 3.4.0
       '@ably/pubsub-server':
-        specifier: ^3.0.0
-        version: 3.2.0
+        specifier: ^3.4.0
+        version: 3.4.0
       '@ag-ui/client':
         specifier: 1.0.4
         version: 1.0.4(zod@4.4.3)
@@ -279,7 +279,7 @@ importers:
         version: 2.7.0
       openai:
         specifier: 6.45.0
-        version: 6.45.0(ws@8.23.0)(zod@4.4.3)
+        version: 6.45.0(ws@8.23.1)(zod@4.4.3)
       prettier:
         specifier: ^3.5.3
         version: 3.8.3
@@ -313,12 +313,12 @@ importers:
 
 packages:
 
-  '@ably/pubsub-core@3.2.0':
-    resolution: {integrity: sha512-KH59X8MKgciOlDdf6LpiSYOqrugGVSe0CTxcEkOLOWhO4l59NGOych/OXUQDqdnElsdmKsOy7WscclEGQWb0Vw==}
+  '@ably/pubsub-core@3.4.0':
+    resolution: {integrity: sha512-whR/CRr/keCftZqBK13kOMaxTTcgN04Z65dsTBO/cM6uttoWpKqawWjc/BsgzbMArPYj5FwQTQ3ZHVNBpV+bgg==}
     engines: {node: '>=22'}
 
-  '@ably/pubsub-device@3.2.0':
-    resolution: {integrity: sha512-BYHLNAjcDOh0qZUt5KfUijGTjupmmh8zKXmCfobmi0aWyaA6sxP/j4D5rTIhi6tHYUfLpM9H7QhFhiXrwu71mw==}
+  '@ably/pubsub-device@3.4.0':
+    resolution: {integrity: sha512-cDOJrFYqFX93d3dONopEY0y1j4LmwFX61QP6EUIAeuijVXh5kPM6HIXrHZr4G/736vQCxmPcl3FgMY6Vr6up0g==}
     engines: {node: '>=22'}
     peerDependencies:
       react: '>=16.8.0'
@@ -329,14 +329,15 @@ packages:
       react-dom:
         optional: true
 
-  '@ably/pubsub-server@3.2.0':
-    resolution: {integrity: sha512-pQp0mC8Piq8kKUEZzmICt/d0NEusTx3KEG4BhHtCVPbeR0UyPLsSSjrQpiZd6ZVDy2x2N03vn4voUjE6e/mxeA==}
+  '@ably/pubsub-server@3.4.0':
+    resolution: {integrity: sha512-YxAV92VY7k5juVT0ShaR035oy1lKjIDrG8SEPaMiF83u8suyX8PrF8czyq93y75OwZtxe9yMSaDMHVGQ8H5y1A==}
     engines: {node: '>=22'}
     peerDependencies:
       '@temporalio/activity': 1.x
       '@temporalio/common': 1.x
       '@temporalio/plugin': 1.x
       '@temporalio/workflow': '>=1.18.0 <2.0.0'
+      '@temporalio/workflow-streams': '>=1.27.0 <2.0.0'
     peerDependenciesMeta:
       '@temporalio/activity':
         optional: true
@@ -345,6 +346,8 @@ packages:
       '@temporalio/plugin':
         optional: true
       '@temporalio/workflow':
+        optional: true
+      '@temporalio/workflow-streams':
         optional: true
 
   '@ag-ui/client@1.0.4':
@@ -1711,8 +1714,8 @@ packages:
   html-escaper@2.0.2:
     resolution: {integrity: sha512-H2iMtd0I4Mt5eYiapRdIDjp+XzelXQ0tFE4JS7YFwFevXXMmOp9myNrUvCg0D6ws8iqkRPBfKHgbwig1SmlLfg==}
 
-  http-cache-semantics@4.2.0:
-    resolution: {integrity: sha512-dTxcvPXqPvXBQpq5dUr6mEMJX4oIEFv6bwom3FDwKRDsuIjjJGANqhBuoAn9c1RQJIdAKav33ED65E2ys+87QQ==}
+  http-cache-semantics@4.3.0:
+    resolution: {integrity: sha512-M5t5LlJpS1UHMjvwRQVdFHvPISGeLAxNcrWuJkeGh0KxsqCHZ1O3NXZU/8x7cD0BDcGW8kapxMKTvwlqrNkHkA==}
 
   http2-wrapper@1.0.3:
     resolution: {integrity: sha512-V+23sDMr12Wnz7iTcDeJr3O6AIxlnvT/bmaAAAP/Xda35C90p9599p0F1eHR/N1KILWSoWVAiOMFjBBXaXSMxg==}
@@ -2481,8 +2484,8 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
-  ws@8.23.0:
-    resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
+  ws@8.23.1:
+    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -2507,26 +2510,26 @@ packages:
 
 snapshots:
 
-  '@ably/pubsub-core@3.2.0': {}
+  '@ably/pubsub-core@3.4.0': {}
 
-  '@ably/pubsub-device@3.2.0':
+  '@ably/pubsub-device@3.4.0':
     dependencies:
-      '@ably/pubsub-core': 3.2.0
+      '@ably/pubsub-core': 3.4.0
       dequal: 2.0.3
       fastestsmallesttextencoderdecoder: 1.0.22
       got: 11.8.6
       ulid: 2.4.0
-      ws: 8.23.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@ably/pubsub-server@3.2.0':
+  '@ably/pubsub-server@3.4.0':
     dependencies:
-      '@ably/pubsub-core': 3.2.0
+      '@ably/pubsub-core': 3.4.0
       dequal: 2.0.3
       got: 11.8.6
-      ws: 8.23.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -3460,7 +3463,7 @@ snapshots:
     dependencies:
       clone-response: 1.0.3
       get-stream: 5.2.0
-      http-cache-semantics: 4.2.0
+      http-cache-semantics: 4.3.0
       keyv: 4.5.4
       lowercase-keys: 2.0.0
       normalize-url: 6.1.0
@@ -3858,7 +3861,7 @@ snapshots:
 
   html-escaper@2.0.2: {}
 
-  http-cache-semantics@4.2.0: {}
+  http-cache-semantics@4.3.0: {}
 
   http2-wrapper@1.0.3:
     dependencies:
@@ -4107,9 +4110,9 @@ snapshots:
     dependencies:
       wrappy: 1.0.2
 
-  openai@6.45.0(ws@8.23.0)(zod@4.4.3):
+  openai@6.45.0(ws@8.23.1)(zod@4.4.3):
     optionalDependencies:
-      ws: 8.23.0
+      ws: 8.23.1
       zod: 4.4.3
 
   optionator@0.9.4:
@@ -4505,7 +4508,7 @@ snapshots:
 
   wrappy@1.0.2: {}
 
-  ws@8.23.0: {}
+  ws@8.23.1: {}
 
   yaml@2.9.1: {}
 

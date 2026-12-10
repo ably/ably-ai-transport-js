@@ -45,20 +45,6 @@ Integration tests are written at three levels:
 - **Adapter and decoder level** (`test/integration/core/`): send, both pipes, an event writer, live and late subscription, history, foreign messages and repair over a real channel, with the test codec so nothing on screen belongs to a provider.
 - **Adapter level** (`test/integration/vercel/chat-transport.integration.test.ts`, `test/integration/ag-ui/ably-agent.integration.test.ts`): the `useChat` transport, and the AG-UI agent, against a stubbed backend and an agent piping through `vercelAdapter` or `agUiAdapter`, over a real channel.
 
-### Environment
-
-By default, integration tests run against the **Ably sandbox**. The globalSetup (`test/helper/test-setup.ts`) provisions a temporary app via the sandbox REST API; no API key or secrets are needed.
-
-To run against a different environment, set `VITE_ABLY_ENV`:
-
-| `VITE_ABLY_ENV`       | Behaviour                                      | API key required?            |
-| --------------------- | ---------------------------------------------- | ---------------------------- |
-| _(unset)_ / `sandbox` | Provisions a sandbox app automatically         | No                           |
-| `local`               | Connects to `local-rest.ably.io:8081` (no TLS) | Yes, set `VITE_ABLY_API_KEY` |
-| `production`          | Connects to production Ably                    | Yes, set `VITE_ABLY_API_KEY` |
-
-Independently, setting `ABLY_LOCAL_SANDBOX_URL` (e.g. `http://localhost:9010`) points app provisioning at a **local sandbox**, a provisioner fronting a local Ably-compatible server, instead of the cloud. The globalSetup provisions the app through that sandbox's `POST /apps`, and clients route at the isolated server it reports (its own endpoint/port/tls). This is the inert support the ably-server compatibility harness drives; it takes precedence over `VITE_ABLY_ENV` and is a no-op (cloud path unchanged) when unset.
-
 ### Conventions
 
 - Unique channel names per test via `uniqueChannelName()` to avoid crosstalk

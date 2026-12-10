@@ -27,11 +27,21 @@ To run the unit tests:
 pnpm test
 ```
 
-To run the integration tests (no credentials needed by default — a sandbox app is provisioned automatically; see `.claude/rules/TESTS.md` for the `VITE_ABLY_ENV` overrides that do need a key):
+To run the integration tests (no credentials needed by default — a sandbox app is provisioned automatically):
 
 ```shell
 pnpm run test:integration
 ```
+
+To run them against another environment, set `VITE_ABLY_ENV`:
+
+| `VITE_ABLY_ENV`       | Behaviour                                      | API key required?            |
+| --------------------- | ---------------------------------------------- | ---------------------------- |
+| _(unset)_ / `sandbox` | Provisions a sandbox app automatically         | No                           |
+| `local`               | Connects to `local-rest.ably.io:8081` (no TLS) | Yes, set `VITE_ABLY_API_KEY` |
+| `production`          | Connects to production Ably                    | Yes, set `VITE_ABLY_API_KEY` |
+
+Independently, `ABLY_LOCAL_SANDBOX_URL` (e.g. `http://localhost:9010`) points app provisioning at a local sandbox, a provisioner fronting a local Ably-compatible server, instead of the cloud: the global setup (`test/helper/test-setup.ts`) provisions the app through its `POST /apps`, and clients connect to the server it reports. It takes precedence over `VITE_ABLY_ENV`.
 
 ## Building
 

@@ -1,5 +1,5 @@
 /**
- * Shared utilities used by the codec, adapter and decoder layers, and by the
+ * Shared utilities used by the agent adapters, and by the
  * client adapters. They live at the top level so no layer or provider depends
  * on another for them.
  */

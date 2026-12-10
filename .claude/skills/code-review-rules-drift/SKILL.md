@@ -12,7 +12,7 @@ allowed-tools: Read, Grep, Glob, Skill, Bash(git diff *), Bash(git status *)
 # Code Review: rules drift
 
 Audit whether the `.claude/rules/*` guidance and the rule-related conventions in
-`CLAUDE.md` still describe the code accurately after this change.
+`AGENTS.md` still describe the code accurately after this change.
 
 ## Step 1 — scope & protocol
 
@@ -25,12 +25,12 @@ specifies.
 This is the inverse of `code-review-rules-conformance`: there we ask "does the
 code obey the rules"; here we ask "do the rules still describe the code". A
 change can be perfectly conformant yet leave a rule stale. Read the rule files
-(`.claude/rules/*.md`) and the rules guidance in `CLAUDE.md`.
+(`.claude/rules/*.md`) and the rules guidance in `AGENTS.md`.
 
 ## Step 2 — what to look for
 
 - **Drifted references.** A rule cites a symbol, path, signature, enum value, or
-  log string that the change renamed, moved, or removed. Per CLAUDE.md, rules
+  log string that the change renamed, moved, or removed. Per AGENTS.md, rules
   state principles and point to the authoritative source in code — flag any
   concrete instance a rule names that no longer matches.
 - **Outdated examples.** A code example in a rule now contradicts how the code
@@ -43,7 +43,7 @@ change can be perfectly conformant yet leave a rule stale. Read the rule files
 - **Code-discoverable detail leaking into rules** — a rule edit prompted by the
   change that mirrors drift-prone detail (directory trees, exhaustive symbol
   lists, copied signatures) rather than a principle + pointer, against the
-  rules-table preamble in CLAUDE.md.
+  rules-table preamble in AGENTS.md.
 
 For each finding, name the rule file and the code it has drifted from, and
 suggest principle-level wording rather than a detail that will drift again.

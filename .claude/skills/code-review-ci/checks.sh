@@ -121,17 +121,17 @@ report_new_lines() {
 
 # ------------------------------------------------------------------ the checks
 
-## 1. Submodule ref bumps (CLAUDE.md, Workflow rules).
+## 1. Submodule ref bumps (AGENTS.md, Workflow rules).
 ## The parent repo records a submodule as one gitlink path, so this fires on the
 ## ref moving; an edit inside a submodule working tree is invisible here, and
 ## invisible to CI too, which checks submodules out at their pinned ref.
-## Reported as a fact: CLAUDE.md permits a bump to a commit that already exists
+## Reported as a fact: AGENTS.md permits a bump to a commit that already exists
 ## upstream, and only a reviewer can confirm that it does.
 awk '{print $2}' "$WORK/names" \
   | grep -E '^(ably-common|specification)$' \
   | while IFS= read -r path; do
       finding NOTICE submodule-bump "$path" \
-        'submodule ref moved; CLAUDE.md allows this only towards a commit that already exists upstream, authored and reviewed in a real clone of that repository'
+        'submodule ref moved; AGENTS.md allows this only towards a commit that already exists upstream, authored and reviewed in a real clone of that repository'
     done
 
 ## 2. Type and lint suppressions (.claude/rules/TYPES.md).
@@ -219,13 +219,13 @@ report_casts() {
 
 cast_candidates < "$WORK/added-sdk" | report_casts BLOCKER
 
-## 5. No new spec-point references (CLAUDE.md: the specification is not maintained).
+## 5. No new spec-point references (AGENTS.md: the specification is not maintained).
 ## Scoped to the code trees. Outside them the pattern appears in prose about the
 ## rule rather than as a reference — this script's own text among it.
 grep -E '^(src|test|examples|demo)/' "$WORK/added" \
   | grep -E '// Spec: AIT-' \
   | report_new_lines BLOCKER new-spec-ref \
-    'new `// Spec: AIT-*` reference; CLAUDE.md states the specification is stale and forbids adding new spec references'
+    'new `// Spec: AIT-*` reference; AGENTS.md states the specification is stale and forbids adding new spec references'
 
 ## 6. ErrorInfo message format (.claude/rules/ERRORS.md).
 ## Only a literal passed straight to the constructor is judged. A message built
@@ -290,7 +290,7 @@ grep -E "logger\.(trace|debug|info|warn|error)\(\`[^\`]*\\\$\{" "$WORK/added-sdk
   | report_new_lines MAJOR log-interpolation \
     'log message interpolates a value; LOGGING.md requires structured data in the context object instead'
 
-## 10. Channel state names are UPPERCASE and unquoted in prose (CLAUDE.md,
+## 10. Channel state names are UPPERCASE and unquoted in prose (AGENTS.md,
 ## Additional conventions). Prose only: comments, JSDoc, markdown and test
 ## descriptions. SUSPENDED and FAILED are omitted from the word list: `suspended`
 ## and `failed` also name run and tool-call statuses, and nothing mechanical
@@ -299,7 +299,7 @@ grep -E ':[0-9]+:[[:space:]]*(//|\*|/\*)|\.md:|\b(it|test|describe)\(' "$WORK/ad
   | grep -vE '^\.claude/' \
   | grep -E "[\`'\"](initialized|attaching|attached|detaching|detached|INITIALIZED|ATTACHING|ATTACHED|DETACHING|DETACHED)[\`'\"]" \
   | report_new_lines MINOR channel-state-case \
-    'channel state name in prose is quoted or backticked; CLAUDE.md writes them bare and UPPERCASE'
+    'channel state name in prose is quoted or backticked; AGENTS.md writes them bare and UPPERCASE'
 
 ## 11. Comments anchor to the present, not to the prior design (.claude/rules/COMMENTS.md).
 ## The word list holds only phrases that can mean nothing but "how it used to
@@ -313,7 +313,7 @@ grep -E ':[0-9]+:[[:space:]]*(//|\*|/\*)|\b(it|test|describe)\(' "$WORK/added" \
   | report_new_lines MINOR backward-looking-comment \
     'comment or test description anchors to how the code used to be; COMMENTS.md requires present-tense description of current behaviour'
 
-## 12. Source changes ship with tests (CLAUDE.md, Workflow rules).
+## 12. Source changes ship with tests (AGENTS.md, Workflow rules).
 ## `src/version.ts` is excluded: it holds only the VERSION constant that
 ## `/release` bumps in lockstep with package.json, so a release PR touches it
 ## with nothing to test, every time.
@@ -321,7 +321,7 @@ changed_src=$(awk '{print $2}' "$WORK/names" | grep -E '^src/.*\.tsx?$' | grep -
 if [ -n "$changed_src" ]; then
   if ! awk '{print $2}' "$WORK/names" | grep -qE '^test/'; then
     finding BLOCKER missing-tests 'test/' \
-      "$(printf '%s\n' "$changed_src" | wc -l | tr -d ' ') file(s) under src/ changed and no file under test/ did; CLAUDE.md requires test coverage with every change (only purely cosmetic changes are exempt)"
+      "$(printf '%s\n' "$changed_src" | wc -l | tr -d ' ') file(s) under src/ changed and no file under test/ did; AGENTS.md requires test coverage with every change (only purely cosmetic changes are exempt)"
   fi
 fi
 

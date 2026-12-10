@@ -1,7 +1,6 @@
 /**
- * Shared utilities used by the codec, adapter and decoder layers, and by the
- * client adapters. They live at the top level so no layer or provider depends
- * on another for them.
+ * Shared utilities used by the agent adapters and the client adapters. They
+ * live at the top level so no layer or provider depends on another for them.
  */
 
 import * as Ably from '@ably/pubsub-core';

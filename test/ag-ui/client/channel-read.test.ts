@@ -50,7 +50,7 @@ const readOn = (fixture: ChannelFixture): { read: ChannelRead; recorded: Recorde
 };
 
 /**
- * A copy of a message whose data the AG-UI codec cannot decode.
+ * A copy of a message whose data the event reader cannot read.
  * @param message - The message.
  * @returns The broken copy.
  */
@@ -75,12 +75,13 @@ describe('ChannelRead', () => {
     expect(fixture.channel.history).not.toHaveBeenCalled();
   });
 
-  it('hands on each event in order, leaving out messages no codec wrote', async () => {
+  it('hands on each event in order, leaving out messages no adapter wrote', async () => {
+    const { live } = await wireOf(run);
     const fixture = channelWith();
     const { recorded } = readOn(fixture);
     await nextMacrotask();
 
-    fixture.deliver([foreignMessage('s9999'), ...wireOf(run).live]);
+    fixture.deliver([foreignMessage('s9999'), ...live]);
 
     expect(recorded.events).toEqual(run);
   });
@@ -105,7 +106,7 @@ describe('ChannelRead', () => {
       const fixture = channelWith();
       const { read, recorded } = readOn(fixture);
       await nextMacrotask();
-      const { live } = wireOf(run);
+      const { live } = await wireOf(run);
       fixture.deliver(live.slice(0, 2));
       const listener = fixture.channel.listener;
 
@@ -279,11 +280,12 @@ describe('ChannelRead', () => {
   });
 
   it('reports a message it cannot decode, and hands on no event for it', async () => {
+    const { live } = await wireOf(run);
     const fixture = channelWith();
     const { recorded } = readOn(fixture);
     await nextMacrotask();
 
-    fixture.deliver([undecodable(wireOf(run).live[0])]);
+    fixture.deliver([undecodable(live[0])]);
 
     expect(recorded.undecodable).toEqual([expect.toBeErrorInfo({ code: ErrorCode.MessageDecodeFailed })]);
     expect(recorded.events).toEqual([]);

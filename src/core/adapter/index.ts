@@ -1,0 +1,18 @@
+export type {
+  AgentAdapter,
+  AgentAdapterOptions,
+  EventWriter,
+  EventWriterResult,
+  PipeOptions,
+  PipeResult,
+  PipeSource,
+  SendOptions,
+  SendResult,
+  WriterHandoff,
+  WriterOptions,
+  WrittenEvent,
+} from './agent-adapter.js';
+// eslint-disable-next-line @typescript-eslint/no-deprecated -- the Adaptor names and Published stay exported as deprecated aliases, so code that names them still compiles
+export type { AgentAdaptor, AgentAdaptorOptions, Published } from './agent-adapter.js';
+export type { ChannelWriter } from './channel-writer.js';
+export type { HeaderPrimitive, MessageHeaders } from './headers.js';

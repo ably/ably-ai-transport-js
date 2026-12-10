@@ -1,0 +1,518 @@
+import * as Ably from '@ably/pubsub-core';
+
+import { ErrorCode } from '../../errors.js';
+import { type Logger, LogLevel, makeLogger } from '../../logger.js';
+import { errorCause, errorMessage, isRecord, settled } from '../../utils.js';
+import type { EventWriterResult, WriterHandoff } from './agent-adapter.js';
+import type { ChannelWriter } from './channel-writer.js';
+import type { MessageHeaders } from './headers.js';
+import { usageReporter } from './usage.js';
+
+interface OpenStream {
+  serial: string;
+  stream?: Ably.MessageStream;
+}
+
+/** How {@link EventWrites.publish} publishes an event's message. */
+export interface PublishOptions {
+  /** The key of the stream the event opens. */
+  starts?: string;
+  /** The key of the stream the event ends. */
+  ends?: string;
+  /** Deliver the event to subscribers and do not store it. */
+  ephemeral?: boolean;
+}
+
+/**
+ * The writes a provider's own code makes for an event: `publish` for one that
+ * travels whole, `append` for a delta of a stream, and `skip` for one kept off
+ * the channel. A {@link MessageStreams} makes them for an event writer and for
+ * a pipe; an adapter's `send`, which holds no stream, makes them itself.
+ */
+export interface EventWrites {
+  /** As {@link MessageStreams.publish}. */
+  publish(data: unknown, options?: PublishOptions): Promise<string>;
+  /** As {@link MessageStreams.append}. */
+  append(key: string, data: unknown, path: string, text: string): Promise<string>;
+  /** As {@link MessageStreams.skip}. */
+  skip(type: string): Promise<undefined>;
+}
+
+/**
+ * A provider's own code for one event: its `switch` over the event's `type`,
+ * which makes the event's one write and returns its promise without awaiting
+ * it, so writes are made in the order of the calls. It returns `undefined`,
+ * with nothing written, for a type it has no case for, which each caller then
+ * reports its own way: `send` and a pipe reject, and a writer's `write`
+ * throws.
+ * @template E - The adapter's event union.
+ */
+export type WriteEvent<E> = (out: EventWrites, event: E) => Promise<string | undefined> | undefined;
+
+/** What a {@link MessageStreams} takes beside its channel and names. */
+export interface MessageStreamsOptions {
+  /** Logger for the writer's diagnostics. Silent when omitted. */
+  logger?: Logger;
+  /** Headers for every message published or opened, already checked. */
+  headers?: MessageHeaders;
+  /** The streams another writer left open, to carry on in the same messages. */
+  handoff?: WriterHandoff;
+}
+
+/**
+ * The message an adapter publishes for an event.
+ * @param name - The adapter's message name.
+ * @param data - The event.
+ * @param headers - The headers to carry under `extras.headers`, or `undefined` for none.
+ * @param ephemeral - Flag the message ephemeral under `extras`.
+ * @returns The message.
+ */
+export const messageOf = (
+  name: string,
+  data: unknown,
+  headers: MessageHeaders | undefined,
+  ephemeral?: boolean,
+): Ably.Message => {
+  const extras: Record<string, unknown> = {};
+  if (headers !== undefined) extras.headers = headers;
+  if (ephemeral === true) extras.ephemeral = true;
+  return Object.keys(extras).length === 0 ? { name, data } : { name, data, extras };
+};
+
+/**
+ * Make an event's write through a provider's own code, or refuse an event of
+ * a type it has no case for, such as one the provider added after the adapter
+ * was written.
+ * @param write - The provider's code for one event.
+ * @param out - The writes it makes them on.
+ * @param event - The event.
+ * @param operation - The call the write serves, which completes the error message "unable to …".
+ * @param logger - Logger for the refusal.
+ * @returns The write, not yet settled.
+ * @throws {Ably.ErrorInfo} `InvalidArgument` for an event of an unknown type, with nothing written.
+ */
+export const makeWrite = <E, W>(
+  write: (out: EventWrites, event: E) => W | undefined,
+  out: EventWrites,
+  event: E,
+  operation: 'send' | 'pipe' | 'write event',
+  logger: Logger,
+): W => {
+  const written = write(out, event);
+  if (written !== undefined) return written;
+  const type = isRecord(event) ? String(event.type) : typeof event;
+  logger.error('makeWrite(); unknown event type', { operation, type });
+  throw new Ably.ErrorInfo(`unable to ${operation}; unknown type '${type}'`, ErrorCode.InvalidArgument, 400);
+};
+
+interface Unrepaired {
+  key: string;
+  serial: string;
+  error: string;
+}
+
+const ABORTED = Symbol('aborted');
+
+const invalidHandoff = (reason: string): Ably.ErrorInfo =>
+  new Ably.ErrorInfo(`unable to adopt writer; ${reason}`, ErrorCode.InvalidArgument, 400);
+
+const adoptedStreams = (handoff: WriterHandoff | undefined): Map<string, OpenStream> => {
+  const adopted = new Map<string, OpenStream>();
+  if (handoff === undefined) return adopted;
+  // CAST: the handoff may have been read back from JSON, so its shape is checked rather than trusted.
+  const streams = (handoff as { streams?: unknown } | null)?.streams;
+  if (!Array.isArray(streams)) throw invalidHandoff('the handoff has no streams array');
+  for (const entry of streams) {
+    // CAST: each entry is checked field by field below.
+    const { key, serial } = (entry ?? {}) as { key?: unknown; serial?: unknown };
+    if (typeof key !== 'string' || typeof serial !== 'string' || serial === '' || adopted.has(key)) {
+      throw invalidHandoff('each stream in the handoff needs a key of its own and a serial');
+    }
+    adopted.set(key, { serial });
+  }
+  return adopted;
+};
+
+const aborted = (): Ably.ErrorInfo =>
+  new Ably.ErrorInfo('unable to use writer; the writer was aborted', ErrorCode.OperationCancelled, 400);
+
+const failure = (error: unknown): Ably.ErrorInfo =>
+  error instanceof Ably.ErrorInfo
+    ? error
+    : new Ably.ErrorInfo(`unable to write; ${errorMessage(error)}`, ErrorCode.InternalError, 500);
+
+const repairFailed = (error: unknown): Ably.ErrorInfo =>
+  new Ably.ErrorInfo(
+    `unable to repair stream; a write to its message failed and the message could not be repaired: ${errorMessage(error)}`,
+    ErrorCode.StreamedMessageFinalizeFailed,
+    500,
+    errorCause(error),
+  );
+
+/**
+ * The channel as one event writer writes to it: an adapter's `newWriter` and
+ * `adoptWriter` give out a writer over one of these, and each pipe writes
+ * through one of its own. The provider's own code says what each of its
+ * events needs, `publish` for an event that travels whole and `append` for a
+ * delta of a stream, and this makes those writes in the order they were
+ * called, under the adapter's message name and the writer's headers, with
+ * one Pub/Sub message stream for each stream of deltas. It holds the table
+ * of the streams its events have open. Its `flush`, `close` and `abort` are
+ * the writer's.
+ *
+ * On its first write it adds this SDK's Ably-Agent entries to the channel's
+ * client, so that client's later requests carry them, and sends one `/time`
+ * request to report them, unless the client already carries them. The
+ * request does not delay the write, and its failure affects nothing.
+ */
+export class MessageStreams implements EventWrites {
+  private readonly _channel: ChannelWriter;
+  private readonly _name: string;
+  private readonly _headers: MessageHeaders | undefined;
+  private readonly _logger: Logger;
+  private readonly _reportUsage: () => void;
+  private readonly _streams: Map<string, OpenStream>;
+  private readonly _abort = new AbortController();
+  private readonly _abortion: Promise<typeof ABORTED>;
+  private _lastWrite: Promise<void> = Promise.resolve();
+  private _closing: Promise<EventWriterResult> | undefined;
+  private _stopped: Ably.ErrorInfo | undefined;
+  private _lastSerial: string | undefined;
+  private _lastPublishSerial: string | undefined;
+
+  /**
+   * @param channel - The channel to write to. An `Ably.RealtimeChannel` satisfies it.
+   * @param name - The name of every message the adapter publishes.
+   * @param agent - The adapter's Ably-Agent entry, for the usage report.
+   * @param options - The logger, the headers and the handoff.
+   * @throws {Ably.ErrorInfo} `InvalidArgument` when the handoff is not one a writer gave out, or when it names a stream and the channel has no `getMessage`.
+   */
+  constructor(channel: ChannelWriter, name: string, agent: string, options: MessageStreamsOptions = {}) {
+    this._logger = (options.logger ?? makeLogger({ logLevel: LogLevel.Silent })).withContext({
+      component: 'EventWriter',
+      adapter: name,
+    });
+    this._name = name;
+    this._headers = options.headers;
+    this._streams = adoptedStreams(options.handoff);
+    if (this._streams.size > 0 && channel.getMessage === undefined) {
+      throw invalidHandoff('the channel has no getMessage, so it cannot read an adopted message back');
+    }
+    this._channel = channel;
+    this._reportUsage = usageReporter(channel, agent, this._logger);
+    const { signal } = this._abort;
+    this._abortion = new Promise((resolve) => {
+      signal.addEventListener(
+        'abort',
+        () => {
+          resolve(ABORTED);
+        },
+        { once: true },
+      );
+    });
+  }
+
+  /**
+   * The writer's logger, for the pipe that writes through it.
+   * @returns The logger.
+   */
+  get logger(): Logger {
+    return this._logger;
+  }
+
+  /**
+   * The ack serial of the last publish, the publish that opens a stream
+   * included, or `undefined` when nothing was published.
+   * @returns The serial.
+   */
+  get lastPublishSerial(): string | undefined {
+    return this._lastPublishSerial;
+  }
+
+  /**
+   * The error that stopped the writer, which each later write, flush and
+   * close fails with, or `undefined` while nothing has stopped it. A caller
+   * that hands a write over without awaiting it learns here that an earlier
+   * one failed.
+   * @returns The error.
+   */
+  get stopped(): Ably.ErrorInfo | undefined {
+    return this._stopped;
+  }
+
+  /**
+   * Publish an event whole, as a message of its own, once the writes called
+   * before it are made.
+   * @param data - The event, as the message's data.
+   * @param options - How the message is published.
+   * @param options.starts - The key of the stream this event opens. A stream still open under the key was cut off before its end event, so it is closed and the key forgotten before the event is published, and the deltas after it open a message of their own. Nothing ends the cut-off message on the channel.
+   * @param options.ends - The key of the stream this event ends, which is closed before the event is published.
+   * @param options.ephemeral - Deliver the event to subscribers and do not store it.
+   * @returns The ack serial of the publish.
+   * @throws {Ably.ErrorInfo} The error that stops the writer: the channel's error, as thrown, when it refuses the publish; `StreamedMessageFinalizeFailed` when the stream the event starts afresh or ends could not be repaired; `InternalError` when the ack carries no serial. `OperationCancelled` once aborted, and `StreamClosed` once closed.
+   */
+  async publish(data: unknown, options: PublishOptions = {}): Promise<string> {
+    return this._write(async () => this._publish(data, options));
+  }
+
+  /**
+   * Write a delta to its stream, once the writes called before it are made.
+   * The stream's first delta is published whole and opens the stream's
+   * message, and resolves once the channel has acknowledged it. A later one
+   * appends its text to that message and resolves without waiting for the
+   * channel.
+   * @param key - The provider's key for the stream.
+   * @param data - The delta, which is the message's data when it opens the stream.
+   * @param path - The JSON Pointer path of the delta's text inside `data`.
+   * @param text - The delta's text.
+   * @returns The serial of the stream's message.
+   * @throws {Ably.ErrorInfo} The error that stops the writer: the channel's error, as thrown, when it refuses the write or the read of an adopted message. `OperationCancelled` once aborted, and `StreamClosed` once closed.
+   */
+  async append(key: string, data: unknown, path: string, text: string): Promise<string> {
+    return this._write(async () => this._append(key, data, path, text));
+  }
+
+  /**
+   * Keep an event off the channel: write nothing for it, once the writes
+   * called before it are made.
+   * @param type - The event's type, for the log.
+   * @returns Nothing, as the event lands on no message.
+   * @throws {Ably.ErrorInfo} The error that stopped the writer. `OperationCancelled` once aborted, and `StreamClosed` once closed.
+   */
+  async skip(type: string): Promise<undefined> {
+    await this._write(() => {
+      this._logger.debug('EventWriter.write(); event kept off the channel', { type });
+    });
+  }
+
+  /**
+   * The writer's `flush`: wait for the writes called so far to be made and
+   * acknowledged, and repair what did not land.
+   * @returns The serial of the message the last write landed on, and the streams left open.
+   * @throws {Ably.ErrorInfo} The error that stopped the writer; `StreamedMessageFinalizeFailed` when a stream could not be repaired, with the stream's error as `cause`; `OperationCancelled` once aborted.
+   */
+  async flush(): Promise<EventWriterResult> {
+    this._logger.trace('EventWriter.flush();');
+    return this._closing ?? this._inOrder(async () => this._flushHeld());
+  }
+
+  /**
+   * The writer's `close`: flush, let go of each stream once it has settled,
+   * and refuse later writes. A stream stays open on the channel and in the
+   * handoff, and nothing is held for it here. The streams are settled and
+   * let go even after a write has stopped the writer.
+   * @returns As {@link MessageStreams.flush}.
+   * @throws {Ably.ErrorInfo} As {@link MessageStreams.flush}.
+   */
+  async close(): Promise<EventWriterResult> {
+    this._logger.trace('EventWriter.close();');
+    this._closing ??= this._inOrder(async () => this._closeHeld());
+    return this._closing;
+  }
+
+  /**
+   * The writer's `abort`: stop immediately. Make no further channel call,
+   * wait for no ack, repair nothing, and end nothing. A write, flush or close
+   * in progress, and every later one, fails; a close that had already settled
+   * keeps its outcome. Calling it again does nothing.
+   */
+  abort(): void {
+    this._logger.trace('EventWriter.abort();');
+    if (this._abort.signal.aborted) return;
+    this._abort.abort();
+    for (const open of this._streams.values()) {
+      open.stream?.abort();
+      open.stream = undefined;
+    }
+    this._logger.debug('EventWriter.abort(); aborted', { openStreams: this._streams.size });
+  }
+
+  private _throwIfAborted(): void {
+    if (this._abort.signal.aborted) throw this._stopped ?? aborted();
+  }
+
+  private _throwIfStopped(): void {
+    if (this._stopped !== undefined) throw this._stopped;
+  }
+
+  private async _inOrder<T>(make: () => Promise<T>): Promise<T> {
+    const made = this._after(this._lastWrite, make);
+    this._lastWrite = settled(made);
+    const result = await Promise.race([made, this._abortion]);
+    if (result === ABORTED) throw this._stopped ?? aborted();
+    return result;
+  }
+
+  private async _after<T>(previous: Promise<void>, make: () => Promise<T>): Promise<T> {
+    await previous;
+    this._throwIfAborted();
+    return make();
+  }
+
+  private async _write<T>(make: () => T | Promise<T>): Promise<T> {
+    this._logger.trace('EventWriter.write();');
+    if (this._closing !== undefined && !this._abort.signal.aborted) {
+      this._logger.error('EventWriter.write(); the writer is closed');
+      throw new Ably.ErrorInfo('unable to write; the writer is closed', ErrorCode.StreamClosed, 400);
+    }
+    return this._inOrder(async () => this._makeOrStop(make));
+  }
+
+  private async _makeOrStop<T>(make: () => T | Promise<T>): Promise<T> {
+    this._throwIfStopped();
+    try {
+      return await make();
+    } catch (error) {
+      this._throwIfAborted();
+      if (this._stopped === undefined) {
+        this._stopped = failure(error);
+        this._logger.error('EventWriter.write(); failed, the writer has stopped', { error: this._stopped.message });
+      }
+      throw this._stopped;
+    }
+  }
+
+  private async _flushHeld(): Promise<EventWriterResult> {
+    this._throwIfStopped();
+    for (const unrepaired of await this._settle(async (stream) => stream.flush())) {
+      this._logger.error('EventWriter.flush(); a stream could not be repaired', unrepaired);
+    }
+    const result = this._result();
+    this._logger.debug('EventWriter.flush(); done', {
+      serial: result.serial,
+      openStreams: result.handoff.streams.length,
+    });
+    return result;
+  }
+
+  private async _closeHeld(): Promise<EventWriterResult> {
+    for (const unrepaired of await this._settle(async (stream) => stream.close())) {
+      this._logger.error('EventWriter.close(); a stream could not be repaired', unrepaired);
+    }
+    for (const open of this._streams.values()) open.stream = undefined;
+    const result = this._result();
+    this._logger.debug('EventWriter.close(); done', {
+      serial: result.serial,
+      openStreams: result.handoff.streams.length,
+    });
+    return result;
+  }
+
+  private async _settle(settleOne: (stream: Ably.MessageStream) => Promise<void>): Promise<Unrepaired[]> {
+    const unrepaired: Unrepaired[] = [];
+    await Promise.all(
+      [...this._streams].map(async ([key, { serial, stream }]) => {
+        if (stream === undefined) return;
+        try {
+          await settleOne(stream);
+        } catch (error) {
+          this._throwIfAborted();
+          this._stopped ??= repairFailed(error);
+          unrepaired.push({ key, serial, error: errorMessage(error) });
+        }
+      }),
+    );
+    this._throwIfAborted();
+    return unrepaired;
+  }
+
+  private _result(): EventWriterResult {
+    this._throwIfStopped();
+    return {
+      serial: this._lastSerial,
+      handoff: { streams: [...this._streams].map(([key, { serial }]) => ({ key, serial })) },
+    };
+  }
+
+  private async _publish(data: unknown, options: PublishOptions): Promise<string> {
+    this._reportUsage();
+    if (options.starts !== undefined) await this._startAfresh(options.starts);
+    if (options.ends !== undefined) await this._end(options.ends);
+    const result = await this._channel.publish(messageOf(this._name, data, this._headers, options.ephemeral));
+    const serial = result.serials[0] ?? undefined;
+    if (serial === undefined) {
+      throw new Ably.ErrorInfo('unable to write; the publish returned no serial', ErrorCode.InternalError, 500);
+    }
+    this._lastSerial = serial;
+    this._lastPublishSerial = serial;
+    return serial;
+  }
+
+  private async _append(key: string, data: unknown, path: string, text: string): Promise<string> {
+    this._reportUsage();
+    const stream = await this._live(key);
+    if (stream === undefined) {
+      const opened = await this._channel.newMessageStream(messageOf(this._name, data, this._headers));
+      if (this._abort.signal.aborted) {
+        opened.abort();
+        throw aborted();
+      }
+      this._streams.set(key, { serial: opened.serial, stream: opened });
+      this._logger.debug('EventWriter.write(); stream opened', { key, serial: opened.serial });
+      this._lastSerial = opened.serial;
+      this._lastPublishSerial = opened.serial;
+      return opened.serial;
+    }
+    if (text !== '') stream.patch({ patches: { data: [{ op: 'append', path, data: text }] } });
+    this._lastSerial = stream.serial;
+    return stream.serial;
+  }
+
+  private async _startAfresh(key: string): Promise<void> {
+    const serial = await this._closeAndForget(key);
+    if (serial !== undefined) {
+      this._logger.warn('EventWriter.write(); stream left without its end, another starts under its key', {
+        key,
+        serial,
+      });
+    }
+  }
+
+  private async _end(key: string): Promise<void> {
+    const serial = await this._closeAndForget(key);
+    if (serial !== undefined) this._logger.debug('EventWriter.write(); stream ended', { key, serial });
+  }
+
+  private async _closeAndForget(key: string): Promise<string | undefined> {
+    const open = this._streams.get(key);
+    if (open === undefined) return undefined;
+    if (open.stream !== undefined) await this._closeBeforePublish(key, open, open.stream);
+    this._streams.delete(key);
+    return open.serial;
+  }
+
+  private async _closeBeforePublish(key: string, open: OpenStream, stream: Ably.MessageStream): Promise<void> {
+    this._logger.trace('EventWriter.write(); closing the stream before the message that follows it', { key });
+    try {
+      await stream.close();
+    } catch (error) {
+      this._throwIfAborted();
+      open.stream = undefined;
+      const unrepaired = repairFailed(error);
+      this._stopped ??= unrepaired;
+      this._logger.error('EventWriter.write(); a stream could not be repaired', {
+        key,
+        serial: open.serial,
+        error: errorMessage(error),
+      });
+      throw unrepaired;
+    }
+    this._throwIfAborted();
+  }
+
+  private async _live(key: string): Promise<Ably.MessageStream | undefined> {
+    const open = this._streams.get(key);
+    if (open === undefined || open.stream !== undefined || this._channel.getMessage === undefined) return open?.stream;
+    this._logger.trace('EventWriter.write(); reading back an adopted stream', { key, serial: open.serial });
+    const message = await this._channel.getMessage(open.serial);
+    this._throwIfAborted();
+    const stream = await this._channel.adoptMessageStream(message);
+    if (this._abort.signal.aborted) {
+      stream.abort();
+      throw aborted();
+    }
+    open.stream = stream;
+    this._logger.debug('EventWriter.write(); stream adopted', { key, serial: open.serial });
+    return stream;
+  }
+}

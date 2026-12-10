@@ -1,6 +1,6 @@
 # AGENTS.md
 
-`@ably/ai-transport` sends AI provider events over Ably channels. An agent adapter publishes them through a provider's codec, and a decoder turns what the channel delivers back into those events. It never assembles messages. The application, or the framework a client adapter feeds, does that.
+`@ably/ai-transport` sends AI provider events over Ably channels. An agent adapter writes a provider's events to the channel, each as the `data` of an Ably message, with a stream's deltas sharing one message through a Pub/Sub message stream, and the application reads the events back with its Pub/Sub client. It never assembles messages. The application, or the framework a client adapter feeds, does that.
 
 ## Where guidance is kept
 

@@ -5,7 +5,7 @@ import type { Codec, Delivery } from '../../../src/core/codec/index.js';
 import { createDecoder, type Decoder } from '../../../src/core/decoder/index.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { createTestCodec, type TestEvent, textEvents } from '../../helper/legacy-test-codec.js';
-import { deliveriesOf, encodeAll, historyOf } from '../../helper/wire.js';
+import { deliveriesOf, encodeAll, historyOf } from '../../helper/legacy-wire.js';
 
 /**
  * The live deliveries and the stored history of the events the test codec

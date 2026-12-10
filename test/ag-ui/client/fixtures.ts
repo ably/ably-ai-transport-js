@@ -9,7 +9,7 @@ import type * as AGUI from '@ag-ui/core';
 import { EventType } from '@ag-ui/core';
 
 import { agui } from '../../../src/ag-ui/codec/index.js';
-import { type ChannelWire, channelWireOf } from '../../helper/wire.js';
+import { type ChannelWire, channelWireOf } from '../../helper/legacy-wire.js';
 
 /** The thread every fixture run belongs to. */
 export const THREAD = 'th1';

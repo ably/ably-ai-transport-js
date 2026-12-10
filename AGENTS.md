@@ -12,12 +12,19 @@
 
 - **Channel state names in prose** are UPPERCASE and bare (no backticks or quotes): ATTACHED, DETACHED, SUSPENDED, FAILED, … Lowercase when used as a verb ("before re-attaching").
 - **JSDoc on every exported type and member**, describing the contract rather than restating the name. For a callback or hook, say whether it is called with a value to observe, to mutate in place, or to return a replacement.
-- **Imports** include the `.js` extension, and import peer dependency types as namespaces (`import type * as Ably from '@ably/pubsub-core'`, `import type * as AI from 'ai'`).
+- **Imports**: dependencies as namespaces (`import * as Ably from '@ably/pubsub-core'`, `import type * as AI from 'ai'`), named only where the dependency exports the namespace itself or a heritage clause needs it. Source uses `@ably/pubsub-core`, never a per-side Pub/Sub package: the application picks its side and hands over a channel. Provider SDKs are type-only imports, except in a client adapter that extends a framework class at runtime, which gets its own entry point.
 - **No speculative code.** Every added line is used by the current task; remove what a change leaves dead.
 
-## Before presenting a change
+## What a complete change includes
 
-Every code change comes with tests; only purely cosmetic changes (formatting, comments, renames) are exempt. Run `pnpm run precommit` and `pnpm test`, and fix warnings as well as errors. For a large or risky change, also run `/code-review-all`.
+- **Bug fix**: a test seen failing before the fix.
+- **New behaviour or public API**: tests, JSDoc, and the usage in `README.md`.
+- **Breaking change**: also the migration guide for the next major in `docs/migrations/`.
+- **Internal change**: tests for behaviour that changed; no docs.
+
+Do not edit `CHANGELOG.md` or the package `version`: `/release` writes both.
+
+Before presenting a change, run `pnpm run precommit` and `pnpm test`, and fix warnings as well as errors. For a large or risky change, also run `/code-review-all`.
 
 ## Submodules
 

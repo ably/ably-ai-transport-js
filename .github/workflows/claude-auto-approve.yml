@@ -2,7 +2,7 @@ name: Claude Auto-Approve
 
 # Two jobs, in order.
 #
-# `review` gates the PR on the rules in .claude/rules/ and CLAUDE.md that have
+# `review` gates the PR on the rules in .claude/rules/ and AGENTS.md that have
 # one right answer, and reports whether the change makes a decision that should
 # have been recorded in a DR first. It runs on every push, because a gate a
 # fix cannot clear is not a gate.

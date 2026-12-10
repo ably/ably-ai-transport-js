@@ -1,6 +1,6 @@
 ---
 name: code-review-rules-conformance
-description: Audit whether changed code conforms to the project's own rules in .claude/rules/ and the conventions in CLAUDE.md. Read-only; produces a conformance report and never edits code.
+description: Audit whether changed code conforms to the project's own rules in .claude/rules/ and the conventions in AGENTS.md. Read-only; produces a conformance report and never edits code.
 license: proprietary
 metadata:
   team: engineering
@@ -21,7 +21,7 @@ override), the severity scale, and the exact report format. Use
 **concern = `rules conformance`**. Apply the criteria below, then emit the report
 it specifies.
 
-Read every rule file under `.claude/rules/` and the conventions in `CLAUDE.md`
+Read every rule file under `.claude/rules/` and the conventions in `AGENTS.md`
 before judging — they are the authority. This concern checks conformance to the
 **project's own** rules; generic logging and correctness hygiene belong to the
 `ably-skills:code-review-logging` and `ably-skills:code-review-correctness`
@@ -30,15 +30,15 @@ concerns.
 ## Step 2 — check against every rule
 
 For each changed file, check it against **each** rule file you read in Step 1 and
-the conventions in `CLAUDE.md`. Work from the rules as written in those files
+the conventions in `AGENTS.md`. Work from the rules as written in those files
 today — `.claude/rules/` is the source of truth and its set changes over time, so
 do not rely on a remembered or hardcoded list. Read each rule, then hold the
 change to what it actually says, covering whatever it addresses (type safety,
 error handling, logging, promises, abstractions, comments, framework specifics,
-and the CLAUDE.md conventions).
+and the AGENTS.md conventions).
 
 Cite the specific rule file — and the clause within it — in every finding, and
-state the rule the change breaks. Per `CLAUDE.md`, the rules state principles and
+state the rule the change breaks. Per `AGENTS.md`, the rules state principles and
 point to the authoritative source in code; apply the principle, not a stale
 summary of it.
 

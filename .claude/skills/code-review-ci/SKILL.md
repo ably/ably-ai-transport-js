@@ -1,6 +1,6 @@
 ---
 name: code-review-ci
-description: Gate a change on the rules in .claude/rules/ and CLAUDE.md that have one right answer — the mechanical ones a regex settles, plus a short list that need reading but not opinion (log levels, comments that only restate their code). Skips anything lint or typecheck already covers, and anything two reviewers would score differently. Cheap and repeatable enough to run on every PR in CI. Read-only; never edits code.
+description: Gate a change on the rules in .claude/rules/ and AGENTS.md that have one right answer — the mechanical ones a regex settles, plus a short list that need reading but not opinion (log levels, comments that only restate their code). Skips anything lint or typecheck already covers, and anything two reviewers would score differently. Cheap and repeatable enough to run on every PR in CI. Read-only; never edits code.
 license: proprietary
 metadata:
   team: engineering
@@ -145,7 +145,7 @@ Exactly one `checks.sh` record is yours to overrule:
 
 - **`missing-tests`** — drop it if every changed file under `src/` is purely
   cosmetic: formatting, comments, or a rename that alters no behaviour.
-  CLAUDE.md exempts those and nothing else. Read the diff of the named files and
+  AGENTS.md exempts those and nothing else. Read the diff of the named files and
   decide; if any changed line alters what the code does, the finding stands.
 
 No other `checks.sh` record may be dropped, softened, or re-graded — not
@@ -196,7 +196,7 @@ candidate rather than per diff, so a clean change pays nothing for them.
 
 Two exclusions worth recording, so they are not "fixed" back in:
 
-- **JSDoc that restates its member name.** CLAUDE.md requires JSDoc to describe
+- **JSDoc that restates its member name.** AGENTS.md requires JSDoc to describe
   the contract rather than restate the name, and the sites are easy to find. But
   the verdict is genuinely contested — is `/** The run's resolved id. */` on
   `runId: string` a violation? — and on this repo's history the candidates were

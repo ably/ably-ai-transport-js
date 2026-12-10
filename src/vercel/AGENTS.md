@@ -46,13 +46,6 @@ has to exist under the same name in both majors. Assembling chunks
 into messages is not this package's job: a consumer folds the decoded chunks
 with the SDK's own reducer (`readUIMessageStream`).
 
-**Do not assert the AI SDK's internal accounting.** Callback call-counts, log
-output and similar implementation details move between AI SDK releases,
-including within a single major through patch bumps. Assert the property that
-matters to this SDK (a stream is consumed, a message lands, ordering holds) and
-let their bookkeeping vary. A test that pins an exact count is testing their
-code and will break on an upgrade that changed nothing here.
-
 ## Cross-major gotchas
 
 - `AI.UIMessageChunk`'s `data-${string}` variant requires the `data` field (use
@@ -69,20 +62,6 @@ code and will break on an upgrade that changed nothing here.
   standalone `toUIMessageStream({ stream })`. A consumer pins one major and may
   use either; SDK source does not call it at all.
 
-## Consumers pin one major
+## Narrowing `data-*` parts
 
-Dual support holds for the published package because its `ai` surface is small
-and every type in it changed additively across v6 → v7. That is not true of the
-AI SDK generally: `ToolExecutionOptions`, for instance, gained both a required
-type parameter and a required `context` property in v7, so no single spelling
-compiles on both. Dual support is a claim about this package's own use of
-`ai`, not about the AI SDK generally. Anything built on top of it, an example
-or an application, picks one major and uses that major's spelling;
-`demo/minimal` pins `^7` and calls the standalone `toUIMessageStream`.
-
-`demo/minimal` reads the SDK's declarations through `link:../..`, and they
-name the root's `ai`, so the demo compiles only while its own `ai` agrees
-with the root's. Two releases can disagree on a type both use, such as
-`providerMetadata`. So the demo's lockfile resolves the same `ai` release as
-the root's lockfile, with the provider packages released alongside it, and
-moves when the root's does.
+- Narrow `data-*` parts structurally by prefix (the `data-*` wildcard row in `src/vercel/codec/index.ts`), never by casting to a hand-written shape like `as { id?; data? }`. `AI.isDataUIPart()` is fine where a real `UIMessage` part is in hand.

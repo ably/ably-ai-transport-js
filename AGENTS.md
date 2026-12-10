@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-`@ably/ai-transport` is the agent adapters, the decoder and the wire codecs for building AI applications on Ably. The application holds its channel through the Ably Pub/Sub SDK. On the agent, an adapter publishes a provider's events onto it through that provider's codec; in the application, a decoder turns each message the channel delivers, live or from history, back into the provider's events. A codec turns each provider event into one Ably message operation and back, and holds no state. Nothing in the SDK builds messages: the application merges the event stream into its own messages, or a client adapter (the `useChat` transport, the AG-UI agent) hands it to its framework's own reducer. Ships as a single npm package with six entry points; see the table in `.claude/rules/ABSTRACTIONS.md` and the `exports` map in `package.json`.
+`@ably/ai-transport` is the agent adapters, the decoder and the wire codecs for building AI applications on Ably. The application holds its channel through the Ably Pub/Sub SDK. On the agent, an adapter publishes a provider's events onto it through that provider's codec; in the application, a decoder turns each message the channel delivers, live or from history, back into the provider's events. A codec turns each provider event into one Ably message operation and back, and holds no state. Nothing in the SDK builds messages: the application merges the event stream into its own messages, or a client adapter (the `useChat` transport, the AG-UI agent) hands it to its framework's own reducer. Ships as a single npm package with six entry points; see the table in `src/AGENTS.md` and the `exports` map in `package.json`.
 
 ## Commands
 
@@ -23,18 +23,17 @@ pnpm run precommit         # format:check + lint + typecheck
 
 ## Architecture & conventions
 
-Detailed guidance lives in `.claude/rules/`. These files state durable **principles, conventions, and rationale** — what an agent cannot cheaply reconstruct by reading the code. They deliberately avoid mirroring code-discoverable detail (directory trees, exhaustive export/symbol lists, exact enum values, real log strings, copied signatures), which only drifts and creates a second source of truth. When editing a rule, state the rule and its reason and point to the authoritative source in code for the instance; prefer generic examples (`Foo.bar()`) that can't drift against real symbols.
+Detailed guidance lives in `.claude/rules/`. These files state durable **principles, conventions, and rationale** — what an agent cannot cheaply reconstruct by reading the code. They deliberately avoid mirroring code-discoverable detail (directory trees, exhaustive export/symbol lists, exact enum values, real log strings, copied signatures), which only drifts and creates a second source of truth. Guidance about one part of the code base sits beside it, in an `AGENTS.md` in its directory (such as `src/AGENTS.md` for the source architecture), with a `CLAUDE.md` next to it that only imports it (`@AGENTS.md`). When editing a rule, state the rule and its reason and point to the authoritative source in code for the instance; prefer generic examples (`Foo.bar()`) that can't drift against real symbols.
 
-| Rule file         | Covers                                                                                                                      |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `ABSTRACTIONS.md` | Two-layer architecture, the adapter and decoder surface, directory layout, class pattern, composition, dependency injection |
-| `ERRORS.md`       | Error type (`Ably.ErrorInfo`), error codes, message format, wrapping, testing                                               |
-| `LOGGING.md`      | Logger interface, log levels, message format, context propagation                                                           |
-| `PROMISES.md`     | async/await policy, exception handling                                                                                      |
-| `TYPES.md`        | Type safety rules, import conventions, no `any`/`as`/`!` policy                                                             |
-| `TESTS.md`        | Unit vs integration tests, mocking strategy, coverage expectations                                                          |
-| `COMMENTS.md`     | Comments, JSDoc, and test descriptions anchor to present state, not prior/removed code                                      |
-| `AISDK.md`        | Vercel AI SDK: supported majors, cross-major gotchas, dual-version discipline                                               |
+| Rule file     | Covers                                                                                 |
+| ------------- | -------------------------------------------------------------------------------------- |
+| `DESIGN.md`   | Public API, composition, dependency injection, class pattern                           |
+| `ERRORS.md`   | Error type (`Ably.ErrorInfo`), error codes, message format, wrapping, testing          |
+| `LOGGING.md`  | Logger interface, log levels, message format, context propagation                      |
+| `PROMISES.md` | async/await policy, exception handling                                                 |
+| `TYPES.md`    | Type safety rules, import conventions, no `any`/`as`/`!` policy                        |
+| `TESTS.md`    | Unit vs integration tests, mocking strategy, coverage expectations                     |
+| `COMMENTS.md` | Comments, JSDoc, and test descriptions anchor to present state, not prior/removed code |
 
 Additional conventions not covered by rule files:
 

@@ -175,7 +175,7 @@ for block in dependencies peerDependencies; do
   done
 done
 
-## Only what an `index.ts` re-exports is public API (ABSTRACTIONS.md). Adding to
+## Only what an `index.ts` re-exports is public API (.claude/rules/DESIGN.md). Adding to
 ## it is cheap; taking something out of it is a break someone downstream pays
 ## for, so removals are the signal.
 awk '$1 ~ /^[MDR]/ { print $2 }' "$WORK/names" | grep -E '(^|/)index\.ts$' | grep '^src/' \

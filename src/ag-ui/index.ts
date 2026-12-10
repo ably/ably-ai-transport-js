@@ -1,5 +1,6 @@
-// AG-UI: an agent adapter and a decoder over its codec
+// AG-UI: an agent adapter
 export { agUiAdapter } from './adapter.js';
 // eslint-disable-next-line @typescript-eslint/no-deprecated -- agUiAdaptor stays exported as a deprecated alias of agUiAdapter, so code that names it still runs
 export { agUiAdaptor } from './adapter.js';
-export { agUiDecoder } from './decoder.js';
+// The name of every message the adapter publishes, which a subscriber tells its messages by
+export { AG_UI_MESSAGE_NAME } from './events.js';

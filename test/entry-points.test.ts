@@ -29,6 +29,7 @@ import type * as AGUI from '@ag-ui/core';
 import { EventType } from '@ag-ui/core';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
+import * as AgUiClientCdn from '../src/ag-ui/client/cdn.js';
 import type { AblyAgentOptions } from '../src/ag-ui/client/index.js';
 import { AblyAgent } from '../src/ag-ui/client/index.js';
 import * as AgUi from '../src/ag-ui/index.js';
@@ -70,6 +71,7 @@ import { consoleLogger, ErrorCode, errorInfoIs, LogLevel, makeLogger } from '../
 import type { OpenAIEvent, OpenAIInput, OpenAIStreamEvent } from '../src/openai/index.js';
 import * as OpenAI from '../src/openai/index.js';
 import { openaiAdapter, openaiAdaptor } from '../src/openai/index.js';
+import * as VercelCdn from '../src/vercel/client/cdn.js';
 import type {
   AblyChatTransport,
   ChatTransportOptions,
@@ -283,3 +285,31 @@ describe('the deprecated Adaptor names', () => {
   });
 });
 /* eslint-enable @typescript-eslint/no-deprecated */
+
+describe('the AG-UI client CDN bundle', () => {
+  it('exports the AG-UI agent, the errors and the logger', () => {
+    expect(Object.keys(AgUiClientCdn).toSorted()).toEqual([
+      'AblyAgent',
+      'ErrorCode',
+      'LogLevel',
+      'consoleLogger',
+      'errorInfoIs',
+      'makeLogger',
+    ]);
+    expect(AgUiClientCdn.AblyAgent).toBe(AblyAgent);
+  });
+});
+
+describe('the Vercel CDN bundle', () => {
+  it('exports the useChat transport, the errors and the logger, and no agent adapter', () => {
+    expect(Object.keys(VercelCdn).toSorted()).toEqual([
+      'ErrorCode',
+      'LogLevel',
+      'consoleLogger',
+      'createChatTransport',
+      'errorInfoIs',
+      'makeLogger',
+    ]);
+    expect(VercelCdn.createChatTransport).toBe(Vercel.createChatTransport);
+  });
+});

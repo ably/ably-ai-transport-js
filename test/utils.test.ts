@@ -63,6 +63,18 @@ describe('wrapReadError', () => {
     expect(wrapped.cause).toBeInstanceOf(Ably.ErrorInfo);
   });
 
+  it('keeps the code of a partial error from another copy of the Pub/Sub SDK', () => {
+    class OtherCopyPartialErrorInfo extends Error {
+      code: number | null = 80002;
+      statusCode: number | undefined = 400;
+    }
+    expect(wrapReadError(new OtherCopyPartialErrorInfo('connection suspended'))).toBeErrorInfo({
+      code: 80002,
+      statusCode: 400,
+      cause: { code: 80002, message: 'connection suspended' },
+    });
+  });
+
   it('keeps the code of a PartialErrorInfo that has one', () => {
     expect(wrapReadError(new Ably.PartialErrorInfo('connection suspended', 80002, 400))).toBeErrorInfo({
       code: 80002,

@@ -29,6 +29,16 @@ export const errorCause = (error: unknown): Ably.ErrorInfo | undefined =>
   error instanceof Ably.ErrorInfo ? error : undefined;
 
 /**
+ * Whether an error is ably-js's `PartialErrorInfo`. It is told by its fields
+ * rather than its class, so one from another copy of the Pub/Sub SDK, such as
+ * the CDN bundle a page loaded, is recognised too.
+ * @param error - The thrown value.
+ * @returns True for an error that is not an `ErrorInfo` and has a `code` and a `statusCode`.
+ */
+const isPartialError = (error: unknown): error is Error & { code: unknown; statusCode: unknown; cause?: unknown } =>
+  error instanceof Error && !(error instanceof Ably.ErrorInfo) && 'code' in error && 'statusCode' in error;
+
+/**
  * Wrap a failure to read a channel, such as an attach the channel refused
  * or a history page that could not be fetched. The wrapped error keeps the
  * failure's code and status, `InternalError` when it has no code, and
@@ -40,15 +50,14 @@ export const errorCause = (error: unknown): Ably.ErrorInfo | undefined =>
  * @returns The error to report.
  */
 export const wrapReadError = (error: unknown): Ably.ErrorInfo => {
-  const cause =
-    error instanceof Ably.PartialErrorInfo
-      ? new Ably.ErrorInfo(
-          error.message,
-          error.code ?? ErrorCode.InternalError,
-          error.statusCode ?? 500,
-          errorCause(error.cause),
-        )
-      : errorCause(error);
+  const cause = isPartialError(error)
+    ? new Ably.ErrorInfo(
+        error.message,
+        typeof error.code === 'number' ? error.code : ErrorCode.InternalError,
+        typeof error.statusCode === 'number' ? error.statusCode : 500,
+        errorCause(error.cause),
+      )
+    : errorCause(error);
   return new Ably.ErrorInfo(
     `unable to read the channel; ${errorMessage(error)}`,
     cause?.code ?? ErrorCode.InternalError,

@@ -365,6 +365,8 @@ Your backend pipes each run's AG-UI events onto the thread's channel with `agUiA
 
 `AblyAgent` is a class, as AG-UI's own agents are, so you can extend it. `connectAgent()` reads nothing, as `HttpAgent`'s does, until your subclass overrides `connect()`: it then applies the events `connect()` returns. A subclass reads the thread's channel as `this.channel`.
 
+A page that loads scripts rather than building them gets the agent from Ably's CDN: each release publishes `ably-ai-transport-ag-ui-client.umd.cjs`, which sets the global `AblyAiTransportAGUIClient` to `AblyAgent`, `ErrorCode`, `errorInfoIs` and the logger. The bundle carries `@ag-ui/client` and `rxjs`. Load the Pub/Sub SDK's CDN bundle first: the agent reads the `AblyPubSub` global, so the errors it throws are that bundle's `ErrorInfo`.
+
 ### Anthropic
 
 `anthropicAdapter` carries the stream events of the [Messages API](https://platform.claude.com/docs/en/build-with-claude/streaming), as `@anthropic-ai/sdk` yields them. An agent pipes `client.messages.stream()`, and every client reads the same events off the channel, under the message name `ANTHROPIC_MESSAGE_NAME`, and can merge them with the SDK's own reducer, `MessageStream.fromReadableStream`. A client starts a turn, or answers a tool call with `tool_result` blocks, by sending the adapter's own `input` event, which carries `MessageParam`s.
@@ -497,6 +499,8 @@ The transport subscribes to the channel on its first call and attaches it if not
 The agent pipes `toUIMessageStream` onto the chat's channel with `vercelAdapter`, as in the agent example above. That opens each turn with a `start` chunk and ends it with `finish`, or with `abort` when the model call is aborted, as when the agent hears the cancel the Stop button publishes. When the model fails it writes `error`, sometimes followed by `finish`, and the reply ends at the `error`. On any other exit the agent publishes `abort` or `error` itself, and an agent that fails before it streams anything publishes `error`. If the agent dies before it can, whatever runs it, such as a workflow, publishes `error` for it, which ends the reply even if the agent died before its `start`. Without a terminal chunk the turn looks like it is still running, and every tab showing it stays `streaming` until Stop. A turn has one `start` and one end: when merging several UI message streams into one turn, pass `sendStart: false` to every stream but the first and `sendFinish: false` to every stream but the last. A reply carries only what is written from `start` to the end, so write any data part that updates after the model finishes before the turn's `finish`: merge the model's stream with `sendFinish: false` and write `finish` last. Pass `logger` to see what the transport logs, such as a turn whose request failed.
 
 Some of what the transport relies on arrived in patch releases of `ai` and `@ai-sdk/react`; `createChatTransport`'s documentation lists them.
+
+A page that loads scripts rather than building them gets the transport from Ably's CDN: each release publishes `ably-ai-transport-vercel.umd.cjs`, which sets the global `AblyAiTransportVercel` to `createChatTransport`, `ErrorCode`, `errorInfoIs` and the logger. Load the Pub/Sub SDK's CDN bundle first: the transport reads the `AblyPubSub` global, so the errors it throws are that bundle's `ErrorInfo`.
 
 ---
 

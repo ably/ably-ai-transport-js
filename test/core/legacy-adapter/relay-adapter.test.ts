@@ -5,8 +5,8 @@ import type { MessageHeaders, RelayEvent } from '../../../src/core/legacy-adapte
 import { createRelayAdapter } from '../../../src/core/legacy-adapter/index.js';
 import { ENDS_FIELD } from '../../../src/core/wire.js';
 import { ErrorCode } from '../../../src/errors.js';
+import { createMockChannel } from '../../helper/legacy-mock-channel.js';
 import { createTestCodec, type TestEvent } from '../../helper/legacy-test-codec.js';
-import { createMockChannel } from '../../helper/mock-channel.js';
 
 /** The handoff the relay passes when a route starts, and the one a checkpoint with no open stream carries. */
 // eslint-disable-next-line unicorn/no-null -- the relay's contract names null for both

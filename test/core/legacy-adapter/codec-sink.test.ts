@@ -5,8 +5,8 @@ import type { Codec } from '../../../src/core/codec/index.js';
 import { createCodecSink } from '../../../src/core/legacy-adapter/codec-sink.js';
 import { createPipeWriter } from '../../../src/core/legacy-adapter/pipe-writer.js';
 import { ErrorCode } from '../../../src/errors.js';
+import { createMockChannel, type MockChannel } from '../../helper/legacy-mock-channel.js';
 import { createTestCodec, type TestEvent } from '../../helper/legacy-test-codec.js';
-import { createMockChannel, type MockChannel } from '../../helper/mock-channel.js';
 
 const delta = (text: string): TestEvent => ({ type: 'text-delta', id: 't1', delta: text });
 

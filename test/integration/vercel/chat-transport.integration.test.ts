@@ -19,7 +19,7 @@ import { uniqueChannelName } from '../../helper/identifier.js';
 import { streamOf } from '../../helper/legacy-test-codec.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
 import { drain } from '../../helper/streams.js';
-import { controlledStream } from '../helpers.js';
+import { controlledStream } from '../legacy-helpers.js';
 
 const prompt: AI.UIMessage = { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Say hello.' }] };
 

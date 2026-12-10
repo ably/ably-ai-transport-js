@@ -108,11 +108,11 @@
     }
   },
   "dependencies": {
-    "@ably/pubsub-core": "^3.0.0"
+    "@ably/pubsub-core": "^3.4.0"
   },
   "peerDependencies": {
-    "@ably/pubsub-device": "^3.0.0",
-    "@ably/pubsub-server": "^3.0.0",
+    "@ably/pubsub-device": "^3.4.0",
+    "@ably/pubsub-server": "^3.4.0",
     "@ag-ui/client": "^1",
     "@ag-ui/core": "^1",
     "@anthropic-ai/sdk": "^1",

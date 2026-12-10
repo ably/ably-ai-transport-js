@@ -1,8 +1,12 @@
 import type * as Ably from '@ably/pubsub-core';
+import { EventType } from '@ag-ui/core';
 import { describe, expect, it, type Mock, vi } from 'vitest';
 
+import { agUiAdapter } from '../../../src/ag-ui/index.js';
+import { anthropicAdapter } from '../../../src/anthropic/index.js';
 import type { ChannelWriter } from '../../../src/core/adapter/index.js';
 import { LogLevel } from '../../../src/logger.js';
+import { openaiAdapter } from '../../../src/openai/index.js';
 import { vercelAdapter } from '../../../src/vercel/index.js';
 import { VERSION } from '../../../src/version.js';
 import { recordingLogger } from '../../helper/logger.js';
@@ -197,6 +201,21 @@ describe('usage report', () => {
 
   it.each([
     ['vercelAdapter', 'ai-transport-vercel', async (c: ChannelWriter) => vercelAdapter(c).send({ type: 'start' })],
+    [
+      'openaiAdapter',
+      'ai-transport-openai',
+      async (c: ChannelWriter) => openaiAdapter(c).send({ type: 'input', items: [] }),
+    ],
+    [
+      'anthropicAdapter',
+      'ai-transport-anthropic',
+      async (c: ChannelWriter) => anthropicAdapter(c).send({ type: 'input', messages: [] }),
+    ],
+    [
+      'agUiAdapter',
+      'ai-transport-ag-ui',
+      async (c: ChannelWriter) => agUiAdapter(c).send({ type: EventType.RUN_STARTED, threadId: 't', runId: 'r' }),
+    ],
   ])('%s reports its own adapter agent', async (_, agent, write) => {
     const { channel, client } = channelWithClient();
 

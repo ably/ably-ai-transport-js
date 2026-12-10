@@ -1,14 +1,16 @@
 import type * as Ably from '@ably/pubsub-core';
 import type * as AGUI from '@ag-ui/core';
 import { EventType } from '@ag-ui/core';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { agui, createAGUICodec } from '../../../src/ag-ui/codec/index.js';
-import { agUiDecoder } from '../../../src/ag-ui/index.js';
-import type { Codec } from '../../../src/core/codec/index.js';
+import { agUiAdapter } from '../../../src/ag-ui/adapter.js';
+import { AG_UI_MESSAGE_NAME } from '../../../src/ag-ui/events.js';
+import type { ChannelWriter } from '../../../src/core/adapter/index.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { foldWithAGUIReducer } from '../../helper/ag-ui-fold.js';
-import { deliveriesOf, encodeAll, historyOf, roundTrip } from '../../helper/legacy-wire.js';
+import { createMockChannel } from '../../helper/mock-channel.js';
+import { streamOf } from '../../helper/streams.js';
+import { deliveriesThrough, eventsRead, historyOf, writesNamed, writtenThrough } from '../../helper/wire.js';
 import {
   at,
   chunkRun,
@@ -25,15 +27,63 @@ import {
 } from './fixtures.js';
 
 /**
- * The body and routing of each encoded message, without the rest of the message.
- * @param codec - The codec.
- * @param events - The events.
- * @returns One entry per encoded message.
+ * The AG-UI adapter over a channel, as the wire helpers take it.
+ * @param channel - The channel.
+ * @returns The adapter.
  */
-const wireOf = (codec: Codec<AGUI.Event>, events: AGUI.Event[]): Record<string, unknown>[] =>
-  encodeAll(codec, events).map(({ message, ...ops }) => ({ data: message.data as unknown, ...ops }));
+const adapterOn = (channel: ChannelWriter) => agUiAdapter(channel);
 
-const everyRun = [textRun, toolRun, reasoningRun, chunkRun, wholeEvents];
+const written = async (events: AGUI.Event[]) => writtenThrough(adapterOn, events);
+
+const { publish, open, close, ...writes } = writesNamed(AG_UI_MESSAGE_NAME);
+
+/**
+ * The mock channel's record of a later content event appending its text to
+ * the stream's `delta`.
+ * @param serial - The message's serial.
+ * @param text - The appended text.
+ * @returns The write.
+ */
+const patch = (serial: string, text: string) => writes.patch(serial, '/delta', text);
+
+/**
+ * Each event published whole, in order, by a fresh adapter.
+ * @param events - The events.
+ * @returns The writes.
+ */
+const publishedWhole = (events: AGUI.Event[]) => events.map((e, i) => publish(`serial-${String(i + 1)}`, e));
+
+/**
+ * A later content event as a subscriber reads it: the event its stream opened
+ * with, its `delta` set to the appended text.
+ * @param opener - The event the stream's message opened with.
+ * @param path - The patch's path.
+ * @param text - The appended text.
+ * @returns The event.
+ */
+const appended = (opener: AGUI.Event, path: string, text: string): AGUI.Event => {
+  if (path !== '/delta') throw new Error('fixture');
+  // CAST: only a content event opens a message that is patched, and it carries `delta`.
+  return { ...opener, delta: text } as AGUI.Event;
+};
+
+const eventsOf = (deliveries: Ably.InboundMessage[]): AGUI.Event[] => eventsRead(deliveries, appended);
+
+/**
+ * What a live subscriber reads for `events`.
+ * @param events - The events the agent piped.
+ * @returns The events, in order.
+ */
+const live = async (events: AGUI.Event[]): Promise<AGUI.Event[]> =>
+  eventsOf(await deliveriesThrough(adapterOn, events));
+
+/**
+ * What a subscriber that reads history reads for `events`.
+ * @param events - The events the agent piped.
+ * @returns The events, oldest first.
+ */
+const fromHistory = async (events: AGUI.Event[]): Promise<AGUI.Event[]> =>
+  eventsOf(historyOf(await deliveriesThrough(adapterOn, events)));
 
 /**
  * A run's start whose input carries only the prompt that started the run, and
@@ -44,183 +94,192 @@ const runStarts: AGUI.Event[] = [
   { type: EventType.RUN_STARTED, threadId: 'th1', runId: 'r1', input: { ...runInput, messages: [...history, prompt] } },
 ];
 
-describe('the AG-UI codec', () => {
-  let codec: Codec<AGUI.Event>;
+/**
+ * A delta of one stream, for the tests of the adapter's operations.
+ * @param text - The delta's text.
+ * @returns The event.
+ */
+const streamedDelta = (text: string): AGUI.Event => ({
+  type: EventType.TEXT_MESSAGE_CONTENT,
+  messageId: 'm1',
+  delta: text,
+});
 
-  beforeEach(() => {
-    codec = createAGUICodec();
-  });
+describe('the AG-UI agent adapter', () => {
+  describe('what each event becomes', () => {
+    it('appends a text message’s deltas under its id and publishes the rest whole', async () => {
+      const { channel, serials } = await written(textRun);
+      expect(channel.writes).toEqual([
+        publish('serial-1', at(textRun, 0)),
+        publish('serial-2', at(textRun, 1)),
+        open('serial-3', at(textRun, 2)),
+        patch('serial-3', '21°C in '),
+        patch('serial-3', 'London.'),
+        close('serial-3'),
+        publish('serial-4', at(textRun, 5)),
+        publish('serial-5', at(textRun, 6)),
+      ]);
+      expect(serials).toEqual(['serial-1', 'serial-2', 'serial-3', 'serial-3', 'serial-3', 'serial-4', 'serial-5']);
+    });
 
-  describe('encode', () => {
-    it('appends a text message’s deltas under its id and publishes the rest whole', () => {
-      expect(wireOf(codec, textRun)).toEqual([
-        { data: at(textRun, 0) },
-        { data: at(textRun, 1), starts: 'text:m1' },
-        { data: 'It is ', append: 'text:m1' },
-        { data: '21°C in ', append: 'text:m1' },
-        { data: 'London.', append: 'text:m1' },
-        { data: at(textRun, 5), ends: 'text:m1' },
-        { data: at(textRun, 6) },
+    it('publishes an end whole, metadata included, and ends its key', async () => {
+      // A delta under the same id after the end opens a message of its own.
+      const { channel } = await written([...textRun.slice(0, 6), at(textRun, 2)]);
+      expect(channel.writes.slice(-3)).toEqual([
+        close('serial-3'),
+        publish('serial-4', { type: 'TEXT_MESSAGE_END', messageId: 'm1', metadata: { model: 'm-1' } }),
+        open('serial-5', at(textRun, 2)),
       ]);
     });
 
-    it('carries a delta’s text as the body and the rest of the event under extras.ai.fields', () => {
-      const [delta] = codec.encode(at(textRun, 2));
-      expect(delta?.message).toEqual({
-        name: 'ai',
-        data: 'It is ',
-        extras: {
-          ai: {
-            codec: 'ag-ui-events',
-            type: 'TEXT_MESSAGE_CONTENT',
-            fields: { type: 'TEXT_MESSAGE_CONTENT', messageId: 'm1', timestamp: 1 },
-          },
-        },
-      });
-    });
-
-    it('publishes an end whole, metadata included, and ends its key', () => {
-      const [end] = codec.encode(at(textRun, 5));
-      expect(end?.ends).toBe('text:m1');
-      expect(end?.message).toEqual({
-        name: 'ai',
-        data: { type: 'TEXT_MESSAGE_END', messageId: 'm1', metadata: { model: 'm-1' } },
-        extras: { ai: { codec: 'ag-ui-events', type: 'TEXT_MESSAGE_END' } },
-      });
-    });
-
-    it('appends a tool call’s arguments under its call id', () => {
-      expect(wireOf(codec, toolRun)).toEqual([
-        { data: at(toolRun, 0) },
-        { data: at(toolRun, 1), starts: 'tool:t1' },
-        { data: '{"city":', append: 'tool:t1' },
-        { data: '"London"}', append: 'tool:t1' },
-        { data: at(toolRun, 4), ends: 'tool:t1' },
-        { data: at(toolRun, 5) },
-        { data: at(toolRun, 6) },
+    it('appends a tool call’s arguments under its call id', async () => {
+      const { channel } = await written(toolRun);
+      expect(channel.writes).toEqual([
+        publish('serial-1', at(toolRun, 0)),
+        publish('serial-2', at(toolRun, 1)),
+        open('serial-3', at(toolRun, 2)),
+        patch('serial-3', '"London"}'),
+        close('serial-3'),
+        publish('serial-4', at(toolRun, 4)),
+        publish('serial-5', at(toolRun, 5)),
+        publish('serial-6', at(toolRun, 6)),
       ]);
     });
 
-    it('keeps a reasoning stream and a text stream under one id apart', () => {
-      const keys = encodeAll(codec, reasoningRun).map((m) => m.append ?? m.ends);
-      expect(keys).toEqual([
-        undefined,
-        undefined,
-        undefined,
-        'reasoning:m3',
-        undefined,
-        'text:m3',
-        'reasoning:m3',
-        'text:m3',
-        'reasoning:m3',
-        undefined,
-        'text:m3',
-        undefined,
+    it('keeps a reasoning stream and a text stream under one id apart', async () => {
+      const { channel } = await written(reasoningRun);
+      expect(channel.writes).toEqual([
+        publish('serial-1', at(reasoningRun, 0)),
+        publish('serial-2', at(reasoningRun, 1)),
+        publish('serial-3', at(reasoningRun, 2)),
+        open('serial-4', at(reasoningRun, 3)),
+        publish('serial-5', at(reasoningRun, 4)),
+        open('serial-6', at(reasoningRun, 5)),
+        patch('serial-4', 'wants weather.'),
+        patch('serial-6', 'check.'),
+        close('serial-4'),
+        publish('serial-7', at(reasoningRun, 8)),
+        publish('serial-8', at(reasoningRun, 9)),
+        close('serial-6'),
+        publish('serial-9', at(reasoningRun, 10)),
+        publish('serial-10', at(reasoningRun, 11)),
       ]);
     });
 
-    it('does not publish a messages snapshot', () => {
-      expect(codec.encode(messagesSnapshot)).toEqual([]);
-    });
-
-    it('publishes a run’s start whole, with the messages on its input', () => {
-      for (const started of runStarts) {
-        const [encoded] = codec.encode(started);
-        expect(encoded?.message).toEqual({
-          name: 'ai',
-          data: started,
-          extras: { ai: { codec: 'ag-ui-events', type: 'RUN_STARTED' } },
-        });
+    it('starts a stream afresh with its start event: one cut off before its end is closed, and the next deltas open a message of their own', async () => {
+      const streams: [AGUI.Event, AGUI.Event][] = [
+        [
+          { type: EventType.TEXT_MESSAGE_START, messageId: 'm1', role: 'assistant' },
+          { type: EventType.TEXT_MESSAGE_CONTENT, messageId: 'm1', delta: 'hi' },
+        ],
+        [
+          { type: EventType.TOOL_CALL_START, toolCallId: 't1', toolCallName: 'weather' },
+          { type: EventType.TOOL_CALL_ARGS, toolCallId: 't1', delta: '{}' },
+        ],
+        [
+          { type: EventType.REASONING_MESSAGE_START, messageId: 'm1', role: 'reasoning' },
+          { type: EventType.REASONING_MESSAGE_CONTENT, messageId: 'm1', delta: 'hmm' },
+        ],
+      ];
+      for (const [start, delta] of streams) {
+        const { channel } = await written([delta, start, delta]);
+        expect(channel.writes).toEqual([
+          open('serial-1', delta),
+          close('serial-1'),
+          publish('serial-2', start),
+          open('serial-3', delta),
+        ]);
       }
     });
 
-    it('publishes each event with its rawEvent', () => {
-      const run = withRawEvents(textRun);
-      // A whole event carries its rawEvent in the message body.
-      const [whole] = codec.encode(at(run, 0));
-      expect(whole?.message.data).toStrictEqual({
-        ...at(textRun, 0),
-        rawEvent: { type: 'provider.event', index: 0 },
-      });
-      // A streaming event keeps its text in the message body, so its rawEvent
-      // goes with its other fields under extras.ai.fields.
-      const [streaming] = codec.encode(at(run, 2));
-      expect(streaming?.message.extras).toStrictEqual({
-        ai: {
-          codec: 'ag-ui-events',
-          type: 'TEXT_MESSAGE_CONTENT',
-          fields: {
-            type: 'TEXT_MESSAGE_CONTENT',
-            messageId: 'm1',
-            timestamp: 1,
-            rawEvent: { type: 'provider.event', index: 2 },
-          },
-        },
-      });
+    it('does not publish a messages snapshot', async () => {
+      const { channel, serials } = await written([messagesSnapshot]);
+      expect(serials).toEqual([undefined]);
+      expect(channel.writes).toEqual([]);
     });
 
-    it('publishes every chunk whole, and does not append to it', () => {
+    it('publishes a run’s start whole, with the messages on its input', async () => {
+      const { channel } = await written(runStarts);
+      expect(channel.writes).toEqual(publishedWhole(runStarts));
+    });
+
+    it('publishes each event with its rawEvent', async () => {
+      const { channel } = await written(withRawEvents(textRun).slice(0, 3));
+      expect(channel.writes).toEqual([
+        publish('serial-1', { ...at(textRun, 0), rawEvent: { type: 'provider.event', index: 0 } }),
+        publish('serial-2', { ...at(textRun, 1), rawEvent: { type: 'provider.event', index: 1 } }),
+        open('serial-3', { ...at(textRun, 2), rawEvent: { type: 'provider.event', index: 2 } }),
+      ]);
+    });
+
+    it('publishes every chunk whole, and does not append to it', async () => {
       const chunks: AGUI.Event[] = [
         ...chunkRun,
         { type: EventType.TEXT_MESSAGE_CHUNK, delta: 'no id' },
         { type: EventType.TOOL_CALL_CHUNK, delta: 'no id' },
         { type: EventType.REASONING_MESSAGE_CHUNK, messageId: 'm7', delta: 'hmm' },
       ];
-      expect(wireOf(codec, chunks)).toEqual(chunks.map((e) => ({ data: e })));
+      const { channel } = await written(chunks);
+      expect(channel.writes).toEqual(publishedWhole(chunks));
     });
 
-    it('publishes every other event whole, and does not append to it', () => {
-      expect(wireOf(codec, wholeEvents)).toEqual(wholeEvents.map((e) => ({ data: e })));
+    it('publishes every other event whole, and does not append to it', async () => {
+      const { channel } = await written(wholeEvents);
+      expect(channel.writes).toEqual(publishedWhole(wholeEvents));
     });
 
-    it('throws for an event type with no row', () => {
+    it('rejects an event type with no case, and writes nothing', async () => {
+      const channel = createMockChannel();
+      const adapter = agUiAdapter(channel);
       // CAST: an event of a type AG-UI does not declare, as a newer release would send.
       const rogue = { type: 'THINKING_START' } as unknown as AGUI.Event;
-      expect(() => codec.encode(rogue)).toThrowErrorInfoWithCode(ErrorCode.InvalidArgument);
+      await expect(adapter.send(rogue)).rejects.toBeErrorInfo({
+        code: ErrorCode.InvalidArgument,
+        message: "unable to send; unknown type 'THINKING_START'",
+      });
+      expect(channel.writes).toEqual([]);
     });
   });
 
-  describe('decode', () => {
-    it('round-trips every run event for event, with the snapshot left out', () => {
-      // A fresh codec per run: the simulated wire reuses its serials, which a
-      // decoder table that has seen them would drop as replays.
-      for (const run of [textRun, toolRun, reasoningRun, chunkRun, [...wholeEvents, messagesSnapshot]]) {
-        expect(roundTrip(createAGUICodec(), run)).toStrictEqual(decodedOf(run));
+  describe('on the wire', () => {
+    it('round-trips every run event for event, with the snapshot left out, when its later deltas carry no fields of their own', async () => {
+      for (const run of [toolRun, reasoningRun, chunkRun, [...wholeEvents, messagesSnapshot]]) {
+        expect(await live(run)).toStrictEqual(decodedOf(run));
       }
     });
 
-    it('round-trips a run’s start with the messages on its input', () => {
-      for (const started of runStarts) {
-        expect(roundTrip(createAGUICodec(), [started])).toStrictEqual([started]);
-      }
+    it('round-trips a run’s start with the messages on its input', async () => {
+      expect(await live(runStarts)).toStrictEqual(runStarts);
     });
 
-    it('round-trips every run event with its rawEvent', () => {
-      for (const run of everyRun) {
-        expect(roundTrip(createAGUICodec(), withRawEvents(run))).toStrictEqual(withRawEvents(run));
-      }
-    });
-
-    it('decodes history as the sequence the agent produced, with the text deltas joined', () => {
+    it('round-trips every event of the text run with its rawEvent, except a later delta, which carries the first delta’s', async () => {
+      // A patch carries only the text, so the later deltas read back with the
+      // first delta's timestamp and rawEvent.
       const run = withRawEvents(textRun);
-      const decoded = historyOf(encodeAll(codec, run)).flatMap((m) => codec.decode(m));
-      // The message the deltas share keeps the last append's fields, so the
-      // joined delta reads back with the last delta's timestamp and rawEvent.
-      expect(decoded).toStrictEqual([
-        ...run.slice(0, 2),
-        { ...at(run, 4), delta: 'It is 21°C in London.' },
+      expect(await live(run)).toStrictEqual([
+        ...run.slice(0, 3),
+        { ...at(run, 2), delta: '21°C in ' },
+        { ...at(run, 2), delta: 'London.' },
         ...run.slice(5),
       ]);
     });
 
-    it('decodes a chunk stream from history one chunk per message, as the agent produced it', () => {
-      const decoded = historyOf(encodeAll(codec, chunkRun)).flatMap((m) => codec.decode(m));
-      expect(decoded).toStrictEqual(chunkRun);
+    it('reads back history as the sequence the agent produced, with the text deltas joined', async () => {
+      const run = withRawEvents(textRun);
+      expect(await fromHistory(run)).toStrictEqual([
+        ...run.slice(0, 2),
+        { ...at(run, 2), delta: 'It is 21°C in London.' },
+        ...run.slice(5),
+      ]);
     });
 
-    it('decodes a reasoning stream and a text stream under one id from history as two joined deltas', () => {
-      const decoded = historyOf(encodeAll(codec, reasoningRun)).flatMap((m) => codec.decode(m));
-      expect(decoded.filter((e) => e.type.endsWith('_CONTENT'))).toStrictEqual([
+    it('reads back a chunk stream from history one chunk per message, as the agent produced it', async () => {
+      expect(await fromHistory(chunkRun)).toStrictEqual(chunkRun);
+    });
+
+    it('reads back a reasoning stream and a text stream under one id from history as two joined deltas', async () => {
+      const stored = await fromHistory(reasoningRun);
+      expect(stored.filter((e) => e.type.endsWith('_CONTENT'))).toStrictEqual([
         { type: 'REASONING_MESSAGE_CONTENT', messageId: 'm3', delta: 'The user wants weather.' },
         { type: 'TEXT_MESSAGE_CONTENT', messageId: 'm3', delta: 'Let me check.' },
       ]);
@@ -230,82 +289,147 @@ describe('the AG-UI codec', () => {
       // Not the reasoning run: AG-UI's reducer keys its messages by id, so a
       // reasoning message and a text message that share one merge into one.
       for (const run of [textRun, toolRun, chunkRun]) {
-        const live = await foldWithAGUIReducer(roundTrip(createAGUICodec(), run), history);
-        const reader = createAGUICodec();
-        const stored = historyOf(encodeAll(createAGUICodec(), run)).flatMap((m) => reader.decode(m));
-        expect(await foldWithAGUIReducer(stored, history)).toStrictEqual(live);
-        expect(live.length).toBeGreaterThan(history.length);
+        const expected = await foldWithAGUIReducer(run, history);
+        expect(await foldWithAGUIReducer(await live(run), history)).toStrictEqual(expected);
+        expect(await foldWithAGUIReducer(await fromHistory(run), history)).toStrictEqual(expected);
+        expect(expected.length).toBeGreaterThan(history.length);
       }
     });
 
-    it('decodes a late joiner’s full-content update to one delta carrying the text so far', () => {
-      const deliveries = deliveriesOf(encodeAll(codec, textRun.slice(0, 4)));
+    it('reads a late joiner’s full-content update as one delta carrying the text so far', async () => {
+      const deliveries = await deliveriesThrough(adapterOn, textRun.slice(0, 4));
       const first = deliveries[2];
       const second = deliveries[3];
       if (first === undefined || second === undefined) throw new Error('fixture');
       // The first delta opened the message the second appends to; the update
       // the joiner receives is on that message.
       expect(second.serial).toBe(first.serial);
-      const update = { ...second, action: 'message.update', data: 'It is 21°C in ' };
-      // CAST: a fixture inbound message.
-      expect(codec.decode(update as typeof second)).toEqual([{ ...at(textRun, 3), delta: 'It is 21°C in ' }]);
+      const [update] = historyOf([first, second]);
+      if (update === undefined) throw new Error('fixture');
+      expect(update.action).toBe('message.update');
+      expect(update.serial).toBe(first.serial);
+      expect(eventsOf([update])).toEqual([{ ...at(textRun, 2), delta: 'It is 21°C in ' }]);
     });
 
-    it('does not return an event for a messages snapshot another publisher sent', () => {
-      const [delivery] = deliveriesOf([
-        {
-          message: {
-            name: 'ai',
-            data: messagesSnapshot,
-            extras: { ai: { codec: 'ag-ui-events', type: 'MESSAGES_SNAPSHOT' } },
-          },
-        },
+    it('delivers a create per message and a patch per later delta, on the serial the first delta opened', async () => {
+      const deliveries = await deliveriesThrough(adapterOn, textRun);
+      expect(deliveries.every((d) => d.name === AG_UI_MESSAGE_NAME)).toBe(true);
+      expect(deliveries.map((d) => d.action)).toEqual([
+        'message.create',
+        'message.create',
+        'message.create',
+        'message.patch',
+        'message.patch',
+        'message.create',
+        'message.create',
       ]);
-      if (delivery === undefined) throw new Error('fixture');
-      expect(codec.decode(delivery)).toEqual([]);
+      expect(deliveries[3]?.serial).toBe(deliveries[2]?.serial);
+      expect(deliveries[4]?.serial).toBe(deliveries[2]?.serial);
+      expect(deliveries[4]?.patches).toEqual({ data: [{ op: 'append', path: '/delta', data: 'London.' }] });
     });
 
-    it('throws for a plain publish whose body is not an object', () => {
-      const [delivery] = deliveriesOf([
-        { message: { name: 'ai', data: 'nope', extras: { ai: { codec: 'ag-ui-events', type: 'TOOL_CALL_START' } } } },
-      ]);
-      if (delivery === undefined) throw new Error('fixture');
-      expect(() => codec.decode(delivery)).toThrowErrorInfo({
-        code: ErrorCode.InvalidArgument,
-        message: 'unable to decode TOOL_CALL_START; data is not an object',
-      });
-    });
-
-    it('delivers a run-input message with no event, and reports it on onError', () => {
-      // AG-UI defines no run-input event, so the codec has no row for one, and
-      // a run-input message on the channel decodes to nothing.
-      const decoder = agUiDecoder();
-      const errors: Ably.ErrorInfo[] = [];
-      decoder.onError((error) => {
-        errors.push(error);
-      });
-      const [message] = deliveriesOf([
-        { message: { name: 'ai', data: runInput, extras: { ai: { codec: 'ag-ui-events', type: 'run-input' } } } },
-      ]);
-      if (message === undefined) throw new Error('fixture');
-
-      expect(decoder.decode(message)).toStrictEqual([{ event: undefined, message }]);
-      expect(errors).toHaveLength(1);
-      expect(errors[0]).toBeErrorInfo({
-        code: ErrorCode.MessageDecodeFailed,
-        cause: { code: ErrorCode.InvalidArgument, message: "unable to decode message; no row for type 'run-input'" },
-      });
-    });
-
-    it('does not return an event for a message that is not the codec’s', () => {
-      const [delivery] = deliveriesOf([{ message: { name: 'chat', data: 'hello', extras: { headers: {} } } }]);
-      if (delivery === undefined) throw new Error('fixture');
-      expect(codec.decode(delivery)).toEqual([]);
+    it('delivers nothing for a messages snapshot', async () => {
+      expect(await deliveriesThrough(adapterOn, [messagesSnapshot])).toEqual([]);
     });
   });
 
-  it('builds a codec carrying its id and name and nothing else beside encode and decode', () => {
-    expect(agui.id).toBe('ag-ui-events');
-    expect(Object.keys(agui).toSorted()).toEqual(['decode', 'encode', 'id', 'name']);
+  describe('its operations', () => {
+    const open = { streams: [{ key: 'text:m1', serial: 'serial-1' }] };
+
+    it('send publishes a whole event and refuses a delta', async () => {
+      const channel = createMockChannel();
+      const adapter = agUiAdapter(channel);
+      await expect(adapter.send(at(textRun, 0))).resolves.toEqual({ serial: 'serial-1' });
+      await expect(adapter.send(streamedDelta('a'))).rejects.toBeErrorInfoWithCode(ErrorCode.InvalidArgument);
+      expect(channel.writes.map((w) => w.kind)).toEqual(['publish']);
+    });
+
+    it('pipe and pipeEach each write a stream and let go of it', async () => {
+      const channel = createMockChannel();
+      const adapter = agUiAdapter(channel);
+      await expect(adapter.pipe(streamOf(streamedDelta('a'), streamedDelta('b')))).resolves.toEqual({
+        lastPublishSerial: 'serial-1',
+        serial: 'serial-1',
+      });
+      expect(channel.streams[0]?.message.data).toEqual(streamedDelta('ab'));
+      expect(channel.streams[0]?.closed).toBe(true);
+      const serials: (string | undefined)[] = [];
+      for await (const { serial } of adapter.pipeEach(streamOf(streamedDelta('c')))) serials.push(serial);
+      expect(serials).toEqual(['serial-2']);
+      expect(channel.streams[1]?.closed).toBe(true);
+    });
+
+    it('a writer flushes and closes the streams its writes opened', async () => {
+      const channel = createMockChannel();
+      const writer = agUiAdapter(channel).newWriter();
+      writer.write(streamedDelta('a'));
+      await expect(writer.flush()).resolves.toEqual({ serial: 'serial-1', handoff: open });
+      writer.write(streamedDelta('b'));
+      expect(channel.streams[0]?.closed).toBe(false);
+      await expect(writer.close()).resolves.toEqual({ serial: 'serial-1', handoff: open });
+      expect(channel.streams[0]?.message.data).toEqual(streamedDelta('ab'));
+      expect(channel.streams[0]?.closed).toBe(true);
+    });
+
+    it('abort stops a writer, and an `await using` block closes one', async () => {
+      const channel = createMockChannel();
+      const adapter = agUiAdapter(channel);
+      const stopped = adapter.newWriter();
+      stopped.write(streamedDelta('a'));
+      await stopped.flush();
+      stopped.abort();
+      expect(channel.streams[0]?.aborted).toBe(true);
+      expect(() => {
+        stopped.write(streamedDelta('b'));
+      }).toThrowErrorInfoWithCode(ErrorCode.StreamClosed);
+
+      const leave = async (): Promise<void> => {
+        await using scoped = adapter.newWriter();
+        scoped.write(streamedDelta('a'));
+      };
+      await leave();
+      expect(channel.streams[1]?.closed).toBe(true);
+    });
+
+    it('writes its headers on a publish and on the message a stream opens', async () => {
+      const channel = createMockChannel();
+      const adapter = agUiAdapter(channel, { headers: { turn: 't1' } });
+      await adapter.pipe(streamOf(at(textRun, 0), streamedDelta('a')));
+      expect(
+        channel.writes.map((w): [string, unknown] => [w.kind, 'message' in w ? w.message.extras : undefined]),
+      ).toEqual([
+        ['publish', { headers: { turn: 't1' } }],
+        ['open', { headers: { turn: 't1' } }],
+        ['close', undefined],
+      ]);
+    });
+
+    it("lays a call's headers over its own, for a send and for a pipe", async () => {
+      const channel = createMockChannel();
+      const adapter = agUiAdapter(channel, { headers: { turn: 't1', region: 'eu' } });
+      await adapter.send(at(textRun, 0), { headers: { turn: 't2' } });
+      await adapter.pipe(streamOf(streamedDelta('a')), { headers: { requestId: 'r1' } });
+      expect(
+        channel.writes.map((w): [string, unknown] => [w.kind, 'message' in w ? w.message.extras : undefined]),
+      ).toEqual([
+        ['publish', { headers: { turn: 't2', region: 'eu' } }],
+        ['open', { headers: { turn: 't1', region: 'eu', requestId: 'r1' } }],
+        ['close', undefined],
+      ]);
+    });
+
+    it('carries on the streams of a handoff in the writer that adopts it', async () => {
+      const channel = createMockChannel();
+      const first = agUiAdapter(channel).newWriter();
+      first.write(streamedDelta('a'));
+      const { serial: opened, handoff } = await first.close();
+      const second = agUiAdapter(channel).adoptWriter(handoff);
+      second.write(streamedDelta('b'));
+      await expect(second.flush()).resolves.toEqual({ serial: opened, handoff });
+      expect(channel.getMessage).toHaveBeenCalledWith(opened);
+      expect(channel.writes.filter((w) => w.kind === 'open')).toHaveLength(1);
+      expect(channel.streams.at(-1)?.serial).toBe(opened);
+      expect(channel.streams.at(-1)?.message.data).toEqual(streamedDelta('ab'));
+    });
   });
 });

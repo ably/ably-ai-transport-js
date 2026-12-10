@@ -21,12 +21,12 @@ import { Observable } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { AblyAgent } from '../../../src/ag-ui/client/index.js';
-import { agUiAdapter, agUiDecoder } from '../../../src/ag-ui/index.js';
+import { AG_UI_MESSAGE_NAME, agUiAdapter } from '../../../src/ag-ui/index.js';
 import type { PipeResult } from '../../../src/index.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
 import { streamOf } from '../../helper/streams.js';
-import { controlledStream } from '../legacy-helpers.js';
+import { controlledStream } from '../helpers.js';
 
 const prompt: AGUI.Message = { id: 'u1', role: 'user', content: 'Say hello.' };
 
@@ -73,19 +73,52 @@ const inputOf = (init: RequestInit): AGUI.RunAgentInput =>
   JSON.parse(init.body as string) as AGUI.RunAgentInput;
 
 /**
+ * The developer's own read of the AG-UI events off a channel's messages,
+ * with the Pub/Sub SDK alone. A whole message carries its event as `data`,
+ * and a patch appends to the `delta` of the event its message opened with. A
+ * stream's message can arrive whole more than once, from history and then
+ * live, so the read hands on only the text past what it has handed on, and
+ * passes over a delivery at or before the version it has read.
+ * @returns A function that reads one message into the event it carries, if any.
+ */
+const eventReader = (): ((message: Ably.InboundMessage) => AGUI.BaseEvent | undefined) => {
+  const read = new Map<string, { event: AGUI.BaseEvent; text: string; version: string }>();
+  return (message) => {
+    const { serial } = message;
+    const version = message.version.serial;
+    if (message.name !== AG_UI_MESSAGE_NAME || serial === undefined || version === undefined) return;
+    const before = read.get(serial);
+    if (before !== undefined && version <= before.version) return;
+    if (message.action === 'message.patch') {
+      if (before === undefined) return;
+      const delta = (message.patches?.data ?? []).map((operation) => String(operation.data)).join('');
+      read.set(serial, { ...before, text: before.text + delta, version });
+      return { ...before.event, delta };
+    }
+    if (message.action !== 'message.create' && message.action !== 'message.update') return;
+    // CAST: the AG-UI adapter publishes each event as a message's data.
+    const event = message.data as AGUI.BaseEvent & { delta?: unknown };
+    if (typeof event.delta !== 'string') return event;
+    read.set(serial, { event, text: event.delta, version });
+    const delta = event.delta.slice(before?.text.length ?? 0);
+    return delta === '' ? undefined : { ...event, delta };
+  };
+};
+
+/**
  * Watch `channel` for a text delta. Resolves once the channel is attached,
  * so a delta published after that reaches the watch.
  * @param channel - The channel to watch, on a connection of its own.
  * @returns The wait for the first delta, which resolves when one arrives.
  */
 const watchForDelta = async (channel: Ably.RealtimeChannel): Promise<{ reached: Promise<void> }> => {
-  const decoder = agUiDecoder();
+  const eventOf = eventReader();
   const delta: { arrived?: () => void } = {};
   const reached = new Promise<void>((resolve) => {
     delta.arrived = resolve;
   });
   const listener = (message: Ably.InboundMessage): void => {
-    if (!decoder.decode(message).some(({ event }) => event?.type === EventType.TEXT_MESSAGE_CONTENT)) return;
+    if (eventOf(message)?.type !== EventType.TEXT_MESSAGE_CONTENT) return;
     channel.unsubscribe(listener);
     delta.arrived?.();
   };
@@ -108,7 +141,7 @@ const isRunEnd = (event: AGUI.BaseEvent): boolean =>
  *
  * `untilAttach` history ends where the channel attached. So the join waits
  * out a detach in flight, detaches a channel an earlier run left attached,
- * then subscribes through a decoder of its own and attaches the channel,
+ * then subscribes with a read of its own and attaches the channel,
  * which subscribing doesn't do under `<ChannelProvider>`. It holds what
  * arrives live while it reads history back to the serial.
  *
@@ -133,7 +166,7 @@ const readRunsAfter = (
   signal?: AbortSignal,
 ): Observable<AGUI.BaseEvent> =>
   new Observable<AGUI.BaseEvent>((subscriber) => {
-    const decoder = agUiDecoder();
+    const eventOf = eventReader();
     // Live messages wait here until the runs from history are passed to AG-UI.
     let held: Ably.InboundMessage[] | undefined = [];
     let inRun = false;
@@ -155,19 +188,15 @@ const readRunsAfter = (
         held.push(message);
         return;
       }
-      for (const { event } of decoder.decode(message)) {
-        if (event === undefined || ended) continue;
-        // Another run started, so the agent of this run stopped without ending it.
-        if (event.type === EventType.RUN_STARTED) {
-          end();
-          return;
-        }
-        emit(event);
-        if (!inRun) {
-          end();
-          return;
-        }
+      const event = eventOf(message);
+      if (event === undefined || ended) return;
+      // Another run started, so the agent of this run stopped without ending it.
+      if (event.type === EventType.RUN_STARTED) {
+        end();
+        return;
       }
+      emit(event);
+      if (!inRun) end();
     };
     const onAbort = (): void => {
       if (ended) return;
@@ -200,14 +229,13 @@ const readRunsAfter = (
       }
       let run: AGUI.BaseEvent[] = [];
       for (const message of [...newestFirst.toReversed(), ...(held ?? [])]) {
-        for (const { event } of decoder.decode(message)) {
-          if (event === undefined) continue;
-          if (event.type === EventType.RUN_STARTED) run = [event];
-          else if (run.length > 0) run.push(event);
-          if (run.length > 0 && isRunEnd(event)) {
-            for (const runEvent of run) emit(runEvent);
-            run = [];
-          }
+        const event = eventOf(message);
+        if (event === undefined) continue;
+        if (event.type === EventType.RUN_STARTED) run = [event];
+        else if (run.length > 0) run.push(event);
+        if (run.length > 0 && isRunEnd(event)) {
+          for (const runEvent of run) emit(runEvent);
+          run = [];
         }
       }
       held = undefined;
@@ -370,7 +398,7 @@ describe('the AG-UI agent over Ably', () => {
   it('shows another tab’s prompt in a tab that joins the run through its own connect(), after its own run left the channel attached', async () => {
     const threadId = uniqueChannelName('ag-ui-agent');
     const agentClient = pubsubClient();
-    const adapter = agUiAdapter(agentClient.channels.get(threadId));
+    const agentChannel = agentClient.channels.get(threadId);
     const source = controlledStream<AGUI.Event>();
     const pipes: Promise<PipeResult>[] = [];
     let second: AGUI.Event[] = [];
@@ -378,11 +406,11 @@ describe('the AG-UI agent over Ably', () => {
     const backend: AGUI.HttpAgentFetchFn = async (_url, init) => {
       const input = inputOf(init);
       if (pipes.length === 0) {
-        pipes.push(adapter.pipe(streamOf(...textRun(input, ['Hello ', 'there']))));
+        pipes.push(agUiAdapter(agentChannel).pipe(streamOf(...textRun(input, ['Hello ', 'there']))));
       } else {
         // The second run streams as the test feeds it.
         second = textRun(input, ['Bye', ' for', ' now']);
-        pipes.push(adapter.pipe(source.source));
+        pipes.push(agUiAdapter(agentChannel).pipe(source.source));
         for (const event of second.slice(0, 3)) source.push(event);
       }
       return new Response(undefined, { status: 202 });
@@ -430,14 +458,14 @@ describe('the AG-UI agent over Ably', () => {
   it('joins a run in progress on a channel that subscribing does not attach, as under <ChannelProvider>', async () => {
     const threadId = uniqueChannelName('ag-ui-agent');
     const agentClient = pubsubClient();
-    const adapter = agUiAdapter(agentClient.channels.get(threadId));
+    const agentChannel = agentClient.channels.get(threadId);
     const source = controlledStream<AGUI.Event>();
     let run: AGUI.Event[] = [];
     let piping: Promise<unknown> = Promise.resolve();
     // eslint-disable-next-line @typescript-eslint/require-await -- the backend answers at once and runs the agent beside the response
     const backend: AGUI.HttpAgentFetchFn = async (_url, init) => {
       run = textRun(inputOf(init), ['Hel', 'lo']);
-      piping = adapter.pipe(source.source);
+      piping = agUiAdapter(agentChannel).pipe(source.source);
       for (const event of run.slice(0, 3)) source.push(event);
       return new Response(undefined, { status: 202 });
     };
@@ -469,7 +497,6 @@ describe('the AG-UI agent over Ably', () => {
     const threadId = uniqueChannelName('ag-ui-agent');
     const agentClient = pubsubClient();
     const agentChannel = agentClient.channels.get(threadId);
-    const adapter = agUiAdapter(agentChannel);
     // The developer's agent watches the thread's channel for a cancel, as an
     // agent with no address of its own does.
     const cancelling = new AbortController();
@@ -484,6 +511,7 @@ describe('the AG-UI agent over Ably', () => {
       const input = inputOf(init);
       run = textRun(input, ['Hel', 'lo']);
       running = (async (): Promise<void> => {
+        const adapter = agUiAdapter(agentChannel);
         try {
           await adapter.pipe(source.source, { signal: cancelling.signal });
         } catch {
@@ -564,7 +592,6 @@ describe('the AG-UI agent over Ably', () => {
     const threadId = uniqueChannelName('ag-ui-agent');
     const agentClient = pubsubClient();
     const agentChannel = agentClient.channels.get(threadId);
-    const adapter = agUiAdapter(agentChannel);
     const cancelling = new AbortController();
     await agentChannel.subscribe('cancel', () => {
       cancelling.abort();
@@ -575,6 +602,7 @@ describe('the AG-UI agent over Ably', () => {
     const backend: AGUI.HttpAgentFetchFn = async (_url, init) => {
       const input = inputOf(init);
       running = (async (): Promise<void> => {
+        const adapter = agUiAdapter(agentChannel);
         try {
           await adapter.pipe(source.source, { signal: cancelling.signal });
         } catch {

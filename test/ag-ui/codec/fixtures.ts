@@ -1,5 +1,5 @@
 /**
- * AG-UI event streams for the codec suites: a text run, a tool-calling run, a
+ * AG-UI event streams for the adapter suites: a text run, a tool-calling run, a
  * reasoning run, a run streamed as chunks, and the events that travel whole.
  */
 
@@ -104,14 +104,14 @@ export const wholeEvents: AGUI.Event[] = [
   { type: EventType.RUN_ERROR, message: 'rate limited', code: '429' },
 ];
 
-/** A messages snapshot, which the codec never publishes. */
+/** A messages snapshot, which the adapter never publishes. */
 export const messagesSnapshot: AGUI.Event = { type: EventType.MESSAGES_SNAPSHOT, messages: history };
 
 /**
- * The events a subscriber decodes for a run: every event the agent produced
+ * The events a subscriber reads for a run: every event the agent produced
  * except a messages snapshot.
  * @param events - The run's events, as the agent produced them.
- * @returns The decoded events.
+ * @returns The events on the channel.
  */
 export const decodedOf = (events: AGUI.Event[]): AGUI.Event[] =>
   events.filter((e) => e.type !== EventType.MESSAGES_SNAPSHOT);

@@ -1,4 +1,4 @@
-/** Merge decoded AG-UI events with AG-UI's own client reducer. */
+/** Merge AG-UI events read off a channel with AG-UI's own client reducer. */
 
 import { AbstractAgent } from '@ag-ui/client';
 import type * as AGUI from '@ag-ui/core';
@@ -27,7 +27,7 @@ class ReplayAgent extends AbstractAgent {
  * builds. The pipeline is strict: a stream that does not open with
  * `RUN_STARTED`, a delta for a message that never started, or a tool chunk
  * stream without a `toolCallName` rejects. So a run that merges without an
- * error proves that AG-UI's own pipeline accepts the decoded sequence.
+ * error proves that AG-UI's own pipeline accepts the sequence.
  * @param events - The run's events, in wire order.
  * @param initialMessages - The messages the client already holds, as it loads them from its store.
  * @returns The agent's messages after the run.

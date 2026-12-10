@@ -25,10 +25,6 @@ export type {
 // eslint-disable-next-line @typescript-eslint/no-deprecated -- the Adaptor names and Published stay exported as deprecated aliases, so code that names them still compiles
 export type { AgentAdaptor, AgentAdaptorOptions, Published } from './core/adapter/index.js';
 
-// The decoder
-export type { Delivery } from './core/codec/index.js';
-export type { Decoder, DecoderOptions } from './core/decoder/index.js';
-
 // Errors
 export { ErrorCode, errorInfoIs } from './errors.js';
 

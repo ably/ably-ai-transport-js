@@ -4,8 +4,8 @@
  * An agent pipes a turn through `vercelAdapter`, a stubbed `fetch` stands in
  * for the application's backend, and the chat transport hands `useChat` what
  * it reads off the channel the application gave it. The platform is what makes these worth running: history only
- * reaches back from where a channel attached, the first append after an
- * attach arrives as the full text so far, and a turn that starts after the
+ * reaches back from where a channel attached, the first patch after an
+ * attach arrives as the whole message so far, and a turn that starts after the
  * transport attached is only ever seen live.
  */
 
@@ -14,12 +14,17 @@ import type * as AI from 'ai';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ErrorCode } from '../../../src/index.js';
-import { createChatTransport, vercelAdapter, vercelDecoder, type VercelEvent } from '../../../src/vercel/index.js';
+import {
+  createChatTransport,
+  VERCEL_MESSAGE_NAME,
+  vercelAdapter,
+  type VercelEvent,
+} from '../../../src/vercel/index.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
-import { streamOf } from '../../helper/legacy-test-codec.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
 import { drain } from '../../helper/streams.js';
-import { controlledStream } from '../legacy-helpers.js';
+import { streamOf } from '../../helper/test-codec.js';
+import { controlledStream } from '../helpers.js';
 
 const prompt: AI.UIMessage = { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Say hello.' }] };
 
@@ -53,10 +58,11 @@ const next: AI.UIMessageChunk[] = [
  * @returns Resolves on the first delta.
  */
 const deltaReaches = async (channel: Ably.RealtimeChannel): Promise<void> => {
-  const decoder = vercelDecoder();
   await new Promise<void>((resolve) => {
     const listener = (message: Ably.InboundMessage): void => {
-      if (!decoder.decode(message).some(({ event }) => event?.type === 'text-delta')) return;
+      // CAST: the chunk a message carries, read only for its type.
+      const chunk = message.data as { type?: string } | undefined;
+      if (message.name !== VERCEL_MESSAGE_NAME || chunk?.type !== 'text-delta') return;
       channel.unsubscribe(listener);
       resolve();
     };
@@ -176,12 +182,12 @@ describe('the useChat transport over Ably', () => {
 
   it('reads the channel again straight after close(), once the previous read has detached it', async () => {
     const name = uniqueChannelName('chat');
-    const agent = vercelAdapter(pubsubClient().channels.get(name));
+    const agentChannel = pubsubClient().channels.get(name);
     // A barrier, so the test ends after the agent does; its value is discarded.
     let replying: Promise<unknown> = Promise.resolve();
     // eslint-disable-next-line @typescript-eslint/require-await -- the backend answers at once and runs the agent beside the response
     const backend = vi.fn(async (): Promise<Response> => {
-      replying = agent.pipe(streamOf(...turn));
+      replying = vercelAdapter(agentChannel).pipe(streamOf(...turn));
       return new Response(undefined, { status: 202 });
     });
     vi.stubGlobal('fetch', backend);
@@ -253,7 +259,7 @@ describe('the useChat transport over Ably', () => {
               // The backend starts a turn only once the previous one has ended.
               await previous;
               order.push('second turn');
-              await agent.pipe(streamOf(...next));
+              await vercelAdapter(agentChannel).pipe(streamOf(...next));
             })();
       return new Response(undefined, { status: 202 });
     });

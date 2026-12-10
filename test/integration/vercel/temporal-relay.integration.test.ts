@@ -11,8 +11,10 @@
 import type * as AI from 'ai';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { createDecoder } from '../../../src/core/decoder/index.js';
 import type { RelayJsonValue } from '../../../src/core/legacy-adapter/index.js';
-import { vercelDecoder, type VercelEvent, vercelTemporalRelayAdapter } from '../../../src/vercel/index.js';
+import { createVercelCodec } from '../../../src/vercel/codec/index.js';
+import { type VercelEvent, vercelTemporalRelayAdapter } from '../../../src/vercel/index.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
 import { foldWithProviderReducer } from '../../helper/ui-message-fold.js';
@@ -66,7 +68,7 @@ describe("Vercel relay adapter for Temporal's AI SDK plugin over Ably", () => {
   it('relays a turn of model parts and workflow chunks across a checkpoint that cuts its text, on one message', async () => {
     const name = uniqueChannelName('vercel');
     const clientChannel = pubsubClient().channels.get(name);
-    const decoder = vercelDecoder();
+    const decoder = createDecoder(createVercelCodec());
     const recorder = createDeliveryRecorder<VercelEvent>();
     decoder.onEvent(recorder.record);
     await clientChannel.subscribe(decoder.receive);

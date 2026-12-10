@@ -160,12 +160,13 @@ const chatOn = ({
 
 describe('the chat transport under the AI SDK’s chat', () => {
   it('turns a sent prompt and its reply into two messages', async () => {
+    const { live } = await wireOf(reply);
     const { chat, state, fixture } = chatOn();
     const posted = nextPost();
 
     const sending = chat.sendMessage({ text: 'Hello?' });
     await posted;
-    fixture.deliver(wireOf(reply).live);
+    fixture.deliver(live);
     await sending;
 
     expect(state.messages.map((message) => message.role)).toEqual(['user', 'assistant']);
@@ -188,7 +189,7 @@ describe('the chat transport under the AI SDK’s chat', () => {
       { type: 'finish-step' },
       { type: 'finish' },
     ];
-    const wire = wireOf([...toolCall, ...answer]).live;
+    const { live: wire } = await wireOf([...toolCall, ...answer]);
     const { chat, state, fixture } = chatOn({ sendAutomaticallyWhen: AI.lastAssistantMessageIsCompleteWithToolCalls });
     const firstPost = nextPost();
 
@@ -214,12 +215,13 @@ describe('the chat transport under the AI SDK’s chat', () => {
   });
 
   it('shows an agent that failed before streaming as the chat’s error', async () => {
+    const { live } = await wireOf([failedToStart]);
     const { chat, fixture } = chatOn();
     const posted = nextPost();
 
     const sending = chat.sendMessage({ text: 'Hello?' });
     await posted;
-    fixture.deliver(wireOf([failedToStart]).live);
+    fixture.deliver(live);
     await sending;
 
     expect(chat.status).toBe('error');
@@ -239,7 +241,7 @@ describe('the chat transport under the AI SDK’s chat', () => {
   it('stops on stop(), keeping the text that arrived and aborting its request', async () => {
     const { chat, state, fixture } = chatOn();
     const posted = nextPost();
-    const wire = wireOf(reply).live;
+    const { live: wire } = await wireOf(reply);
 
     const sending = chat.sendMessage({ text: 'Hello?' });
     await posted;
@@ -258,12 +260,13 @@ describe('the chat transport under the AI SDK’s chat', () => {
     ['the chat stops, then the transport closes', 'stop first'],
     ['the transport closes, then the chat stops', 'close first'],
   ])('stops cleanly when %s with no await between, as on unmount', async (_label, order) => {
+    const { live } = await wireOf(reply);
     const { chat, state, transport, fixture, onError } = chatOn();
     const posted = nextPost();
 
     const sending = chat.sendMessage({ text: 'Hello?' });
     await posted;
-    fixture.deliver(wireOf(reply).live.slice(0, 3));
+    fixture.deliver(live.slice(0, 3));
     await state.until((messages) => textOf(messages[1]) === 'Hel');
     if (order === 'close first') transport.close();
     const stopping = chat.stop();
@@ -278,6 +281,7 @@ describe('the chat transport under the AI SDK’s chat', () => {
   });
 
   it('stops the reply and closes the transport when the chat is disposed mid-reply', async (context) => {
+    const { live } = await wireOf(reply);
     const { chat, state, fixture } = chatOn();
     // `dispose()` arrived in ai 7.0.135; ai 6 has none.
     const dispose: unknown = Reflect.get(chat, 'dispose');
@@ -289,7 +293,7 @@ describe('the chat transport under the AI SDK’s chat', () => {
 
     const sending = chat.sendMessage({ text: 'Hello?' });
     await posted;
-    fixture.deliver(wireOf(reply).live.slice(0, 3));
+    fixture.deliver(live.slice(0, 3));
     await state.until((messages) => textOf(messages[1]) === 'Hel');
     await Reflect.apply(dispose, chat, []);
     await sending;
@@ -300,12 +304,13 @@ describe('the chat transport under the AI SDK’s chat', () => {
   });
 
   it('reads a close() mid-reply as a stop', async () => {
+    const { live } = await wireOf(reply);
     const { chat, state, transport, fixture, onError } = chatOn();
     const posted = nextPost();
 
     const sending = chat.sendMessage({ text: 'Hello?' });
     await posted;
-    fixture.deliver(wireOf(reply).live.slice(0, 3));
+    fixture.deliver(live.slice(0, 3));
     await state.until((messages) => textOf(messages[1]) === 'Hel');
     transport.close();
     await sending;
@@ -317,7 +322,7 @@ describe('the chat transport under the AI SDK’s chat', () => {
   });
 
   it('rejoins a running turn as a fresh message, leaving the previous reply alone', async () => {
-    const running = wireAcross(reply.slice(0, 3), reply.slice(3));
+    const running = await wireAcross(reply.slice(0, 3), reply.slice(3));
     const earlier: AI.UIMessage[] = [
       { id: 'u0', role: 'user', parts: [{ type: 'text', text: 'Hi' }] },
       { id: 'a0', role: 'assistant', parts: [{ type: 'text', text: 'Hi there' }] },
@@ -334,7 +339,7 @@ describe('the chat transport under the AI SDK’s chat', () => {
   });
 
   it('rejoins on the next resume after one is stopped while it looks, as in a StrictMode mount', async () => {
-    const running = wireAcross(reply.slice(0, 3), reply.slice(3));
+    const running = await wireAcross(reply.slice(0, 3), reply.slice(3));
     const { chat, state, fixture } = chatOn({ stored: running.stored });
 
     // A StrictMode mount: resume, unmount (which stops), mount again.
@@ -350,7 +355,7 @@ describe('the chat transport under the AI SDK’s chat', () => {
   });
 
   it('leaves the chat ready, with no error, when the transport closes while a resume looks', async () => {
-    const running = wireAcross(reply.slice(0, 3), reply.slice(3));
+    const running = await wireAcross(reply.slice(0, 3), reply.slice(3));
     const { chat, transport, onError } = chatOn({ stored: running.stored });
 
     const resuming = chat.resumeStream();
@@ -362,7 +367,7 @@ describe('the chat transport under the AI SDK’s chat', () => {
   });
 
   it('stays ready when the chat replaces a reply it resumed with another resume', async () => {
-    const running = wireAcross(reply.slice(0, 3), reply.slice(3));
+    const running = await wireAcross(reply.slice(0, 3), reply.slice(3));
     const { chat, state, fixture } = chatOn({ stored: running.stored });
 
     const first = chat.resumeStream();
@@ -380,7 +385,7 @@ describe('the chat transport under the AI SDK’s chat', () => {
     const { chat, state, fixture } = chatOn();
     const stopped = textTurn('t1', ['Hel', 'lo'], 'abort');
     const again = textTurn('t2', ['Bye']);
-    const wire = wireOf([...stopped, ...again]).live;
+    const { live: wire } = await wireOf([...stopped, ...again]);
     const firstPost = nextPost();
 
     const sending = chat.sendMessage({ text: 'Hello?' });
@@ -405,7 +410,7 @@ describe('the chat transport under the AI SDK’s chat', () => {
   it('retries from onError without losing the retried turn to the finish the AI SDK writes after an error', async () => {
     const errored = failedTurn('t1', 'Hel');
     const retried = textTurn('t2', ['Bye']);
-    const wire = wireOf([...errored, ...retried]).live;
+    const { live: wire } = await wireOf([...errored, ...retried]);
     const retrying: { chat?: TestChat; retry?: Promise<void> } = {};
     const { chat, state, fixture } = chatOn({
       onError: vi.fn<(error: Error) => void>(() => {
@@ -435,7 +440,7 @@ describe('the chat transport under the AI SDK’s chat', () => {
     const { chat, state, fixture } = chatOn();
     const missedCancel = textTurn('t1', ['Old']);
     const next = textTurn('t2', ['Bye']);
-    const wire = wireOf([...missedCancel, ...next]).live;
+    const { live: wire } = await wireOf([...missedCancel, ...next]);
     const firstPost = nextPost();
 
     const sending = chat.sendMessage({ text: 'Hello?' });
@@ -469,12 +474,13 @@ describe('the chat transport under the AI SDK’s chat', () => {
       { type: 'text-end', id: 't2' },
       { type: 'finish' },
     ];
+    const { live } = await wireOf([...dead, ...next]);
     const { chat, state, fixture } = chatOn();
     const posted = nextPost();
 
     const sending = chat.sendMessage({ text: 'Hello?' });
     await posted;
-    fixture.deliver(wireOf([...dead, ...next]).live);
+    fixture.deliver(live);
     await sending;
 
     expect(state.messages.map((message) => textOf(message))).toEqual(['Hello?', 'Hel']);

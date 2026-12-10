@@ -1,8 +1,8 @@
 /**
  * The read side of the chat transport: the part that reads the channel.
  *
- * A reader subscribes once, with a listener and a decoder of its own, and
- * keeps the latest turn on the channel: its chunks from its `start` chunk,
+ * A reader subscribes once, with a listener and a chunk reader of its own,
+ * and keeps the latest turn on the channel: its chunks from its `start` chunk,
  * and whether its terminal chunk has arrived. It first reads history back to
  * the newest `start` chunk, so a turn that was running before the reader
  * subscribed is known, and from then on it learns of turns from live
@@ -11,13 +11,14 @@
  * It keeps the latest turn itself, rather than reading history again for a
  * later stream, because history only reaches back from the point where the
  * channel attached: a turn that starts after that point is only ever seen
- * live. And while a stream is open, a decoder decodes each of its messages
- * once, so a second read through it of a stream that is still being written
- * would come back cut short.
+ * live. And while a stream of deltas is open, the chunk reader hands on each
+ * part of its text once, so a second read through it of a stream that is
+ * still being written would come back cut short.
  *
- * History and live delivery go through the one decoder, history first. What
- * arrives live while history is read is held and decoded once history has
- * been, so the decoder sees every stream in the order it was written.
+ * History and live delivery go through the one chunk reader, history first
+ * and oldest first. What arrives live while history is read is held and read
+ * once history has been, so the chunk reader sees every stream in the order
+ * it was written.
  *
  * Streams follow the reader. A stream waiting for its turn begins at the next
  * `start` chunk, and a stream reading a turn gets each chunk of it until the
@@ -37,12 +38,10 @@
 import * as Ably from '@ably/pubsub-core';
 import type * as AI from 'ai';
 
-import type { Delivery } from '../../core/codec/codec.js';
-import type { Decoder } from '../../core/decoder/index.js';
 import type { Logger } from '../../logger.js';
 import { errorMessage, wrapReadError } from '../../utils.js';
-import type { VercelEvent } from '../codec/events.js';
-import { vercelDecoder } from '../decoder.js';
+import { VERCEL_MESSAGE_NAME } from '../codec/events.js';
+import { ChunkReader } from './chunk-reader.js';
 import { CLOSED, stoppedError } from './stopped.js';
 import { isTerminal, type TurnStream } from './turn-stream.js';
 
@@ -130,27 +129,15 @@ class Turn implements LatestTurn {
 }
 
 /**
- * The chunk a delivery carries for `useChat`, if any. The codec's own
- * `user-message` is a prompt, not part of a reply, and a message the codec
- * has nothing for is the application's.
- * @param event - The decoded event.
- * @returns The chunk, or `undefined`.
+ * Whether a message carries a `start` chunk: where a turn's chunks begin.
+ * @param message - A message from history.
+ * @returns True for a `start` chunk the Vercel adapter published.
  */
-const chunkOf = (event: VercelEvent | undefined): AI.UIMessageChunk | undefined => {
-  if (event === undefined || event.type === 'user-message') return undefined;
-  // CAST: every other member is a chunk. The cross-major members are chunk
-  // types the installed `ai` may lack; its reducer passes over a type it does
-  // not know.
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- redundant only where the installed `ai` has the cross-major chunk types
-  return event as AI.UIMessageChunk;
+const isStart = (message: Ably.InboundMessage): boolean => {
+  if (message.name !== VERCEL_MESSAGE_NAME) return false;
+  const data: unknown = message.data;
+  return typeof data === 'object' && data !== null && 'type' in data && data.type === 'start';
 };
-
-/**
- * Whether a delivery carries a `start` chunk: where a turn's chunks begin.
- * @param delivery - The decoded delivery.
- * @returns True for a `start` chunk.
- */
-const isStart = (delivery: Delivery<VercelEvent>): boolean => delivery.event?.type === 'start';
 
 /**
  * Whether a channel state change means the reader may have missed messages:
@@ -171,7 +158,7 @@ export class TurnReader {
   /** Resolves once history has been read and the reader is live. Rejects when the channel could not be read, or the reader closed first. */
   readonly ready: Promise<void>;
   private readonly _channel: Ably.RealtimeChannel;
-  private readonly _decoder: Decoder<VercelEvent>;
+  private readonly _chunks: ChunkReader;
   private readonly _followers = new Set<TurnStream>();
   private readonly _logger: Logger;
   /** What arrived live while history was read, in arrival order; `undefined` once the reader is live. */
@@ -192,12 +179,9 @@ export class TurnReader {
   constructor(options: TurnReaderOptions) {
     this._logger = options.logger.withContext({ component: 'TurnReader' });
     this._channel = options.channel;
-    // A decoder of its own, so it has decoded nothing before this reader's
-    // history read, and decodes every message it reads whole.
-    this._decoder = vercelDecoder({ logger: this._logger });
-    this._decoder.onError((error) => {
-      this._failRunningReplies(error);
-    });
+    // A chunk reader of its own, so it has read nothing before this reader's
+    // history read, and hands on every stream it reads whole.
+    this._chunks = new ChunkReader(this._logger);
     this.ready = this._start(closing.get(this._channel));
     // A call that never waits for the reader, such as one whose abort signal
     // had already fired, must not leave a failed open as an unhandled
@@ -328,10 +312,10 @@ export class TurnReader {
       // off, as `<ChannelProvider>` does, and history needs it attached.
       await channel.attach();
       const replayed = await this._readHistory(isClosed);
-      for (const delivery of replayed) this._receive(delivery);
+      for (const message of replayed) this._take(message, false);
       const held = this._held ?? [];
       this._held = undefined;
-      for (const message of held) this._take(message);
+      for (const message of held) this._take(message, true);
       this._logger.debug('TurnReader._start(); live', {
         replayed: replayed.length,
         held: held.length,
@@ -350,40 +334,37 @@ export class TurnReader {
 
   /**
    * Read history back from where the channel attached to the newest `start`
-   * chunk, decoding each message on the way, newest first.
+   * chunk.
    * @param isClosed - Whether the reader has closed since the read began.
-   * @returns The deliveries from the newest `start` chunk on, oldest first; every delivery in history when it holds no `start` chunk.
+   * @returns The messages from the newest `start` chunk on, oldest first; every message in history when it holds no `start` chunk.
    * @throws {Ably.ErrorInfo} `OperationCancelled` when the reader closed during the read; whatever `history` or a page's `next` rejected with otherwise.
    */
-  private async _readHistory(isClosed: () => boolean): Promise<Delivery<VercelEvent>[]> {
-    // One entry per message, newest first, each holding the message's
-    // deliveries in the order the decoder returned them.
-    const newestFirst: Delivery<VercelEvent>[][] = [];
+  private async _readHistory(isClosed: () => boolean): Promise<Ably.InboundMessage[]> {
+    const newestFirst: Ably.InboundMessage[] = [];
     let page = await this._channel.history({ untilAttach: true });
     for (;;) {
       if (isClosed()) throw stoppedError('read the channel', CLOSED);
       for (const message of page.items) {
-        const deliveries = this._decoder.decode(message);
-        newestFirst.push(deliveries);
-        if (deliveries.some((delivery) => isStart(delivery))) return newestFirst.toReversed().flat();
+        newestFirst.push(message);
+        if (isStart(message)) return newestFirst.toReversed();
       }
       if (!page.hasNext()) break;
       const next = await page.next();
       if (next === null) break;
       page = next;
     }
-    return newestFirst.toReversed().flat();
+    return newestFirst.toReversed();
   }
 
   /**
    * Take each message the channel delivers: held while history is read, then
-   * decoded as it arrives. Bound once, so `close()` unsubscribes the same
+   * read as it arrives. Bound once, so `close()` unsubscribes the same
    * listener.
    * @param message - The message.
    */
   private readonly _listener = (message: Ably.InboundMessage): void => {
     if (this._closed) return;
-    if (this._held === undefined) this._take(message);
+    if (this._held === undefined) this._take(message, true);
     else this._held.push(message);
   };
 
@@ -424,26 +405,41 @@ export class TurnReader {
   }
 
   /**
-   * Decode one message that arrived live, and take each delivery.
+   * Read one message, and take the chunk it carries. A message that cannot
+   * be read is logged, and one that arrived live ends the replies reading the
+   * running turn.
    * @param message - The message.
+   * @param live - Whether it arrived live, rather than from history.
    */
-  private _take(message: Ably.InboundMessage): void {
-    for (const delivery of this._decoder.decode(message)) this._receive(delivery);
+  private _take(message: Ably.InboundMessage, live: boolean): void {
+    let chunk: AI.UIMessageChunk | undefined;
+    try {
+      chunk = this._chunks.read(message);
+    } catch (error) {
+      // The chunk reader throws an ErrorInfo of its own; anything else is wrapped.
+      const failure = error instanceof Ably.ErrorInfo ? error : wrapReadError(error);
+      this._logger.error('TurnReader._take(); unable to read a message', {
+        serial: message.serial,
+        error: failure.message,
+      });
+      if (live) this._failRunningReplies(failure);
+      return;
+    }
+    if (chunk !== undefined) this._receive(chunk, message);
   }
 
   /**
    * End the streams reading the running turn when a message that arrives
-   * live while it runs cannot be decoded. The decoder's error does not say
-   * which message failed; it is most likely one of the turn's, so the reply
-   * ends with the error rather than hanging or showing less than the agent
-   * sent. No reply reads a turn before the reader is live, so a message read
-   * from history that cannot be decoded is only logged, by the decoder, and a
+   * live while it runs cannot be read. It is most likely one of the turn's,
+   * so the reply ends with the error rather than hanging or showing less than
+   * the agent sent. No reply reads a turn before the reader is live, so a
+   * message read from history that cannot be read is only logged, and a
    * reply that rejoins the turn goes on without it.
-   * @param error - The decoder's error.
+   * @param error - The chunk reader's error.
    */
   private _failRunningReplies(error: Ably.ErrorInfo): void {
     if (this._latest?.ended !== false) return;
-    // The decoder has logged the failure; this only ends the replies.
+    // `_take` has logged the failure; this only ends the replies.
     this._logger.debug(
       'TurnReader._failRunningReplies(); ending the replies reading the turn: one of its messages could not be decoded',
       { turn: this._latest.startSerial },
@@ -452,17 +448,14 @@ export class TurnReader {
   }
 
   /**
-   * Take one delivery: a `start` chunk begins a turn, a chunk of the running
+   * Take one chunk: a `start` chunk begins a turn, a chunk of the running
    * turn goes to the streams reading it, what the AI SDK writes after an
    * `error` trails that turn, and an `error` between turns ends the waiting
    * streams.
-   * @param delivery - The decoded delivery.
-   * @param delivery.event - The decoded event, if any.
-   * @param delivery.message - The Ably message it came in.
+   * @param chunk - The chunk.
+   * @param message - The Ably message it came in.
    */
-  private _receive({ event, message }: Delivery<VercelEvent>): void {
-    const chunk = chunkOf(event);
-    if (chunk === undefined) return;
+  private _receive(chunk: AI.UIMessageChunk, message: Ably.InboundMessage): void {
     if (chunk.type === 'start') {
       this._startTurn(chunk, message.serial ?? '');
       return;

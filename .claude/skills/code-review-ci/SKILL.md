@@ -145,7 +145,7 @@ Exactly one `checks.sh` record is yours to overrule:
 
 - **`missing-tests`** — drop it if every changed file under `src/` is purely
   cosmetic: formatting, comments, or a rename that alters no behaviour.
-  AGENTS.md exempts those and nothing else. Read the diff of the named files and
+  AGENTS.md requires tests only for changed behaviour. Read the diff of the named files and
   decide; if any changed line alters what the code does, the finding stands.
 
 No other `checks.sh` record may be dropped, softened, or re-graded — not

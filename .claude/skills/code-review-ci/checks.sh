@@ -313,7 +313,7 @@ grep -E ':[0-9]+:[[:space:]]*(//|\*|/\*)|\b(it|test|describe)\(' "$WORK/added" \
   | report_new_lines MINOR backward-looking-comment \
     'comment or test description anchors to how the code used to be; COMMENTS.md requires present-tense description of current behaviour'
 
-## 12. Source changes ship with tests (AGENTS.md, Before presenting a change).
+## 12. Source changes ship with tests (AGENTS.md, What a complete change includes).
 ## `src/version.ts` is excluded: it holds only the VERSION constant that
 ## `/release` bumps in lockstep with package.json, so a release PR touches it
 ## with nothing to test, every time.
@@ -321,7 +321,7 @@ changed_src=$(awk '{print $2}' "$WORK/names" | grep -E '^src/.*\.tsx?$' | grep -
 if [ -n "$changed_src" ]; then
   if ! awk '{print $2}' "$WORK/names" | grep -qE '^test/'; then
     finding BLOCKER missing-tests 'test/' \
-      "$(printf '%s\n' "$changed_src" | wc -l | tr -d ' ') file(s) under src/ changed and no file under test/ did; AGENTS.md requires test coverage with every change (only purely cosmetic changes are exempt)"
+      "$(printf '%s\n' "$changed_src" | wc -l | tr -d ' ') file(s) under src/ changed and no file under test/ did; AGENTS.md requires tests for every change in behaviour"
   fi
 fi
 

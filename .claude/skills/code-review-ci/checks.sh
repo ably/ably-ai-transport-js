@@ -326,7 +326,7 @@ if [ -n "$changed_src" ]; then
 fi
 
 ## 13. Public API removals, reported as a fact for the reviewer to confirm.
-## Only what an entry-point index.ts re-exports is public API (ABSTRACTIONS.md).
+## Only what an entry-point index.ts re-exports is public API (.claude/rules/DESIGN.md).
 ## An export that merely moved to a different entry point is not a removal, so
 ## the identifiers are compared against every index.ts at the head revision.
 # The entry points, from package.json's `exports` map: each subpath's `types`
@@ -383,14 +383,14 @@ cut -f1 "$WORK/api-gone" | sort -u | while IFS= read -r path; do
     "$count identifier(s) no longer exported from any entry point, so this is a public API change: $names"
 done
 
-## 14. The generic layer knows nothing about any codec (.claude/rules/ABSTRACTIONS.md).
-## ABSTRACTIONS.md calls this the most important invariant in the codebase. A
+## 14. The generic layer knows nothing about any codec (src/AGENTS.md).
+## src/AGENTS.md calls this the most important invariant in the codebase. A
 ## generic-layer file that imports a codec directory, or names a codec's wire
 ## type, has broken it.
 grep -E '^src/core/' "$WORK/added" \
   | grep -E "from '(\.\./)*(vercel|openai|temporal)/|from '@?ai\b|from 'openai'" \
   | report_new_lines BLOCKER layer-violation \
-    'the generic layer imports from a codec; ABSTRACTIONS.md requires src/core to know nothing about any specific codec'
+    'the generic layer imports from a codec; src/AGENTS.md requires src/core to know nothing about any specific codec'
 
 # --------------------------------------------------------------------- summary
 

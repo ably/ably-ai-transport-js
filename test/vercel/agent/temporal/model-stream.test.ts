@@ -172,6 +172,15 @@ describe('chunkOfModelStreamPart', () => {
     });
   });
 
+  it('reads a tool call whose input is only whitespace as a call with no input, as the AI SDK does', () => {
+    expect(chunkOf({ type: 'tool-call', toolCallId: 'c1', toolName: 'now', input: ' \n' })).toStrictEqual({
+      type: 'tool-input-available',
+      toolCallId: 'c1',
+      toolName: 'now',
+      input: {},
+    });
+  });
+
   it.each([
     { type: 'tool-input-end', id: 'c1' },
     { type: 'response-metadata', id: 'r1', modelId: 'm' },
@@ -202,6 +211,10 @@ describe('chunkOfModelStreamPart', () => {
     ['a part with no type', bytesOf({ id: 't' })],
     ['a part lacking a field its chunk needs', bytesOf({ type: 'text-delta', id: 't' })],
     ['a custom part whose kind names no provider', bytesOf({ type: 'custom', kind: 'message_start' })],
+    [
+      'an error tool result with no result to report',
+      bytesOf({ type: 'tool-result', toolCallId: 'c1', toolName: 'search', isError: true }),
+    ],
   ])('throws a 400 InvalidArgument the relay does not skip for %s', (_, bytes) => {
     const read = () => chunkOfModelStreamPart(bytes);
 

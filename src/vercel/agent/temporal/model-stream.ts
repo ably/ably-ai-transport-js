@@ -64,7 +64,7 @@ const toolCallChunk = (part: ModelStreamPart): AI.UIMessageChunk => {
   };
   let input: unknown;
   try {
-    input = raw === '' ? {} : JSON.parse(raw);
+    input = raw.trim() === '' ? {} : JSON.parse(raw);
   } catch (error) {
     return stripUndefined({
       type: 'tool-input-error' as const,
@@ -82,6 +82,7 @@ const toolResultChunk = (part: ModelStreamPart): AI.UIMessageChunk => {
   const providerExecuted = optionalBoolean(part, 'providerExecuted');
   if (part.isError === true) {
     const { result } = part;
+    if (result === undefined) throw malformed('tool-result is an error with no result');
     return stripUndefined({
       type: 'tool-output-error' as const,
       toolCallId,
@@ -178,9 +179,10 @@ const chunkOfPart = (part: ModelStreamPart): AI.UIMessageChunk | VercelCrossMajo
  * SDK plugin (`@temporalio/vercel-ai-sdk`) publishes it to a Workflow Stream:
  * the chunk the AI SDK's `toUIMessageStream` gives for the same part. One
  * call is one step, so its `stream-start` opens a step and its `finish` ends
- * it. A `tool-call` becomes `tool-input-available` with its input parsed, or
- * a dynamic `tool-input-error` when the input is not JSON, as the AI SDK
- * reports an invalid call. A `tool-result`, which only a tool the provider
+ * it. A `tool-call` becomes `tool-input-available` with its input parsed, an
+ * input of nothing but whitespace being a call with no input, or a dynamic
+ * `tool-input-error` when the input is not JSON, as the AI SDK reports an
+ * invalid call. A `tool-result`, which only a tool the provider
  * runs produces, becomes `tool-output-available`, or `tool-output-error` when
  * it is an error. An `error` becomes an `error` chunk with the AI SDK's
  * default masked text, so a provider's error detail stays off the channel.
@@ -195,7 +197,7 @@ const chunkOfPart = (part: ModelStreamPart): AI.UIMessageChunk | VercelCrossMajo
  * The part is read from the wire, so every field a chunk needs is checked.
  * @param bytes - The part, JSON encoded to bytes.
  * @returns The chunk, or `undefined` for a part the AI SDK gives no chunk for: `tool-input-end`, `response-metadata`, `raw`, `ping` and `source`.
- * @throws {Ably.ErrorInfo} `InvalidArgument` when the bytes are not JSON of an object with a string `type`, when the part lacks a field its chunk needs, or when a `custom` part's `kind` has no provider prefix.
+ * @throws {Ably.ErrorInfo} `InvalidArgument` when the bytes are not JSON of an object with a string `type`, when the part lacks a field its chunk needs, such as the `result` of a `tool-result` that is an error, or when a `custom` part's `kind` has no provider prefix.
  * @throws {Ably.ErrorInfo} `InvalidArgument` that is the relay's unsupported event for a part of any other type, `file`, `reasoning-file` and `tool-approval-request` among them.
  */
 export const chunkOfModelStreamPart = (bytes: Uint8Array): AI.UIMessageChunk | VercelCrossMajorChunk | undefined => {

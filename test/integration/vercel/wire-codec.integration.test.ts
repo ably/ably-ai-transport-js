@@ -12,7 +12,7 @@
 import type * as AI from 'ai';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { AgentAdapter } from '../../../src/index.js';
+import type { AgentAdapter } from '../../../src/core/adapter/index.js';
 import { vercelAdapter, vercelDecoder, type VercelEvent } from '../../../src/vercel/index.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';

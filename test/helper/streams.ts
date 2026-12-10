@@ -60,3 +60,18 @@ export const pausedStream = <T>(): ReadableStream<T> =>
       /* never enqueues or closes */
     },
   });
+
+/**
+ * The value a promise rejects with. The call handles the rejection at once,
+ * so a promise a test settles later is never an unhandled one.
+ * @param promise - A promise expected to reject.
+ * @returns Its rejection.
+ */
+export const rejectionOf = async (promise: Promise<unknown>): Promise<unknown> => {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error('expected a rejection');
+};

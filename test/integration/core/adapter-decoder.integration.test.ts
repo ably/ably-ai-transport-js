@@ -11,7 +11,10 @@
 import type * as Ably from '@ably/pubsub-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createAgentAdapter, createDecoder, type Delivery, ErrorCode, type WrittenEvent } from '../../../src/index.js';
+import { createAgentAdapter, type WrittenEvent } from '../../../src/core/adapter/index.js';
+import type { Delivery } from '../../../src/core/codec/index.js';
+import { createDecoder } from '../../../src/core/decoder/index.js';
+import { ErrorCode } from '../../../src/index.js';
 import { VERSION } from '../../../src/version.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';

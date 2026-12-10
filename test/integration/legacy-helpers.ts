@@ -9,7 +9,8 @@
 
 import type * as Ably from '@ably/pubsub-core';
 
-import type { Decoder, Delivery } from '../../src/index.js';
+import type { Delivery } from '../../src/core/codec/index.js';
+import type { Decoder } from '../../src/core/decoder/index.js';
 
 /**
  * A buffered, predicate-awaitable view of a decoder's deliveries.

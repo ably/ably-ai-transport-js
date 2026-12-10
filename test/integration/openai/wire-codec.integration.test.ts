@@ -11,7 +11,7 @@
 import type { Responses } from 'openai/resources/responses/responses';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { AgentAdapter } from '../../../src/index.js';
+import type { AgentAdapter } from '../../../src/core/adapter/index.js';
 import { openaiAdapter, openaiDecoder, type OpenAIEvent } from '../../../src/openai/index.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';

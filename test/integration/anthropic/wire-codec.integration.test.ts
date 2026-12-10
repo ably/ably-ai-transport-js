@@ -14,7 +14,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { anthropicAdapter, anthropicDecoder, type AnthropicEvent } from '../../../src/anthropic/index.js';
-import type { AgentAdapter } from '../../../src/index.js';
+import type { AgentAdapter } from '../../../src/core/adapter/index.js';
 import { searchTurn, toolResult, toolTurn } from '../../anthropic/codec/fixtures.js';
 import { foldWithMessageStream } from '../../helper/anthropic-fold.js';
 import { uniqueChannelName } from '../../helper/identifier.js';

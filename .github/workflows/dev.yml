@@ -164,3 +164,35 @@ jobs:
         env:
           ABLY_API_KEY: dummy:key
           MOCK_LLM: '1'
+
+  demo-temporal:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    name: demo temporal
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.BASE_NODE_VERSION }}
+          cache: pnpm
+      # The demo links `@ably/ai-transport` from the repo root (`link:../..`)
+      # and installs its own `@ably/pubsub-server`, so its typecheck fails when
+      # the two resolve different `@ably/pubsub-core` types.
+      - name: pnpm install (lib)
+        run: pnpm install --frozen-lockfile
+      - name: pnpm run build (lib)
+        run: pnpm run build
+      - name: pnpm install (demo)
+        run: pnpm install --frozen-lockfile
+        working-directory: demo/temporal
+      - name: pnpm run typecheck (demo)
+        run: pnpm run typecheck
+        working-directory: demo/temporal
+      - name: pnpm run lint (demo)
+        run: pnpm run lint
+        working-directory: demo/temporal

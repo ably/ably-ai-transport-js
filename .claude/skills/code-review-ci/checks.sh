@@ -269,7 +269,7 @@ grep -oE 'ErrorInfo\([^)]*,[[:space:]]*[0-9]{5},[[:space:]]*[0-9]{3}' "$WORK/add
       [ "$status" = "$expected" ] && continue
       site=$(grep -E "${code},[[:space:]]*${status}" "$WORK/added-sdk" 2>/dev/null | head -1 | cut -d: -f1,2)
       finding MAJOR error-status-code "${site:-src/}" \
-        "code $code should carry statusCode $expected, not $status (ERRORS.md, Type and codes)"
+        "code $code should carry statusCode $expected, not $status (ERRORS.md, StatusCode derivation)"
     done
 
 ## 8. Log message format `ClassName.methodName(); <description>` (.claude/rules/LOGGING.md).

@@ -8,14 +8,25 @@
  * one message, history returns each stream's message whole with the text
  * joined, and the ephemeral flag on a transient data part is echoed on
  * delivery.
+ *
+ * The relay adapter for Temporal's AI SDK plugin is given its events as the
+ * relay hands them over: the workflow's own chunks as objects, and the
+ * model's stream parts as the plugin publishes them, JSON encoded to bytes.
+ * A reply's text, cut by a checkpoint, is appended to one message across two
+ * activity attempts.
  */
 
 import type * as Ably from '@ably/pubsub-core';
 import type * as AI from 'ai';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { AgentAdapter } from '../../../src/index.js';
-import { VERCEL_MESSAGE_NAME, vercelAdapter, type VercelEvent } from '../../../src/vercel/index.js';
+import type { AgentAdapter, RelayJsonValue } from '../../../src/index.js';
+import {
+  VERCEL_MESSAGE_NAME,
+  vercelAdapter,
+  type VercelEvent,
+  vercelTemporalRelayAdapter,
+} from '../../../src/vercel/index.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
 import { streamOf } from '../../helper/test-events.js';
@@ -231,5 +242,82 @@ describe('Vercel adapter over Ably', () => {
     const history = chunksOf(await drainHistory(pubsubClient().channels.get(name))).filter(isChunk);
     expect(history.filter((c) => c.type === 'text-delta')).toHaveLength(1);
     expect(textOf(await foldWithProviderReducer(history))).toBe('It is 21°C in London.');
+  });
+});
+
+const encoder = new TextEncoder();
+
+/** A turn's Workflow Stream: the workflow's chunks as objects, and one model call's parts as bytes. */
+const workflowStream: (VercelEvent | Uint8Array)[] = [
+  { type: 'start', messageId: 'msg_1' },
+  ...[
+    { type: 'stream-start', warnings: [] },
+    { type: 'response-metadata', id: 'r1', modelId: 'm' },
+    { type: 'text-start', id: 'txt_1' },
+    { type: 'text-delta', id: 'txt_1', delta: 'It is 21°C' },
+    { type: 'text-delta', id: 'txt_1', delta: ' in London.' },
+    { type: 'text-end', id: 'txt_1' },
+    {
+      type: 'finish',
+      usage: {
+        inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+        outputTokens: { total: 1, text: 1, reasoning: 0 },
+      },
+      finishReason: { unified: 'stop', raw: 'stop' },
+    },
+  ].map((part) => encoder.encode(JSON.stringify(part))),
+  { type: 'finish', finishReason: 'stop' },
+];
+
+/** The chunks `toUIMessageStream` gives for the same turn. */
+const relayedReply: VercelEvent[] = [
+  { type: 'start', messageId: 'msg_1' },
+  { type: 'start-step' },
+  { type: 'text-start', id: 'txt_1' },
+  { type: 'text-delta', id: 'txt_1', delta: 'It is 21°C' },
+  { type: 'text-delta', id: 'txt_1', delta: ' in London.' },
+  { type: 'text-end', id: 'txt_1' },
+  { type: 'finish-step' },
+  { type: 'finish', finishReason: 'stop' },
+];
+
+describe("Vercel relay adapter for Temporal's AI SDK plugin over Ably", () => {
+  afterEach(() => {
+    closeAllClients();
+  });
+
+  it('relays a turn of model parts and workflow chunks across a checkpoint that cuts its text, on one message', async () => {
+    const name = uniqueChannelName('vercel');
+    const recorder = createMessageRecorder();
+    await pubsubClient().channels.get(name).subscribe(recorder.record);
+
+    // Each relay activity attempt gets its own adapter from the factory. The
+    // first checkpoints after the text's first delta and then fails, so the
+    // relay aborts it, and the handoff it stored in workflow history comes
+    // back to the next attempt as JSON.
+    const factory = vercelTemporalRelayAdapter();
+    const agentChannel = pubsubClient().channels.get(name);
+    // eslint-disable-next-line unicorn/no-null -- the relay passes null when a route starts
+    const first = factory(agentChannel, null);
+    for (const [offset, data] of workflowStream.slice(0, 5).entries()) first.write({ topic: 'turn', offset, data });
+    const checkpoint = await first.flush();
+    first.abort();
+    // eslint-disable-next-line unicorn/prefer-structured-clone -- workflow history stores JSON, which structuredClone does not model
+    const stored: unknown = JSON.parse(JSON.stringify(checkpoint.handoff));
+    // CAST: what the relay reads back from history is the JSON it stored.
+    const second = factory(agentChannel, stored as RelayJsonValue);
+    for (const [offset, data] of workflowStream.slice(5).entries())
+      second.write({ topic: 'turn', offset: 5 + offset, data });
+    await second.close();
+    await recorder.waitFor(isFinish);
+
+    const chunks = chunksOf(recorder.messages);
+    expect(chunks).toStrictEqual(relayedReply);
+    const opened = recorder.messages.find((m) => typeOf(m) === 'text-delta');
+    const patches = recorder.messages.filter((m) => m.action === 'message.patch');
+    expect(patches.map((m) => [m.serial, m.patches?.data])).toEqual([
+      [opened?.serial, [{ op: 'append', path: '/delta', data: ' in London.' }]],
+    ]);
+    expect(textOf(await foldWithProviderReducer(chunks.filter(isChunk)))).toBe('It is 21°C in London.');
   });
 });

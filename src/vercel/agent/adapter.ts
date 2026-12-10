@@ -9,6 +9,71 @@ const isDataChunk = (chunk: { type: string }): chunk is { type: `data-${string}`
   chunk.type.startsWith('data-');
 
 /**
+ * Write one chunk on an adapter's message streams, as {@link vercelAdapter}
+ * writes it. The call that writes the chunk is made before this returns, so
+ * chunks are written in the order of the calls.
+ * @param out - The adapter's message streams.
+ * @param chunk - The chunk.
+ * @returns The write, which resolves with the serial of the message the chunk landed on and rejects as the message streams' `publish` and `append` do. `undefined`, with nothing written, for a chunk of a type the adapter does not know.
+ */
+export const writeChunk = (out: MessageStreams, chunk: VercelEvent): Promise<string> | undefined => {
+  switch (chunk.type) {
+    case 'text-start':
+    case 'reasoning-start': {
+      return out.publish(chunk, { starts: chunk.id });
+    }
+    case 'text-delta':
+    case 'reasoning-delta': {
+      return out.append(chunk.id, chunk, '/delta', chunk.delta);
+    }
+    case 'text-end':
+    case 'reasoning-end': {
+      return out.publish(chunk, { ends: chunk.id });
+    }
+
+    case 'tool-input-start': {
+      return out.publish(chunk, { starts: chunk.toolCallId });
+    }
+    case 'tool-input-delta': {
+      return out.append(chunk.toolCallId, chunk, '/inputTextDelta', chunk.inputTextDelta);
+    }
+    case 'tool-input-available':
+    case 'tool-input-error': {
+      return out.publish(chunk, { ends: chunk.toolCallId });
+    }
+
+    case 'user-message':
+    case 'start':
+    case 'start-step':
+    case 'finish-step':
+    case 'reset-step':
+    case 'steering-message':
+    case 'finish':
+    case 'abort':
+    case 'error':
+    case 'message-metadata':
+    case 'tool-output-available':
+    case 'tool-output-error':
+    case 'tool-output-denied':
+    case 'tool-approval-request':
+    case 'tool-approval-response':
+    case 'file':
+    case 'reasoning-file':
+    case 'source-url':
+    case 'source-document':
+    case 'custom': {
+      return out.publish(chunk);
+    }
+
+    default: {
+      if (isDataChunk(chunk)) return out.publish(chunk, { ephemeral: chunk.transient === true });
+      chunk satisfies never;
+      return undefined;
+    }
+  }
+};
+
+/**
  * Create an agent adapter that publishes Vercel AI SDK `UIMessageChunk`s and
  * user messages on a channel, typed for the application's `UIMessage` generic
  * parameters. Every message is named `vercel-ai-sdk-ui-message` and carries
@@ -53,61 +118,9 @@ export const vercelAdapter = <
 ): AgentAdapter<VercelEvent<TMetadata, TDataParts, TTools>> => {
   const out = new MessageStreams(channel, VERCEL_MESSAGE_NAME, 'ai-transport-vercel', options);
   const write = async (chunk: VercelEvent): Promise<string | undefined> => {
-    const type: string = chunk.type;
-    switch (chunk.type) {
-      case 'text-start':
-      case 'reasoning-start': {
-        return out.publish(chunk, { starts: chunk.id });
-      }
-      case 'text-delta':
-      case 'reasoning-delta': {
-        return out.append(chunk.id, chunk, '/delta', chunk.delta);
-      }
-      case 'text-end':
-      case 'reasoning-end': {
-        return out.publish(chunk, { ends: chunk.id });
-      }
-
-      case 'tool-input-start': {
-        return out.publish(chunk, { starts: chunk.toolCallId });
-      }
-      case 'tool-input-delta': {
-        return out.append(chunk.toolCallId, chunk, '/inputTextDelta', chunk.inputTextDelta);
-      }
-      case 'tool-input-available':
-      case 'tool-input-error': {
-        return out.publish(chunk, { ends: chunk.toolCallId });
-      }
-
-      case 'user-message':
-      case 'start':
-      case 'start-step':
-      case 'finish-step':
-      case 'reset-step':
-      case 'steering-message':
-      case 'finish':
-      case 'abort':
-      case 'error':
-      case 'message-metadata':
-      case 'tool-output-available':
-      case 'tool-output-error':
-      case 'tool-output-denied':
-      case 'tool-approval-request':
-      case 'tool-approval-response':
-      case 'file':
-      case 'reasoning-file':
-      case 'source-url':
-      case 'source-document':
-      case 'custom': {
-        return out.publish(chunk);
-      }
-
-      default: {
-        if (isDataChunk(chunk)) return out.publish(chunk, { ephemeral: chunk.transient === true });
-        chunk satisfies never;
-        throw out.unknownEvent(type);
-      }
-    }
+    const written = writeChunk(out, chunk);
+    if (written === undefined) throw out.unknownEvent(chunk.type);
+    return written;
   };
   return {
     write,

@@ -44,6 +44,12 @@ import type {
   PipeOptions,
   PipeResult,
   PipeSource,
+  RelayAdapter,
+  RelayAdapterFactory,
+  RelayAdapterOptions,
+  RelayAdapterResult,
+  RelayEvent,
+  RelayJsonValue,
   WriterHandoff,
 } from '../src/index.js';
 import * as Root from '../src/index.js';
@@ -118,6 +124,20 @@ describe('@ably/ai-transport', () => {
     expectTypeOf<LogContext>().not.toBeNever();
     expectTypeOf<Ably.ErrorInfo>().toHaveProperty('code');
   });
+
+  it('exports the relay adapter’s contract, with the factories left to the provider entry points', () => {
+    expectTypeOf<RelayAdapterFactory<TestEvent>>().returns.toEqualTypeOf<RelayAdapter<TestEvent>>();
+    expectTypeOf<RelayAdapterFactory<TestEvent>>().parameters.toEqualTypeOf<
+      [channel: ChannelWriter, handoff: RelayJsonValue | null]
+    >();
+    expectTypeOf<RelayAdapter<TestEvent>['write']>().toEqualTypeOf<(event: RelayEvent<TestEvent>) => void>();
+    expectTypeOf<RelayAdapter<TestEvent>['flush']>().returns.resolves.toEqualTypeOf<RelayAdapterResult>();
+    expectTypeOf<RelayAdapter<TestEvent>['close']>().returns.resolves.toEqualTypeOf<RelayAdapterResult>();
+    expectTypeOf<RelayAdapter<TestEvent>['abort']>().toEqualTypeOf<() => void>();
+    expectTypeOf<RelayEvent<TestEvent>>().toHaveProperty('data');
+    expectTypeOf<RelayAdapterResult['handoff']>().toEqualTypeOf<RelayJsonValue | null>();
+    expectTypeOf<RelayAdapterOptions>().toEqualTypeOf<Omit<AgentAdapterOptions, 'handoff'>>();
+  });
 });
 
 describe('@ably/ai-transport/vercel', () => {
@@ -138,8 +158,11 @@ describe('@ably/ai-transport/vercel', () => {
   });
 
   it("exports the relay adapter factory for Temporal's AI SDK plugin", () => {
+    expectTypeOf(vercelTemporalRelayAdapter).returns.toEqualTypeOf<RelayAdapterFactory<VercelEvent | Uint8Array>>();
+    expectTypeOf(vercelTemporalRelayAdapter).parameter(0).toEqualTypeOf<RelayAdapterOptions | undefined>();
     // eslint-disable-next-line unicorn/no-null -- the relay passes null when a route starts
-    expect(typeof vercelTemporalRelayAdapter()(createLegacyMockChannel(), null).write).toBe('function');
+    const adapter = vercelTemporalRelayAdapter()(createMockChannel(), null);
+    expect(Object.keys(adapter).toSorted()).toEqual(['abort', 'close', 'flush', 'write']);
   });
 
   it('exports its event types', () => {

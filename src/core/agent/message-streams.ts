@@ -141,6 +141,17 @@ export class MessageStreams implements AsyncDisposable {
   }
 
   /**
+   * The error that stopped the adapter, which each later write, flush and
+   * close fails with, or `undefined` while nothing has stopped it. A caller
+   * that hands a write over without awaiting it learns here that an earlier
+   * one failed.
+   * @returns The error.
+   */
+  get stopped(): Ably.ErrorInfo | undefined {
+    return this._stopped;
+  }
+
+  /**
    * Publish an event whole, as a message of its own, once the writes called
    * before it are made.
    * @param data - The event, as the message's data.

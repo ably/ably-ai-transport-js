@@ -24,4 +24,4 @@ Each part's contract is in its module doc comment or the JSDoc of what it export
 - A stream's start and end events are publishes of their own. Only deltas append, and the first delta opens the message. A start event names the key it starts, which forgets a stream still open under that key: providers reuse ids across responses, and a stream cut off before its end would otherwise take the next one's deltas. An end event names the key it ends.
 - The message `data` is the provider's event as it is. An adapter changes an event only to keep content that travels in other events from going on the channel a second time, and says so on its factory.
 - An adapter writes nothing under `extras` but the caller's `headers` and the ephemeral flag.
-- `write` is async, and makes its writes in call order whether or not the caller awaits each one.
+- `write` is async, and makes its writes in call order whether or not the caller awaits each one. A relay adapter's `write` must refuse an unknown type before it returns, so it cannot be async. It shares the provider's `switch` as a function that returns nothing for a type it does not know, which each `write` then reports its own way.

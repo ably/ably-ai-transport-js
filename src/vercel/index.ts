@@ -7,7 +7,7 @@ export type { VercelCrossMajorChunk, VercelEvent, VercelUserMessage } from './ev
 export { VERCEL_MESSAGE_NAME } from './events.js';
 
 // The relay adapter for Temporal's AI SDK plugin
-export { vercelTemporalRelayAdapter } from './temporal/relay-adapter.js';
+export { vercelTemporalRelayAdapter } from './agent/temporal/relay-adapter.js';
 
 // The useChat transport
 export type { AblyChatTransport, ChatTransportOptions } from './client/chat-transport.js';

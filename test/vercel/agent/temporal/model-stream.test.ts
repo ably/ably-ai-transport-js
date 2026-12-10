@@ -2,10 +2,10 @@ import * as AI from 'ai';
 import * as AITest from 'ai/test';
 import { describe, expect, it } from 'vitest';
 
-import { ErrorCode } from '../../../src/errors.js';
-import type { VercelCrossMajorChunk } from '../../../src/vercel/index.js';
-import { chunkOfModelStreamPart } from '../../../src/vercel/temporal/model-stream.js';
-import { foldWithProviderReducer } from '../../helper/ui-message-fold.js';
+import { ErrorCode } from '../../../../src/errors.js';
+import { chunkOfModelStreamPart } from '../../../../src/vercel/agent/temporal/model-stream.js';
+import type { VercelCrossMajorChunk } from '../../../../src/vercel/index.js';
+import { foldWithProviderReducer } from '../../../helper/ui-message-fold.js';
 
 const encoder = new TextEncoder();
 
@@ -183,14 +183,16 @@ describe('chunkOfModelStreamPart', () => {
   });
 
   it.each([{ type: 'file', mediaType: 'image/png', data: 'AAAA' }, { type: 'a-part-type-from-a-later-release' }])(
-    'reports %j as having no row',
+    'reports %j as an event the relay skips',
     (part) => {
-      expect(() => chunkOf(part)).toThrowErrorInfo({
-        code: ErrorCode.InvalidArgument,
-        statusCode: 400,
-        message: `unable to encode event; no row for type '${part.type}'`,
-      });
-      expect(() => chunkOf(part)).toThrow(expect.objectContaining({ detail: { reason: 'noRow', type: part.type } }));
+      expect(() => chunkOf(part)).toThrow(
+        expect.objectContaining({
+          code: ErrorCode.InvalidArgument,
+          statusCode: 400,
+          message: `unable to write event; no chunk for model stream part type '${part.type}'`,
+          type: 'AblyRelayUnsupportedEvent',
+        }),
+      );
     },
   );
 
@@ -200,8 +202,11 @@ describe('chunkOfModelStreamPart', () => {
     ['a part with no type', bytesOf({ id: 't' })],
     ['a part lacking a field its chunk needs', bytesOf({ type: 'text-delta', id: 't' })],
     ['a custom part whose kind names no provider', bytesOf({ type: 'custom', kind: 'message_start' })],
-  ])('throws a 400 InvalidArgument for %s', (_, bytes) => {
-    expect(() => chunkOfModelStreamPart(bytes)).toThrowErrorInfo({ code: ErrorCode.InvalidArgument, statusCode: 400 });
+  ])('throws a 400 InvalidArgument the relay does not skip for %s', (_, bytes) => {
+    const read = () => chunkOfModelStreamPart(bytes);
+
+    expect(read).toThrowErrorInfo({ code: ErrorCode.InvalidArgument, statusCode: 400 });
+    expect(read).toThrow(expect.not.objectContaining({ type: 'AblyRelayUnsupportedEvent' }));
   });
 
   it.runIf(speaksV4)("gives the chunks the AI SDK's toUIMessageStream gives for the same model call", async () => {

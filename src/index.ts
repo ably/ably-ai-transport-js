@@ -9,6 +9,12 @@ export type {
   PipeOptions,
   PipeResult,
   PipeSource,
+  RelayAdapter,
+  RelayAdapterFactory,
+  RelayAdapterOptions,
+  RelayAdapterResult,
+  RelayEvent,
+  RelayJsonValue,
   WriterHandoff,
 } from './core/agent/index.js';
 // eslint-disable-next-line @typescript-eslint/no-deprecated -- the Adaptor names stay exported as deprecated aliases of the Adapter names, so code that names them still compiles

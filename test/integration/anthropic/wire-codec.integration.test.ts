@@ -20,7 +20,7 @@ import { foldWithMessageStream } from '../../helper/anthropic-fold.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
 import { streamOf } from '../../helper/legacy-test-codec.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
-import { createDeliveryRecorder, drainHistory } from '../helpers.js';
+import { createDeliveryRecorder, drainHistory } from '../legacy-helpers.js';
 
 const adapterOn = (name: string): AgentAdapter<AnthropicEvent> => anthropicAdapter(pubsubClient().channels.get(name));
 

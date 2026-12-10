@@ -20,7 +20,7 @@ import {
   type VercelEvent,
   vercelTemporalRelayAdapter,
 } from '../../src/vercel/index.js';
-import { createMockChannel } from '../helper/mock-channel.js';
+import { createMockChannel } from '../helper/legacy-mock-channel.js';
 
 interface MyMetadata {
   userId: string;

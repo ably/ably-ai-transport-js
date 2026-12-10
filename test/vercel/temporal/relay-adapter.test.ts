@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ErrorCode } from '../../../src/errors.js';
 import { type VercelEvent, vercelTemporalRelayAdapter } from '../../../src/vercel/index.js';
-import { createMockChannel } from '../../helper/mock-channel.js';
+import { createMockChannel } from '../../helper/legacy-mock-channel.js';
 
 // eslint-disable-next-line unicorn/no-null -- the relay passes null when a route starts
 const ROUTE_START = null;

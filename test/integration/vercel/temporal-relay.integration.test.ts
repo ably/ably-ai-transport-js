@@ -16,7 +16,7 @@ import { vercelDecoder, type VercelEvent, vercelTemporalRelayAdapter } from '../
 import { uniqueChannelName } from '../../helper/identifier.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
 import { foldWithProviderReducer } from '../../helper/ui-message-fold.js';
-import { createDeliveryRecorder } from '../helpers.js';
+import { createDeliveryRecorder } from '../legacy-helpers.js';
 
 const encoder = new TextEncoder();
 

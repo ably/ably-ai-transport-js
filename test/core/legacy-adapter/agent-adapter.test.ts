@@ -5,6 +5,7 @@ import { type Codec, defineCodec } from '../../../src/core/codec/index.js';
 import type { AgentAdapter, MessageHeaders, WrittenEvent } from '../../../src/core/legacy-adapter/index.js';
 import { createAgentAdapter } from '../../../src/core/legacy-adapter/index.js';
 import { ErrorCode } from '../../../src/errors.js';
+import { createMockChannel, type MockChannel } from '../../helper/legacy-mock-channel.js';
 import {
   asyncIterableOf,
   createTestCodec,
@@ -12,7 +13,6 @@ import {
   type TestEvent,
   textEvents,
 } from '../../helper/legacy-test-codec.js';
-import { createMockChannel, type MockChannel } from '../../helper/mock-channel.js';
 import { createSplitCodec } from '../../helper/split-codec.js';
 
 /** A headers map the type would refuse, for the runtime check a cast or a JavaScript caller reaches. */

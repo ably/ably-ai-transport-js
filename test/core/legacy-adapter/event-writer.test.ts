@@ -6,8 +6,8 @@ import type { AgentAdapter, MessageHeaders, WriterHandoff } from '../../../src/c
 import { createAgentAdapter } from '../../../src/core/legacy-adapter/index.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { LogLevel, makeLogger } from '../../../src/logger.js';
+import { createMockChannel, type MockChannel } from '../../helper/legacy-mock-channel.js';
 import { createTestCodec, streamOf, type TestEvent, textEvents } from '../../helper/legacy-test-codec.js';
-import { createMockChannel, type MockChannel } from '../../helper/mock-channel.js';
 import { flushMicrotasks, nextMacrotask } from '../../helper/streams.js';
 
 // CAST: the pipe writer reads nothing off an append's or an update's ack.

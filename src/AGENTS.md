@@ -19,10 +19,10 @@ Each part's contract is in its module doc comment or the JSDoc of what it export
 
 ## Agent adapters
 
-- Each provider's adapter is written by hand: a `switch` over the event's `type` that makes one call on the writes it is handed per event. There is no table of event types, so what a provider writes is read off one function. The core builds the adapter's operations around that function, the same for every provider.
+- Each provider's adapter is written by hand: a `switch` over the event's `type` that makes one call on the writes it is handed per event. There is no table of event types, so what a provider writes is read off one function. The core builds the adapter's operations around that function, the same for every provider, and for an application's own format through the public `createAgentAdapter` and `createRelayAdapter`.
 - Every event type has a case. An event travels whole, appends to its stream's message, or is skipped on purpose. The `default` branch is checked `satisfies never`, so a type the provider's SDK adds fails the build until it has a case. At runtime it returns nothing, which each operation reports its own way: `send` and a pipe reject, and a writer's `write` throws at the call.
 - A stream's start and end events are publishes of their own. Only deltas append, and the first delta opens the message. A start event names the key it starts, which forgets a stream still open under that key: providers reuse ids across responses, and a stream cut off before its end would otherwise take the next one's deltas. An end event names the key it ends.
 - The message `data` is the provider's event as it is. An adapter changes an event only to keep content that travels in other events from going on the channel a second time, and says so on its factory.
 - An adapter writes nothing under `extras` but the caller's `headers` and the ephemeral flag.
 - A provider's `switch` writes to the writes it is handed and never reads a header. The adapter lays a call's headers over its own before it opens the message streams, so every provider follows one rule.
-- A writer's `write` returns nothing and must refuse an unknown type before it returns, so a provider's `switch` is not async: it returns the write it made, and the message streams make the writes in call order.
+- A writer's `write` returns nothing and must refuse an unknown type before it returns, so a provider's `switch` is not async: it returns the write it made, and the message streams make the writes in call order. A relay adapter's `write` shares the `switch` on the same terms.

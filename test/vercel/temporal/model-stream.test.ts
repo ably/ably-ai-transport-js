@@ -183,14 +183,14 @@ describe('chunkOfModelStreamPart', () => {
   });
 
   it.each([{ type: 'file', mediaType: 'image/png', data: 'AAAA' }, { type: 'a-part-type-from-a-later-release' }])(
-    'reports %j as having no row',
+    'reports %j as having no chunk',
     (part) => {
       expect(() => chunkOf(part)).toThrowErrorInfo({
         code: ErrorCode.InvalidArgument,
         statusCode: 400,
-        message: `unable to encode event; no row for type '${part.type}'`,
+        message: `unable to write event; no chunk for model stream part type '${part.type}'`,
       });
-      expect(() => chunkOf(part)).toThrow(expect.objectContaining({ detail: { reason: 'noRow', type: part.type } }));
+      expect(() => chunkOf(part)).toThrow(expect.objectContaining({ type: 'AblyRelayUnsupportedEvent' }));
     },
   );
 
@@ -202,6 +202,9 @@ describe('chunkOfModelStreamPart', () => {
     ['a custom part whose kind names no provider', bytesOf({ type: 'custom', kind: 'message_start' })],
   ])('throws a 400 InvalidArgument for %s', (_, bytes) => {
     expect(() => chunkOfModelStreamPart(bytes)).toThrowErrorInfo({ code: ErrorCode.InvalidArgument, statusCode: 400 });
+    expect(() => chunkOfModelStreamPart(bytes)).toThrow(
+      expect.not.objectContaining({ type: 'AblyRelayUnsupportedEvent' }),
+    );
   });
 
   it.runIf(speaksV4)("gives the chunks the AI SDK's toUIMessageStream gives for the same model call", async () => {

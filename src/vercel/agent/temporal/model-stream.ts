@@ -117,6 +117,8 @@ const isProviderKind = (kind: string): kind is `${string}.${string}` => /^[^.]+\
 /**
  * The chunk for a `tool-call` part: its input parsed, or a `tool-input-error`
  * when the model's input is not JSON, as the AI SDK reports an invalid call.
+ * An input of nothing but whitespace is a call with no input, as the AI SDK's
+ * own parser reads it.
  * @param part - The part.
  * @returns The chunk.
  */
@@ -133,7 +135,7 @@ const toolCallChunk = (part: Record<string, unknown>): AI.UIMessageChunk => {
   };
   let input: unknown;
   try {
-    input = raw === '' ? {} : JSON.parse(raw);
+    input = raw.trim() === '' ? {} : JSON.parse(raw);
   } catch (error) {
     // The AI SDK marks a call it could not parse dynamic, so its reducer
     // keeps it as a dynamic tool part rather than one typed by its name.
@@ -153,12 +155,14 @@ const toolCallChunk = (part: Record<string, unknown>): AI.UIMessageChunk => {
  * produces: an error result becomes `tool-output-error`.
  * @param part - The part.
  * @returns The chunk.
+ * @throws {Ably.ErrorInfo} `InvalidArgument` when the part is an error with no `result`, which is the text `tool-output-error` must carry.
  */
 const toolResultChunk = (part: Record<string, unknown>): AI.UIMessageChunk => {
   const toolCallId = stringOf(part, 'toolCallId');
   const providerExecuted = optionalBoolean(part, 'providerExecuted');
   if (part.isError === true) {
     const { result } = part;
+    if (result === undefined) throw unreadable('tool-result is an error with no result');
     return stripUndefined({
       type: 'tool-output-error' as const,
       toolCallId,
@@ -263,7 +267,7 @@ const chunkOfPart = (
  * The `UIMessageChunk` for one model stream part, as the plugin publishes it.
  * @param bytes - The part, JSON encoded to bytes.
  * @returns The chunk, or `undefined` for a part the AI SDK gives no chunk for.
- * @throws {Ably.ErrorInfo} `InvalidArgument` when the bytes are not JSON of an object with a string `type`, a part lacks a field its chunk needs, or a `custom` part's `kind` has no provider prefix; the relay's unsupported event for a part type with no mapping here.
+ * @throws {Ably.ErrorInfo} `InvalidArgument` when the bytes are not JSON of an object with a string `type`, a part lacks a field its chunk needs, such as the `result` of a `tool-result` that is an error, or a `custom` part's `kind` has no provider prefix; the relay's unsupported event for a part type with no mapping here.
  */
 export const chunkOfModelStreamPart = (bytes: Uint8Array): AI.UIMessageChunk | VercelCrossMajorChunk | undefined => {
   let part: unknown;

@@ -5,7 +5,7 @@ import type { MessageHeaders, RelayEvent } from '../../../src/core/adapter/index
 import { createRelayAdapter } from '../../../src/core/adapter/index.js';
 import { ENDS_FIELD } from '../../../src/core/wire.js';
 import { ErrorCode } from '../../../src/errors.js';
-import { createMockChannel } from '../../helper/mock-channel.js';
+import { createMockChannel } from '../../helper/legacy-mock-channel.js';
 import { createTestCodec, type TestEvent } from '../../helper/test-codec.js';
 
 /** The handoff the relay passes when a route starts, and the one a checkpoint with no open stream carries. */

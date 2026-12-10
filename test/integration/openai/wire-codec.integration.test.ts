@@ -17,7 +17,7 @@ import { uniqueChannelName } from '../../helper/identifier.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
 import { streamOf } from '../../helper/test-codec.js';
 import { at, decodedOf, textResponse, toolCallResponse } from '../../openai/codec/fixtures.js';
-import { createDeliveryRecorder, drainHistory } from '../helpers.js';
+import { createDeliveryRecorder, drainHistory } from '../legacy-helpers.js';
 
 const adapterOn = (name: string): AgentAdapter<OpenAIEvent> => openaiAdapter(pubsubClient().channels.get(name));
 

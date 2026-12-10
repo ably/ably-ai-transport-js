@@ -104,7 +104,7 @@ import {
   vercelDecoder,
   vercelTemporalRelayAdapter,
 } from '../src/vercel/index.js';
-import { createMockChannel } from './helper/mock-channel.js';
+import { createMockChannel } from './helper/legacy-mock-channel.js';
 import { createTestCodec, type TestEvent } from './helper/test-codec.js';
 
 /** The only keys a built codec may carry. */

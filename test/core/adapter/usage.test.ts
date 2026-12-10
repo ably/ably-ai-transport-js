@@ -10,8 +10,8 @@ import { LogLevel } from '../../../src/logger.js';
 import { openaiAdapter } from '../../../src/openai/index.js';
 import { vercelAdapter } from '../../../src/vercel/index.js';
 import { VERSION } from '../../../src/version.js';
+import { createMockChannel, type MockChannel } from '../../helper/legacy-mock-channel.js';
 import { recordingLogger, silentLogger } from '../../helper/logger.js';
-import { createMockChannel, type MockChannel } from '../../helper/mock-channel.js';
 import { flushMicrotasks } from '../../helper/streams.js';
 import { createTestCodec, streamOf, textEvents } from '../../helper/test-codec.js';
 

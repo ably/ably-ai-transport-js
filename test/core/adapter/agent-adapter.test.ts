@@ -5,7 +5,7 @@ import type { AgentAdapter, MessageHeaders, WrittenEvent } from '../../../src/co
 import { createAgentAdapter } from '../../../src/core/adapter/index.js';
 import { type Codec, defineCodec } from '../../../src/core/codec/index.js';
 import { ErrorCode } from '../../../src/errors.js';
-import { createMockChannel, type MockChannel } from '../../helper/mock-channel.js';
+import { createMockChannel, type MockChannel } from '../../helper/legacy-mock-channel.js';
 import { createSplitCodec } from '../../helper/split-codec.js';
 import { asyncIterableOf, createTestCodec, streamOf, type TestEvent, textEvents } from '../../helper/test-codec.js';
 

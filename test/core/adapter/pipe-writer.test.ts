@@ -6,7 +6,7 @@ import { createPipeWriter } from '../../../src/core/adapter/pipe-writer.js';
 import type { EncodedMessage } from '../../../src/core/codec/index.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { LogLevel, makeLogger } from '../../../src/logger.js';
-import { createMockChannel, type MockChannel } from '../../helper/mock-channel.js';
+import { createMockChannel, type MockChannel } from '../../helper/legacy-mock-channel.js';
 import { flushMicrotasks } from '../../helper/streams.js';
 
 const publish = (key?: string, data: unknown = '', extras: unknown = {}): EncodedMessage =>

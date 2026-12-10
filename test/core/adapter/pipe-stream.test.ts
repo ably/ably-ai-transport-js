@@ -15,7 +15,7 @@ import { createPipeWriter } from '../../../src/core/adapter/pipe-writer.js';
 import type { Codec } from '../../../src/core/codec/index.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { type Logger, LogLevel, makeLogger } from '../../../src/logger.js';
-import { createMockChannel, type MockChannel } from '../../helper/mock-channel.js';
+import { createMockChannel, type MockChannel } from '../../helper/legacy-mock-channel.js';
 import { createSplitCodec, type SplitEvent } from '../../helper/split-codec.js';
 import { flushMicrotasks } from '../../helper/streams.js';
 import {

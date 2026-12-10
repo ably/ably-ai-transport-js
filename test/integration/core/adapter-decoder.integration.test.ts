@@ -16,7 +16,7 @@ import { VERSION } from '../../../src/version.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
 import { createTestCodec, streamOf, type TestEvent, textEvents } from '../../helper/test-codec.js';
-import { controlledStream, createDeliveryRecorder, drainHistory, failingFirstAppend } from '../helpers.js';
+import { controlledStream, createDeliveryRecorder, drainHistory, failingFirstAppend } from '../legacy-helpers.js';
 
 const isTextEnd = (deliveries: { event?: TestEvent }[]): boolean =>
   deliveries.some((d) => d.event?.type === 'text-end');

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { openMessageStream, publishMessage } from '../../../src/core/adapter/message-stream.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { LogLevel, makeLogger } from '../../../src/logger.js';
-import { createMockChannel, type MockChannel } from '../../helper/mock-channel.js';
+import { createMockChannel, type MockChannel } from '../../helper/legacy-mock-channel.js';
 import { flushMicrotasks } from '../../helper/streams.js';
 
 // CAST: the message stream reads nothing off an append's or an update's ack.

@@ -26,7 +26,7 @@ import type { PipeResult } from '../../../src/index.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
 import { streamOf } from '../../helper/streams.js';
-import { controlledStream } from '../helpers.js';
+import { controlledStream } from '../legacy-helpers.js';
 
 const prompt: AGUI.Message = { id: 'u1', role: 'user', content: 'Say hello.' };
 

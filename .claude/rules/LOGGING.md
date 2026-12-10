@@ -1,138 +1,25 @@
-# Logging Pattern
+# Logging
 
-## Logger Interface
+## Levels
 
-The SDK defines a `Logger` interface with five log levels plus a `withContext` method for creating child loggers with persistent context:
+| Level   | Use for                                                                                  |
+| ------- | ---------------------------------------------------------------------------------------- |
+| `trace` | Entry to every key method.                                                               |
+| `debug` | Completions, branches taken, state changes.                                              |
+| `info`  | Expected lifecycle events.                                                               |
+| `warn`  | Unexpected but recoverable states that could cascade.                                    |
+| `error` | Immediately before throwing or rejecting, and when a developer-provided callback throws. |
 
-```ts
-interface Logger {
-  trace(message: string, context?: LogContext): void;
-  debug(message: string, context?: LogContext): void;
-  info(message: string, context?: LogContext): void;
-  warn(message: string, context?: LogContext): void;
-  error(message: string, context?: LogContext): void;
-  withContext(context: LogContext): Logger;
-}
+## Format
 
-type LogContext = Record<string, any>;
-```
-
-## Log Levels
-
-| Level    | When to use                                                                                                            |
-| -------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `Trace`  | Routine operations — entry point of every key method. The most verbose level.                                          |
-| `Debug`  | Useful for debugging but superfluous in normal operation — successful completions, state transitions, decision points. |
-| `Info`   | Operationally significant but expected — lifecycle events.                                                             |
-| `Warn`   | Not an error yet, but could cause problems — unexpected but recoverable states.                                        |
-| `Error`  | An operation has failed and cannot be automatically recovered.                                                         |
-| `Silent` | No logging.                                                                                                            |
-
-Levels are hierarchical. Setting the level to `Debug` suppresses `Trace` but shows everything else.
-
-## Logger Initialization and Propagation
-
-Create the logger once in the top-level component a consumer creates (an adapter, a decoder), then propagate it down via constructor injection. Use `withContext` to add identifying metadata at each layer:
+Messages read `Component.method(); <description>`, where the component is the class backing it (`DefaultFoo`), the public name of a factory-built object (`Foo`), or a standalone function's own name. Data goes in the context object, never interpolated into the message:
 
 ```ts
-// Top level — an adapter always resolves a logger, defaulting to Silent
-this._logger = (options.logger ?? makeLogger({ logLevel: LogLevel.Silent })).withContext({
-  component: 'AgentAdapter',
-});
-
-// Passed to child components — always the resolved logger, so context
-// accumulates and an omitted logger still resolves to the Silent default.
-this._writer = createPipeWriter(channel, this._logger);
-
-// Child adds its own context
-this._logger = logger?.withContext({ component: 'PipeWriter' });
-```
-
-A top-level component accepts `logger?` but never stores an unresolved one: it
-resolves to the Silent default at construction. Only sub-components take
-`logger?` and pass it down.
-
-Context accumulates: a log call from the pipe writer includes the parent's context plus `component: 'PipeWriter'` automatically. Context provided in individual log calls overrides matching keys from the parent.
-
-## Custom Log Handler
-
-The logger delegates to a `LogHandler` function. A default `consoleLogger` is provided, but users can supply their own:
-
-```ts
-type LogHandler = (message: string, level: LogLevel, context?: LogContext) => void;
-```
-
-`src/core/adapter/pipe-writer.ts` is the reference implementation to copy
-from. The examples below are deliberately generic (`DefaultFoo.bar()`) so they
-cannot drift against a rename — read the real strings off the code, not from
-here.
-
-The default console logger formats as:
-
-```
-[2026-03-19T12:00:00.000Z] DEBUG ably-ai-transport: <message>, context: {"key":"value"}
-```
-
-## Message Format
-
-Log messages follow the pattern `ClassName.methodName(); <description>`.
-Prefix with the component a reader would name: the class where one backs the
-component (`DefaultDecoderCore.`), the public component name where a factory
-composes an object literal (`AgentAdapter.`, `PipeWriter.`), and the bare
-function name for a standalone helper (`pipeStream`, `pipeEach`).
-
-```ts
-// Method entry (trace)
-this._logger.trace('DefaultFoo.bar();');
-
-// Successful completion (debug)
-this._logger.debug('DefaultFoo.start(); started', { id });
-
-// With context object
-this._logger.debug('DefaultFoo.bar(); promoting serial', { msgId, serial });
-
-// Decision/branch (debug)
-this._logger.debug('DefaultFoo.bar(); taking the resume path', { id, reason });
-
-// Warning
-this._logger.warn('DefaultFoo.bar(); unexpected message action', {
-  action,
-  serial: message.serial,
-});
-
-// Error
-this._logger.error('DefaultFoo(); subscribe failed');
-```
-
-## When to Log at Each Level
-
-- **Trace** — at the entry of every key public or internal method. The
-  baseline for understanding call flow.
-- **Debug** — after an operation completes, when taking a branch, or when state
-  changes.
-- **Info** — operationally significant but expected lifecycle events
-  (a component's lifecycle).
-- **Warn** — not yet an error, but something that could cascade.
-- **Error** — immediately before throwing or rejecting, and when a
-  developer-provided callback throws (e.g. `callback threw`, with the error in
-  context).
-
-## Context Objects
-
-Pass structured data as the second argument, not interpolated into the message string:
-
-```ts
-// Good — structured context
 this._logger.debug('DefaultFoo.end(); ended', { id, reason });
-
-// Bad — data in the message string
-this._logger.debug(`DefaultFoo.end(); ${id} ended with reason ${reason}`);
 ```
 
-Use context for IDs, counts, states, and parameters. Keep context objects shallow.
+Keep context shallow: IDs, serials, counts, states. Never log channel instances (log the name or state), message payloads, or credentials.
 
-## What NOT to Log
+## Propagation
 
-- **Ably channel instances** — they are large objects that produce unreadable output and can leak internal state. Log the channel name or state instead.
-- **Full message payloads** — log serials or IDs, not content.
-- **Sensitive data** — API keys, tokens, credentials.
+A top-level component a consumer creates resolves its `logger?` option at construction, defaulting to `LogLevel.Silent`, and passes the resolved logger to its children. Each layer adds `withContext({ component: '…' })`, so context accumulates.

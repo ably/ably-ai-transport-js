@@ -46,7 +46,7 @@ nested `AGENTS.md` on the path of a changed file.
 - **Code-discoverable detail leaking into rules** — a rule edit prompted by the
   change that mirrors drift-prone detail (directory trees, exhaustive symbol
   lists, copied signatures) rather than a principle + pointer, against the
-  rules-table preamble in AGENTS.md.
+  "Where guidance lives" in AGENTS.md.
 - **Area guidance in `.claude/rules/`** — a rule edit that describes one part
   of the code base or one of its abstractions. That belongs in the area's
   module docs or its nested `AGENTS.md`; `.claude/rules/` holds only

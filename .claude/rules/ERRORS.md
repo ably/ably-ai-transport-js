@@ -11,7 +11,7 @@ Every error should either be handled internally with a clear recovery strategy, 
 - **Isolate handler callbacks**: When the SDK invokes developer-provided callbacks (event listeners, hooks), wrap each in try/catch. One bad handler shouldn't kill internal machinery or prevent other handlers from firing.
 - **Define recovery semantics explicitly**: For every internal operation that can fail, decide upfront: retry, degrade, or propagate. Document the choice.
 - **Preserve the original error**: When wrapping errors, always attach the original as `cause`. Developers debugging production issues need the full chain.
-- **Best-effort operations should be labeled**: If something is fire-and-forget (e.g. cleanup publish on close), comment it as such. Swallowing an error is only acceptable when failure is unrecoverable _and_ non-impactful.
+- **Best-effort operations should be labeled**: If something is fire-and-forget (e.g. cleanup publish on close), make that plain in the code: a function named for it, and a log line where the failure surfaces. Swallowing an error is only acceptable when failure is unrecoverable _and_ non-impactful.
 
 ### Surfacing errors to developers
 

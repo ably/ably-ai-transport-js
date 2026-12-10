@@ -1,6 +1,6 @@
 # Source architecture
 
-Each part's contract is in its module doc comment. This file covers what applies across modules.
+Each part's contract is in the JSDoc of what it exports. This file covers what applies across modules.
 
 ## Layers
 

@@ -1,30 +1,32 @@
 # Comments
 
-## Prefer self-descriptive code
+## What `src/` carries
 
-Lean on the code to explain itself (clear names, small functions, obvious
-structure) and reserve comments for what the code cannot say on its own. A
-comment should not duplicate the code, and a comment is not a substitute for
-making unclear code clear. If a clear comment is hard to write, that is often a
-sign the code itself needs work.
+Source under `src/` carries three kinds of comment and no others:
 
-A comment earns its place when it:
+- **JSDoc on an exported symbol** and on the members of an exported interface,
+  type or class that are not `private`. It states the contract: what a caller
+  or implementor needs to know.
+- **`// CAST:` comments**, which TYPES.md requires on every cast.
+- **`eslint-disable` directives**, each with its `-- reason`.
 
-- explains the non-obvious **why**: a constraint, a trade-off, a workaround;
-- explains unidiomatic code that would otherwise read as a mistake;
-- links to an external reference (issue, spec, article) where that helps most;
-- records why a bug fix takes the shape it does;
-- marks an incomplete implementation or a known gap.
+There are no module header comments, no JSDoc on a symbol that is not
+exported, and no inline comments explaining a line.
 
-**Why:** a comment that restates self-evident code adds reading cost and drifts
-out of date as the code moves on; the code itself cannot. A comment that
-captures intent the code can't express is worth keeping. Comments should dispel
-confusion, not add it.
+**Why:** a comment that explains away something odd in the code leaves the odd
+thing in place, and drifts as the code moves on. Without the comment the code
+has to be right and readable by itself.
 
-**How to apply:** if a comment duplicates the code, drop it and let the code
-stand, or, where the code reads unclearly, improve the code rather than annotate
-it. Keep the comments that carry something the code cannot. The guidance below
-applies to those.
+**How to apply:** where code would need a comment to be understood, change the
+code: a name that says what the value is for, a small function whose name
+states the intent, a type that rules the bad case out. Where a comment would
+admit a gap, a defensive fallback or a workaround, close the gap. What an
+adapter writes to the channel is part of its contract, so it is documented on
+the adapter's exported factory. The reasons behind a design belong in the
+commit message, the PR description and the agent context files.
+
+Tests and the demo are not held to this: a test's comments may explain a
+fixture or a cast, and the demo's comments teach.
 
 ## Anchor to the present
 

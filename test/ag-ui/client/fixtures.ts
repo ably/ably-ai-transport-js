@@ -8,8 +8,8 @@ import type * as Ably from '@ably/pubsub-core';
 import type * as AGUI from '@ag-ui/core';
 import { EventType } from '@ag-ui/core';
 
-import { agui } from '../../../src/ag-ui/codec/index.js';
-import { type ChannelWire, channelWireOf } from '../../helper/legacy-wire.js';
+import { agUiAdapter } from '../../../src/ag-ui/agent/adapter.js';
+import { type ChannelWire, channelWireOf } from '../../helper/wire.js';
 
 /** The thread every fixture run belongs to. */
 export const THREAD = 'th1';
@@ -49,16 +49,17 @@ export const withPrompt = (run: AGUI.Event[], prompt: AGUI.Message): AGUI.Event[
   );
 
 /**
- * The wire for events written with `pipe` or `send` through the AG-UI codec,
+ * The wire for events written through the AG-UI adapter,
  * with serials that sort in publish order.
  * @param events - The events, in order.
  * @returns What history stores and what live delivery carries.
  */
-export const wireOf = (events: AGUI.Event[]): ChannelWire => channelWireOf(agui, events);
+export const wireOf = async (events: AGUI.Event[]): Promise<ChannelWire> =>
+  channelWireOf((channel) => agUiAdapter(channel), events);
 
 /**
  * A message the application publishes on the thread's channel itself, which
- * no codec wrote.
+ * no adapter wrote.
  * @param serial - Its serial.
  * @returns The message.
  */

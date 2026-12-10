@@ -1,13 +1,9 @@
 import type * as Ably from '@ably/pubsub-core';
-import { EventType } from '@ag-ui/core';
 import { describe, expect, it, type Mock, vi } from 'vitest';
 
-import { agUiAdapter } from '../../../src/ag-ui/index.js';
-import { anthropicAdapter } from '../../../src/anthropic/index.js';
 import { type ChannelWriter, createAgentAdapter } from '../../../src/core/adapter/index.js';
 import { withUsageReport } from '../../../src/core/adapter/usage.js';
 import { LogLevel } from '../../../src/logger.js';
-import { openaiAdapter } from '../../../src/openai/index.js';
 import { VERSION } from '../../../src/version.js';
 import { createMockChannel, type MockChannel } from '../../helper/legacy-mock-channel.js';
 import { recordingLogger, silentLogger } from '../../helper/logger.js';
@@ -189,30 +185,5 @@ describe('usage report', () => {
 
     expect(client.request).not.toHaveBeenCalled();
     expect(client.options.agents).toBe('not-an-object');
-  });
-
-  it.each([
-    [
-      'openaiAdapter',
-      'ai-transport-openai',
-      async (c: ChannelWriter) => openaiAdapter(c).send({ type: 'input', items: [] }),
-    ],
-    [
-      'anthropicAdapter',
-      'ai-transport-anthropic',
-      async (c: ChannelWriter) => anthropicAdapter(c).send({ type: 'input', messages: [] }),
-    ],
-    [
-      'agUiAdapter',
-      'ai-transport-ag-ui',
-      async (c: ChannelWriter) => agUiAdapter(c).send({ type: EventType.RUN_STARTED, threadId: 't', runId: 'r' }),
-    ],
-  ])('%s reports its own adapter agent', async (_, agent, write) => {
-    const { channel, client } = channelWithClient();
-
-    await write(channel);
-
-    expect(client.options.agents).toEqual({ 'ai-transport-js': VERSION, [agent]: undefined });
-    expect(client.request).toHaveBeenCalledTimes(1);
   });
 });

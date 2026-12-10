@@ -1,12 +1,12 @@
 /**
  * Messages API streams for a two-turn conversation: Claude thinks and calls a
  * tool, then searches the web and answers with a citation. Shared by the
- * Anthropic codec's unit and integration suites.
+ * Anthropic adapter's unit and integration suites.
  */
 
 import type * as Anthropic from '@anthropic-ai/sdk/resources/messages';
 
-import type { AnthropicEvent } from '../../../src/anthropic/index.js';
+import type { AnthropicEvent } from '../../src/anthropic/index.js';
 
 // eslint-disable-next-line unicorn/no-null -- the SDK types an absent field as null, as the API sends it
 const absent = null;

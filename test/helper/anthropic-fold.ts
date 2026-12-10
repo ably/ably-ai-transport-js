@@ -1,4 +1,4 @@
-/** Fold decoded Anthropic stream events through the SDK's own reducer. */
+/** Fold Anthropic stream events read off a channel through the SDK's own reducer. */
 
 import { MessageStream } from '@anthropic-ai/sdk/lib/MessageStream';
 import type * as Anthropic from '@anthropic-ai/sdk/resources/messages';
@@ -26,7 +26,7 @@ const foldOne = async (events: AnthropicStreamEvent[]): Promise<Anthropic.Messag
 /**
  * Fold a stream event sequence through the SDK's reducer and return each
  * message it builds, in order. The reducer folds one message per stream, so a
- * sequence carrying several is split at each `message_start`; the codec's own
+ * sequence carrying several is split at each `message_start`; the adapter's own
  * `input` is left out, since the reducer only takes the API's events. An
  * `error` that arrives while a message is still streaming rejects the fold,
  * as it fails that message's `MessageStream` in the README's client. An

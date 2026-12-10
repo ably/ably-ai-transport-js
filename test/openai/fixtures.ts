@@ -1,12 +1,12 @@
 /**
  * The Responses API stream for a turn that calls a function, then answers:
  * two responses, the second after the client sends the function call's output
- * back as input. Shared by the OpenAI codec's unit and integration suites.
+ * back as input. Shared by the OpenAI adapter's unit and integration suites.
  */
 
 import type { Responses } from 'openai/resources/responses/responses';
 
-import type { OpenAIEvent } from '../../../src/openai/index.js';
+import type { OpenAIEvent } from '../../src/openai/index.js';
 
 // CAST: the suites read only `id` and `status` off a response; a minimal stub
 // stands in for the full shape.
@@ -126,12 +126,12 @@ export const textResponse: OpenAIEvent[] = [
 ];
 
 /**
- * The events a subscriber decodes for a response: everything but the opener,
+ * The events a subscriber reads for a response: everything but the opener,
  * with each repeat of streamed text emptied: a closer's text field, a
  * finished part's text, a finished item's streamed fields, and the terminal
  * response's `output`.
  * @param events - The response's events.
- * @returns The expected decoded events.
+ * @returns The events on the channel.
  */
 export const decodedOf = (events: OpenAIEvent[]): OpenAIEvent[] =>
   events
@@ -163,7 +163,7 @@ export const decodedOf = (events: OpenAIEvent[]): OpenAIEvent[] =>
     });
 
 /**
- * A finished part as the codec carries it: its `text` or `refusal` emptied.
+ * A finished part as the adapter publishes it: its `text` or `refusal` emptied.
  * @param part - The fixture's finished part.
  * @returns The emptied part.
  */
@@ -175,7 +175,7 @@ const withoutPartText = <P extends { text?: string; refusal?: string }>(part: P)
 };
 
 /**
- * A finished item as the codec carries it: the fixtures' function call with
+ * A finished item as the adapter publishes it: the fixtures' function call with
  * its `arguments` emptied, or message with its parts' `text` emptied.
  * @param item - The fixture's finished item.
  * @returns The emptied item.

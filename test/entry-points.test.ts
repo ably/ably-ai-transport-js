@@ -11,6 +11,13 @@
  * export fails the typecheck. The runtime assertions keep the cases live under
  * `pnpm test`.
  *
+ * Each entry point's values are asserted as an exact key set rather than a
+ * deny-list. No entry point exports a value that reads the channel: an
+ * application reads each message's `data` and applies patches with its
+ * Pub/Sub client, so a decoder or a projection exported here would mean
+ * message assembly moved back inside the SDK, which is the boundary this
+ * design exists to hold.
+ *
  * These import the source barrel, not the package specifier, so they run
  * without a build. They therefore do not guard the `exports` map itself; that
  * is `pnpm run build`'s job, which fails if a declared subpath has no bundle.
@@ -18,22 +25,28 @@
 
 import type * as Ably from '@ably/pubsub-core';
 import * as AGUIClient from '@ag-ui/client';
+import type * as AGUI from '@ag-ui/core';
+import { EventType } from '@ag-ui/core';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import type { AblyAgentOptions } from '../src/ag-ui/client/index.js';
 import { AblyAgent } from '../src/ag-ui/client/index.js';
-import { agUiAdapter, agUiAdaptor, agUiDecoder } from '../src/ag-ui/index.js';
-import type { AnthropicEvent, AnthropicInput, AnthropicStreamEvent } from '../src/anthropic/index.js';
-import { anthropicAdapter, anthropicAdaptor, anthropicDecoder } from '../src/anthropic/index.js';
+import * as AgUi from '../src/ag-ui/index.js';
+import { agUiAdapter, agUiAdaptor } from '../src/ag-ui/index.js';
+import type {
+  AnthropicErrorEvent,
+  AnthropicEvent,
+  AnthropicInput,
+  AnthropicStreamEvent,
+} from '../src/anthropic/index.js';
+import * as Anthropic from '../src/anthropic/index.js';
+import { anthropicAdapter, anthropicAdaptor } from '../src/anthropic/index.js';
 import type {
   AgentAdapter,
   AgentAdapterOptions,
   AgentAdaptor,
   AgentAdaptorOptions,
   ChannelWriter,
-  Decoder,
-  DecoderOptions,
-  Delivery,
   FlushResult,
   HeaderPrimitive,
   LogContext,
@@ -55,7 +68,8 @@ import type {
 import * as Root from '../src/index.js';
 import { consoleLogger, ErrorCode, errorInfoIs, LogLevel, makeLogger } from '../src/index.js';
 import type { OpenAIEvent, OpenAIInput, OpenAIStreamEvent } from '../src/openai/index.js';
-import { openaiAdapter, openaiAdaptor, openaiDecoder } from '../src/openai/index.js';
+import * as OpenAI from '../src/openai/index.js';
+import { openaiAdapter, openaiAdaptor } from '../src/openai/index.js';
 import type {
   AblyChatTransport,
   ChatTransportOptions,
@@ -65,7 +79,6 @@ import type {
 } from '../src/vercel/index.js';
 import * as Vercel from '../src/vercel/index.js';
 import { createChatTransport, vercelAdapter, vercelAdaptor, vercelTemporalRelayAdapter } from '../src/vercel/index.js';
-import { createMockChannel as createLegacyMockChannel } from './helper/legacy-mock-channel.js';
 import { createMockChannel } from './helper/mock-channel.js';
 import type { TestEvent } from './helper/test-events.js';
 
@@ -82,13 +95,6 @@ describe('@ably/ai-transport', () => {
     expectTypeOf<WriterHandoff>().toHaveProperty('streams');
     expectTypeOf<AgentAdapterOptions>().toHaveProperty('headers');
     expectTypeOf<AgentAdapterOptions>().toHaveProperty('handoff');
-  });
-
-  it('exports the decoder’s types, for the decoders the provider entry points export', () => {
-    expectTypeOf<Decoder<TestEvent>>().toHaveProperty('receive');
-    expectTypeOf<Decoder<TestEvent>['decode']>().returns.toEqualTypeOf<Delivery<TestEvent>[]>();
-    expectTypeOf<Delivery<TestEvent>>().toHaveProperty('message');
-    expectTypeOf<DecoderOptions>().toHaveProperty('logger');
   });
 
   it('exports the errors and logger as its only values', () => {
@@ -184,17 +190,13 @@ describe('@ably/ai-transport/vercel', () => {
 
 describe('@ably/ai-transport/openai', () => {
   it('exports an agent adapter factory', () => {
-    const adapter = openaiAdapter(createLegacyMockChannel());
-    expect(typeof adapter.send).toBe('function');
-    expect(typeof adapter.pipe).toBe('function');
-    expect(typeof adapter.pipeEach).toBe('function');
-    expect(typeof adapter.newWriter).toBe('function');
-    expect(typeof adapter.adoptWriter).toBe('function');
+    const adapter = openaiAdapter(createMockChannel());
+    expect(Object.keys(adapter).toSorted()).toEqual(['abort', 'close', 'flush', 'pipe', 'write']);
+    expect(typeof adapter[Symbol.asyncDispose]).toBe('function');
   });
 
-  it('exports a decoder factory', () => {
-    expect(typeof openaiDecoder().receive).toBe('function');
-    expect(typeof openaiDecoder().decode).toBe('function');
+  it('exports its message name and an agent adapter factory', () => {
+    expect(Object.keys(OpenAI).toSorted()).toEqual(['OPENAI_MESSAGE_NAME', 'openaiAdapter', 'openaiAdaptor']);
   });
 
   it('exports its event types', () => {
@@ -206,17 +208,17 @@ describe('@ably/ai-transport/openai', () => {
 
 describe('@ably/ai-transport/ag-ui', () => {
   it('exports an agent adapter factory', () => {
-    const adapter = agUiAdapter(createLegacyMockChannel());
-    expect(typeof adapter.send).toBe('function');
-    expect(typeof adapter.pipe).toBe('function');
-    expect(typeof adapter.pipeEach).toBe('function');
-    expect(typeof adapter.newWriter).toBe('function');
-    expect(typeof adapter.adoptWriter).toBe('function');
+    const adapter = agUiAdapter(createMockChannel());
+    expect(Object.keys(adapter).toSorted()).toEqual(['abort', 'close', 'flush', 'pipe', 'write']);
+    expect(typeof adapter[Symbol.asyncDispose]).toBe('function');
   });
 
-  it('exports a decoder factory', () => {
-    expect(typeof agUiDecoder().receive).toBe('function');
-    expect(typeof agUiDecoder().decode).toBe('function');
+  it('exports its message name and an agent adapter factory', () => {
+    expect(Object.keys(AgUi).toSorted()).toEqual(['AG_UI_MESSAGE_NAME', 'agUiAdapter', 'agUiAdaptor']);
+  });
+
+  it('carries AG-UI’s event union', () => {
+    expectTypeOf(agUiAdapter(createMockChannel())).toEqualTypeOf<AgentAdapter<AGUI.Event>>();
   });
 });
 
@@ -233,23 +235,24 @@ describe('@ably/ai-transport/ag-ui/client', () => {
 
 describe('@ably/ai-transport/anthropic', () => {
   it('exports an agent adapter factory', () => {
-    const adapter = anthropicAdapter(createLegacyMockChannel());
-    expect(typeof adapter.send).toBe('function');
-    expect(typeof adapter.pipe).toBe('function');
-    expect(typeof adapter.pipeEach).toBe('function');
-    expect(typeof adapter.newWriter).toBe('function');
-    expect(typeof adapter.adoptWriter).toBe('function');
+    const adapter = anthropicAdapter(createMockChannel());
+    expect(Object.keys(adapter).toSorted()).toEqual(['abort', 'close', 'flush', 'pipe', 'write']);
+    expect(typeof adapter[Symbol.asyncDispose]).toBe('function');
   });
 
-  it('exports a decoder factory', () => {
-    expect(typeof anthropicDecoder().receive).toBe('function');
-    expect(typeof anthropicDecoder().decode).toBe('function');
+  it('exports its message name and an agent adapter factory', () => {
+    expect(Object.keys(Anthropic).toSorted()).toEqual([
+      'ANTHROPIC_MESSAGE_NAME',
+      'anthropicAdapter',
+      'anthropicAdaptor',
+    ]);
   });
 
   it('exports its event types', () => {
     expectTypeOf<AnthropicEvent>().toHaveProperty('type');
     expectTypeOf<AnthropicInput>().toHaveProperty('messages');
     expectTypeOf<AnthropicStreamEvent>().toHaveProperty('type');
+    expectTypeOf<AnthropicErrorEvent>().toHaveProperty('error');
   });
 });
 
@@ -269,6 +272,14 @@ describe('the deprecated Adaptor names', () => {
     expectTypeOf(anthropicAdaptor).toEqualTypeOf(anthropicAdapter);
     expectTypeOf<AgentAdaptor<TestEvent>>().toEqualTypeOf<AgentAdapter<TestEvent>>();
     expectTypeOf<AgentAdaptorOptions>().toEqualTypeOf<AgentAdapterOptions>();
+  });
+
+  it('create an adapter that publishes', async () => {
+    const channel = createMockChannel();
+    const options: AgentAdaptorOptions = { headers: { source: 'test' } };
+    const adapter: AgentAdaptor<AGUI.Event> = agUiAdaptor(channel, options);
+    await adapter.write({ type: EventType.CUSTOM, name: 'note', value: 'hello' });
+    expect(channel.publishCalls).toHaveLength(1);
   });
 });
 /* eslint-enable @typescript-eslint/no-deprecated */

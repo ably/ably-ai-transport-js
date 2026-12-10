@@ -166,6 +166,7 @@ describe('AblyAgent', () => {
 
   describe('runAgent()', () => {
     it('posts the run’s input as HttpAgent does, once the thread’s channel is attached', async () => {
+      const { live } = await wireOf(reply);
       const fixture = channelWith();
       const backend = acceptingBackend();
       const agent = agentOn(fixture, backend, { headers: { authorization: 'Bearer t' }, initialMessages: [prompt] });
@@ -183,11 +184,12 @@ describe('AblyAgent', () => {
       });
       expect(postedInput(backend)).toMatchObject({ threadId: THREAD, runId: 'r1', messages: [prompt] });
 
-      fixture.deliver(wireOf(reply).live);
+      fixture.deliver(live);
       await running;
     });
 
     it('posts nothing until the channel’s attach has resolved, so the run’s first event can’t be missed', async () => {
+      const { live } = await wireOf(reply);
       const fixture = channelWith();
       const backend = acceptingBackend();
       const agent = agentOn(fixture, backend);
@@ -201,17 +203,18 @@ describe('AblyAgent', () => {
       attaching.open();
       await nextMacrotask();
       expect(backend).toHaveBeenCalledTimes(1);
-      fixture.deliver(wireOf(reply).live);
+      fixture.deliver(live);
       await running;
     });
 
     it('reads the run off the channel, and AG-UI’s own reducer builds the reply', async () => {
+      const { live } = await wireOf(reply);
       const fixture = channelWith();
       const agent = agentOn(fixture, acceptingBackend(), { initialMessages: [prompt] });
 
       const running = agent.runAgent({ runId: 'r1' });
       await nextMacrotask();
-      fixture.deliver(wireOf(reply).live);
+      fixture.deliver(live);
       const { newMessages } = await running;
 
       expect(agent.messages).toEqual([prompt, replyMessage]);
@@ -219,6 +222,7 @@ describe('AblyAgent', () => {
     });
 
     it('shows the prompt RUN_STARTED carries in its input once, since the tab that sent it holds it by its id', async () => {
+      const { live } = await wireOf(withPrompt(reply, prompt));
       const fixture = channelWith();
       const agent = agentOn(fixture, acceptingBackend());
       const inputs: AGUI.RunAgentInput[] = [];
@@ -231,7 +235,7 @@ describe('AblyAgent', () => {
 
       const running = agent.runAgent({ runId: 'r1' });
       await nextMacrotask();
-      fixture.deliver(wireOf(withPrompt(reply, prompt)).live);
+      fixture.deliver(live);
       await running;
 
       expect(inputs).toMatchObject([{ messages: [prompt] }]);
@@ -242,7 +246,7 @@ describe('AblyAgent', () => {
       const fixture = channelWith();
       const agent = agentOn(fixture, acceptingBackend());
       // A stopped run still ending, then this tab's run.
-      const { live } = wireOf([...textRun('r0', 'm0', ['Old']), ...reply]);
+      const { live } = await wireOf([...textRun('r0', 'm0', ['Old']), ...reply]);
 
       const running = agent.runAgent({ runId: 'r1' });
       await nextMacrotask();
@@ -253,9 +257,10 @@ describe('AblyAgent', () => {
     });
 
     it('passes over a message it cannot decode before its RUN_STARTED, as another run’s', async () => {
+      const { live } = await wireOf([...textRun('r0', 'm0', ['Old']), ...reply]);
       const fixture = channelWith();
       const agent = agentOn(fixture, acceptingBackend());
-      const [started, opened, ...rest] = wireOf([...textRun('r0', 'm0', ['Old']), ...reply]).live;
+      const [started, opened, ...rest] = live;
       const broken = opened === undefined ? [] : [{ ...opened, data: 'not an event' }];
 
       const running = agent.runAgent({ runId: 'r1' });
@@ -267,6 +272,7 @@ describe('AblyAgent', () => {
     });
 
     it('checks the input against the agent’s own limit on entries, as HttpAgent does', async () => {
+      const { live } = await wireOf(reply);
       const fixture = channelWith();
       const agent = agentOn(fixture, acceptingBackend());
       // The agent's own limit, as AG-UI 1.0.4 and later hold it.
@@ -274,7 +280,7 @@ describe('AblyAgent', () => {
 
       const running = agent.runAgent({ runId: 'r1' });
       await nextMacrotask();
-      fixture.deliver(wireOf(reply).live);
+      fixture.deliver(live);
       await running;
 
       expect(AGUI.enforceOutgoingInput).toHaveBeenLastCalledWith(expect.objectContaining({ runId: 'r1' }), {
@@ -283,6 +289,7 @@ describe('AblyAgent', () => {
     });
 
     it('posts the threadId AG-UI puts on the input, and reads the channel it was created with', async () => {
+      const { live } = await wireOf(reply);
       const fixture = channelWith();
       const backend = acceptingBackend();
       const agent = agentOn(fixture, backend);
@@ -290,7 +297,7 @@ describe('AblyAgent', () => {
       agent.threadId = 'th2';
       const running = agent.runAgent({ runId: 'r1' });
       await nextMacrotask();
-      fixture.deliver(wireOf(reply).live);
+      fixture.deliver(live);
       await running;
 
       expect(postedInput(backend)).toMatchObject({ threadId: 'th2' });
@@ -306,10 +313,11 @@ describe('AblyAgent', () => {
         { type: EventType.TEXT_MESSAGE_END, messageId: 'm1' },
         { type: EventType.RUN_ERROR, message: 'the model failed', code: 'model_error' },
       ];
+      const { live } = await wireOf(failed);
 
       const running = agent.runAgent({ runId: 'r1' }, errors.subscriber);
       await nextMacrotask();
-      fixture.deliver(wireOf(failed).live);
+      fixture.deliver(live);
       await running;
 
       expect(errors.events).toMatchObject([{ code: 'model_error' }]);
@@ -317,10 +325,10 @@ describe('AblyAgent', () => {
     });
 
     it('ends with no end event when another run starts before this one ends, as when its backend died', async () => {
+      const { live } = await wireOf([...reply.slice(0, 3), ...textRun('r2', 'm2', ['Next'])]);
       const fixture = channelWith();
       const agent = agentOn(fixture, acceptingBackend());
       const errors = runErrors();
-      const { live } = wireOf([...reply.slice(0, 3), ...textRun('r2', 'm2', ['Next'])]);
 
       const running = agent.runAgent({ runId: 'r1' }, errors.subscriber);
       await nextMacrotask();
@@ -359,6 +367,7 @@ describe('AblyAgent', () => {
     });
 
     it('only logs an answer outside 2xx that comes after the run ended in this tab', async () => {
+      const { live } = await wireOf(reply);
       const fixture = channelWith();
       const answering = gate();
       const backend: Backend = vi.fn(async () => {
@@ -370,7 +379,7 @@ describe('AblyAgent', () => {
 
       const running = agent.runAgent({ runId: 'r1' });
       await nextMacrotask();
-      fixture.deliver(wireOf(reply).live);
+      fixture.deliver(live);
       await running;
       answering.open();
       await nextMacrotask();
@@ -380,6 +389,7 @@ describe('AblyAgent', () => {
     });
 
     it('reads the response to its end, and holds it open after the run ends in this tab', async () => {
+      const { live } = await wireOf(reply);
       const fixture = channelWith();
       let cancelled = false;
       let respond: ReadableStreamDefaultController<Uint8Array> | undefined;
@@ -397,7 +407,7 @@ describe('AblyAgent', () => {
 
       const running = agent.runAgent({ runId: 'r1' });
       await nextMacrotask();
-      fixture.deliver(wireOf(reply).live);
+      fixture.deliver(live);
       await running;
       await nextMacrotask();
 
@@ -407,6 +417,7 @@ describe('AblyAgent', () => {
     });
 
     it('reads on from the channel when the response breaks after the backend accepted the run', async () => {
+      const { live } = await wireOf(reply);
       const fixture = channelWith();
       let respond: ReadableStreamDefaultController<Uint8Array> | undefined;
       const body = new ReadableStream<Uint8Array>({
@@ -417,7 +428,6 @@ describe('AblyAgent', () => {
       // eslint-disable-next-line @typescript-eslint/require-await -- the backend answers at once
       const backend: Backend = vi.fn(async () => new Response(body, { status: 200 }));
       const agent = agentOn(fixture, backend);
-      const { live } = wireOf(reply);
 
       const running = agent.runAgent({ runId: 'r1' });
       await nextMacrotask();
@@ -459,25 +469,27 @@ describe('AblyAgent', () => {
     });
 
     it('fails with SessionContinuityNotGuaranteed when the channel loses continuity during the run', async () => {
+      const { live } = await wireOf(reply);
       const fixture = channelWith();
       const agent = agentOn(fixture, acceptingBackend());
 
       const running = agent.runAgent({ runId: 'r1' });
       await nextMacrotask();
-      fixture.deliver(wireOf(reply).live.slice(0, 3));
+      fixture.deliver(live.slice(0, 3));
       fixture.channel.emitStateChange({ current: 'suspended', previous: 'attached', resumed: false });
 
       await expect(running).rejects.toBeErrorInfo({ code: ErrorCode.SessionContinuityNotGuaranteed });
     });
 
     it('ends with no error and no end event when the channel becomes DETACHED, as when the page closes its client', async () => {
+      const { live } = await wireOf(reply);
       const fixture = channelWith();
       const agent = agentOn(fixture, acceptingBackend());
       const errors = runErrors();
 
       const running = agent.runAgent({ runId: 'r1' }, errors.subscriber);
       await nextMacrotask();
-      fixture.deliver(wireOf(reply).live.slice(0, 3));
+      fixture.deliver(live.slice(0, 3));
       fixture.channel.emitStateChange({ current: 'detached', previous: 'attached', resumed: false });
 
       await running;
@@ -486,9 +498,10 @@ describe('AblyAgent', () => {
     });
 
     it('fails with MessageDecodeFailed when a message of the run cannot be decoded', async () => {
+      const { live } = await wireOf(reply);
       const fixture = channelWith();
       const agent = agentOn(fixture, acceptingBackend());
-      const [started, opened] = wireOf(reply).live;
+      const [started, opened] = live;
 
       const running = agent.runAgent({ runId: 'r1' });
       await nextMacrotask();
@@ -519,9 +532,10 @@ describe('AblyAgent', () => {
         ['r2', textRun('r2', 'm2', ['Bye'])],
       ];
       for (const [runId, run] of runs) {
+        const { live } = await wireOf(run);
         const running = agent.runAgent({ runId });
         await nextMacrotask();
-        fixture.deliver(wireOf(run).live);
+        fixture.deliver(live);
         await running;
         await nextMacrotask();
       }
@@ -535,6 +549,7 @@ describe('AblyAgent', () => {
 
   describe('abortRun()', () => {
     it('aborts the run’s request, as HttpAgent’s does, and ends the run in this tab with RUN_ERROR and the code abort', async () => {
+      const { live } = await wireOf(reply);
       const fixture = channelWith();
       const backend = acceptingBackend();
       const agent = agentOn(fixture, backend);
@@ -542,7 +557,7 @@ describe('AblyAgent', () => {
 
       const running = agent.runAgent({ runId: 'r1' }, errors.subscriber);
       await nextMacrotask();
-      fixture.deliver(wireOf(reply).live.slice(0, 3));
+      fixture.deliver(live.slice(0, 3));
       agent.abortRun();
       await running;
 
@@ -553,6 +568,7 @@ describe('AblyAgent', () => {
     });
 
     it('hands that RUN_ERROR to the agent’s subscribers, so one can send the cancel for the run, even one stopped before its RUN_STARTED', async () => {
+      const { live } = await wireOf(reply);
       const fixture = channelWith();
       const agent = agentOn(fixture, acceptingBackend());
       const cancels: { threadId: string; runId: string }[] = [];
@@ -574,7 +590,7 @@ describe('AblyAgent', () => {
 
       const first = agent.runAgent({ runId: 'r1' });
       await nextMacrotask();
-      fixture.deliver(wireOf(reply).live.slice(0, 3));
+      fixture.deliver(live.slice(0, 3));
       agent.abortRun();
       await expect(first).resolves.toMatchObject({ newMessages: [{ id: 'm1', content: 'Hi ' }] });
       await nextMacrotask();
@@ -591,6 +607,7 @@ describe('AblyAgent', () => {
     });
 
     it('ends the run the same way when the caller aborts the abortController it gave runAgent()', async () => {
+      const { live } = await wireOf(reply);
       const fixture = channelWith();
       const backend = acceptingBackend();
       const agent = agentOn(fixture, backend);
@@ -599,7 +616,7 @@ describe('AblyAgent', () => {
 
       const running = agent.runAgent({ runId: 'r1', abortController: controller }, errors.subscriber);
       await nextMacrotask();
-      fixture.deliver(wireOf(reply).live.slice(0, 3));
+      fixture.deliver(live.slice(0, 3));
       controller.abort();
       await running;
 
@@ -683,6 +700,7 @@ describe('AblyAgent', () => {
 
   describe('clone()', () => {
     it('keeps the channel and HttpAgent’s options', async () => {
+      const { live } = await wireOf(reply);
       const fixture = channelWith();
       const backend = acceptingBackend();
       const agent = agentOn(fixture, backend);
@@ -690,7 +708,7 @@ describe('AblyAgent', () => {
       const copy = agent.clone();
       const running = copy.runAgent({ runId: 'r1' });
       await nextMacrotask();
-      fixture.deliver(wireOf(reply).live);
+      fixture.deliver(live);
       await running;
 
       expect(backend).toHaveBeenCalledWith('/api/agent', expect.anything());

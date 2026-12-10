@@ -14,10 +14,9 @@ import * as Ably from '@ably/pubsub-core';
 import * as AGUI from '@ag-ui/client';
 import * as Rx from 'rxjs';
 
-import { isRecord } from '../../core/wire.js';
 import { ErrorCode } from '../../errors.js';
 import { type Logger, LogLevel, makeLogger } from '../../logger.js';
-import { errorCause, errorMessage, responseText } from '../../utils.js';
+import { errorCause, errorMessage, isRecord, responseText } from '../../utils.js';
 import { ChannelRead } from './channel-read.js';
 
 /**
@@ -52,10 +51,9 @@ export interface AblyAgentOptions extends AGUI.HttpAgentConfig {
 const ABORTED_MESSAGE = 'Request aborted';
 
 /**
- * An event's type as the plain string the codec's rows are keyed by. The
- * events come from the codec, which reads `@ag-ui/core`'s types, while this
- * entry point loads AG-UI's values from `@ag-ui/client`, so the agent
- * compares strings rather than `EventType` members.
+ * An event's type as the plain string it holds. The events are read off the
+ * channel, where a type is a string, so the agent compares strings rather
+ * than `EventType` members.
  * @param event - The event.
  * @returns Its type.
  */
@@ -238,7 +236,7 @@ const maxEntriesOf = (agent: AGUI.HttpAgent): number | undefined => {
  *   FAILED, which ably-js subscribes on only once the application has
  *   attached it again;
  * - with `MessageDecodeFailed` when a message of the run cannot
- *   be decoded;
+ *   be read;
  * - with `InvalidArgument` when AG-UI refuses the input.
  *
  * A run ends with no end event, as `HttpAgent`'s run ends when its response

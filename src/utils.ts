@@ -1,14 +1,7 @@
-/**
- * Shared utilities used by the codec, adapter and decoder layers, and by the
- * client adapters. They live at the top level so no layer or provider depends
- * on another for them.
- */
-
 import * as Ably from '@ably/pubsub-core';
 
 import { ErrorCode } from './errors.js';
 
-/** How many characters of a failed response's body go into an error. */
 const RESPONSE_EXCERPT_CHARS = 200;
 
 /**
@@ -76,10 +69,21 @@ export const responseText = async (response: Response): Promise<string> => {
 };
 
 /**
- * Mapped type that converts properties whose type includes `undefined`
- * into optional properties with `undefined` excluded from the value.
- * Properties typed as `unknown` are kept required (since `undefined extends unknown`
- * is always true, but `unknown` fields are intentionally broad, not optional).
+ * Wait for a promise to settle, whichever way it settles. Its failure is not
+ * dropped by this call: the promise still rejects for whoever awaits it
+ * directly, and this gives a caller that only needs the ordering, or that
+ * will never await it, a promise that cannot reject.
+ * @param promise - The promise to wait for.
+ * @returns Resolves once it has resolved or rejected.
+ */
+export const settled = async (promise: Promise<unknown>): Promise<void> => {
+  await Promise.allSettled([promise]);
+};
+
+/**
+ * An object type with each property that admits `undefined` made optional and
+ * its `undefined` removed. A property typed `unknown` stays required: it
+ * admits `undefined` by being broad, not by being optional.
  */
 export type Stripped<T> = {
   [K in keyof T as undefined extends T[K] ? (unknown extends T[K] ? K : never) : K]: T[K];
@@ -88,23 +92,12 @@ export type Stripped<T> = {
 };
 
 /**
- * Remove all keys whose value is `undefined` from a shallow object.
- * Returns a new object; the input is not mutated. Useful for building event
- * literals with optional fields without conditional spread noise.
- *
- * The return type converts `{ foo: T | undefined }` to `{ foo?: T }`,
- * matching the optional-field pattern used by provider event types.
- * @param obj - The object to strip undefined values from.
- * @returns A shallow copy with undefined-valued keys removed.
+ * Copy an object without the keys whose value is `undefined`, so an event
+ * built from optional fields carries only the fields that are set.
+ * @param obj - The object to copy. It is not changed.
+ * @returns A shallow copy without the undefined-valued keys.
  */
-export const stripUndefined = <T extends Record<string, unknown>>(obj: T): Stripped<T> => {
-  const result = {} as Record<string, unknown>;
-  for (const key in obj) {
-    if (Object.prototype.hasOwnProperty.call(obj, key) && obj[key] !== undefined) {
-      result[key] = obj[key];
-    }
-  }
-  // CAST: The runtime strip guarantees the Stripped<T> contract:
-  // required keys are always present, optional keys are absent when undefined.
-  return result as Stripped<T>;
-};
+export const stripUndefined = <T extends Record<string, unknown>>(obj: T): Stripped<T> =>
+  // CAST: the filter leaves every key whose value is defined, which is what
+  // Stripped<T> says of the object: required keys present, optional keys absent when undefined.
+  Object.fromEntries(Object.entries(obj).filter(([, value]) => value !== undefined)) as Stripped<T>;

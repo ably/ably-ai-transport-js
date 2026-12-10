@@ -1,8 +1,3 @@
-/**
- * One reply handed to `useChat`: the chunks of one turn, from its `start`
- * chunk to its terminal chunk, as the stream `useChat` reads.
- */
-
 import type * as Ably from '@ably/pubsub-core';
 import type * as AI from 'ai';
 

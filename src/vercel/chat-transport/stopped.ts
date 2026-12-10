@@ -1,8 +1,3 @@
-/**
- * The error the chat transport stops a call or a reply with, and the reasons
- * it gives.
- */
-
 import * as Ably from '@ably/pubsub-core';
 
 import { ErrorCode } from '../../errors.js';

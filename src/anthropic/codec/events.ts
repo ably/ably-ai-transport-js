@@ -1,13 +1,3 @@
-/**
- * The Anthropic Messages codec's event union.
- *
- * The union is the Messages API's own stream events, as the SDK declares them,
- * and the API's `error` event, which the SDK throws rather than yields. One
- * event of the codec's own joins them: `input`, the messages a client
- * publishes to start a turn or answer a tool call, so both directions of a
- * conversation share one codec.
- */
-
 import type * as Anthropic from '@anthropic-ai/sdk/resources/messages';
 import type * as Shared from '@anthropic-ai/sdk/resources/shared';
 

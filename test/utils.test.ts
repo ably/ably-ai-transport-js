@@ -2,7 +2,7 @@ import * as Ably from '@ably/pubsub-core';
 import { describe, expect, it } from 'vitest';
 
 import { ErrorCode } from '../src/errors.js';
-import { errorCause, errorMessage, responseText, stripUndefined, wrapReadError } from '../src/utils.js';
+import { errorCause, errorMessage, responseText, settled, stripUndefined, wrapReadError } from '../src/utils.js';
 
 describe('errorMessage', () => {
   it('returns the message of an Error', () => {
@@ -123,31 +123,41 @@ describe('responseText', () => {
   });
 });
 
+describe('settled', () => {
+  it('resolves once the promise resolves', async () => {
+    await expect(settled(Promise.resolve('x'))).resolves.toBeUndefined();
+  });
+
+  it('resolves when the promise rejects, and the promise still rejects for its own awaiter', async () => {
+    const failing = Promise.reject(new Error('boom'));
+    await expect(settled(failing)).resolves.toBeUndefined();
+    await expect(failing).rejects.toThrow('boom');
+  });
+});
+
 describe('stripUndefined', () => {
-  it('removes undefined values', () => {
+  it('leaves out the keys whose value is undefined', () => {
     const result = stripUndefined({ a: 'keep', b: undefined, c: 42 });
     expect(result).toEqual({ a: 'keep', c: 42 });
     expect('b' in result).toBe(false);
   });
 
-  it('preserves all values when none are undefined', () => {
-    const result = stripUndefined({ x: 'hello', y: 0, z: false });
-    expect(result).toEqual({ x: 'hello', y: 0, z: false });
+  it('keeps every key when none is undefined', () => {
+    expect(stripUndefined({ x: 'hello', y: 0, z: false })).toEqual({ x: 'hello', y: 0, z: false });
   });
 
-  it('returns empty object when all values are undefined', () => {
-    const result = stripUndefined({ a: undefined, b: undefined });
-    expect(result).toEqual({});
+  it('returns an empty object when every value is undefined', () => {
+    expect(stripUndefined({ a: undefined, b: undefined })).toEqual({});
   });
 
-  it('preserves null, empty string, zero, and false', () => {
-    // eslint-disable-next-line unicorn/no-null -- testing null preservation
+  it('keeps null, an empty string, zero and false', () => {
+    // eslint-disable-next-line unicorn/no-null -- null is a value the copy keeps
     const result = stripUndefined({ a: null, b: '', c: 0, d: false });
-    // eslint-disable-next-line unicorn/no-null -- testing null preservation
+    // eslint-disable-next-line unicorn/no-null -- null is a value the copy keeps
     expect(result).toEqual({ a: null, b: '', c: 0, d: false });
   });
 
-  it('does not mutate the input', () => {
+  it('does not change the object it copies', () => {
     const input = { a: 'keep', b: undefined };
     const result = stripUndefined(input);
     expect(result).not.toBe(input);

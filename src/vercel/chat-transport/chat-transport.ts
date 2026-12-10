@@ -1,22 +1,5 @@
-/**
- * The useChat transport: a Vercel AI SDK `ChatTransport` whose replies arrive
- * over an Ably channel.
- *
- * `useChat` assumes one HTTP request carries a whole turn: the prompt goes up
- * in the request and the reply comes back down the response. This transport
- * splits the two. It posts the turn to the application's backend as `useChat`
- * describes it, and hands `useChat` the agent's chunks as they arrive on the
- * conversation's channel. The reply therefore outlives the request: a tab that
- * reloads, or opens late, rejoins it from the channel.
- *
- * The transport builds no messages and publishes nothing. `useChat`'s own
- * reducer builds the messages from the chunks.
- */
-
 import * as Ably from '@ably/pubsub-core';
 import type * as AI from 'ai';
-// A named import for the one SDK type in a heritage clause: `import-x/namespace`
-// cannot verify a namespaced generic in `extends`, though tsc resolves it.
 import type { ChatTransport } from 'ai';
 
 import { ErrorCode } from '../../errors.js';
@@ -176,8 +159,6 @@ export interface AblyChatTransport extends ChatTransport<AI.UIMessage> {
    * @throws {Ably.ErrorInfo} `OperationCancelled` when `abortSignal` fires before the stream is returned; the failure's own code and status, `InternalError` when it has no code, with the failure as `cause`, when the channel cannot be read, such as an attach it refused or a history page that could not be fetched.
    */
   reconnectToStream(
-    // `abortSignal` is spelled out for the releases in the peer range whose
-    // `ChatTransport` type lacks it.
     options: Parameters<AI.ChatTransport<AI.UIMessage>['reconnectToStream']>[0] & { abortSignal?: AbortSignal },
   ): Promise<ReadableStream<AI.UIMessageChunk> | null>;
 
@@ -214,38 +195,22 @@ export interface AblyChatTransport extends ChatTransport<AI.UIMessage> {
   close(): void;
 }
 
-/** The endpoint a turn is posted to when the options name none. */
 const DEFAULT_API = '/api/chat';
 
-/** What `useChat` passes to `sendMessages`. */
 type SendMessagesOptions = Parameters<AblyChatTransport['sendMessages']>[0];
 
-/** What `useChat` passes to `reconnectToStream`. */
 type ReconnectToStreamOptions = Parameters<AblyChatTransport['reconnectToStream']>[0];
 
-/** Which turn a reply carries: the next to start, or the latest, replayed from its start. */
 type ReplyStart = 'next turn' | 'latest turn';
 
-/** What `reconnectToStream` resolves with when no turn is running. */
 // eslint-disable-next-line unicorn/no-null -- the ChatTransport contract says "nothing is running" with null
 const NOTHING_RUNNING = null;
 
-/** A turn's request, built before the transport waits on anything. */
 interface TurnRequest {
-  /** The headers, with a content type. */
   readonly headers: Headers;
-  /** The JSON body. */
   readonly body: string;
 }
 
-/**
- * Wait for `work`, unless `signal` fires first.
- * @param work - What to wait for.
- * @param signal - `useChat`'s abort signal.
- * @param operation - The call that is waiting, for the error.
- * @returns What `work` resolved with.
- * @throws {Ably.ErrorInfo} `OperationCancelled` when the signal fires first; otherwise whatever `work` rejected with.
- */
 const untilAborted = async <T>(work: Promise<T>, signal: AbortSignal | undefined, operation: string): Promise<T> => {
   if (signal === undefined) return work;
   if (signal.aborted) throw stoppedError(operation, ABORTED);
@@ -263,28 +228,15 @@ const untilAborted = async <T>(work: Promise<T>, signal: AbortSignal | undefined
   }
 };
 
-/**
- * The error for a turn whose request cannot be built.
- * @param reason - Why, for the message.
- * @returns The error.
- */
 const invalidRequest = (reason: string): Ably.ErrorInfo =>
   new Ably.ErrorInfo(`unable to send messages; ${reason}`, ErrorCode.InvalidArgument, 400);
 
-/**
- * Build the request for a turn.
- * @param options - What `useChat` passed to `sendMessages`.
- * @returns The headers, with a content type, and the JSON body.
- * @throws {Ably.ErrorInfo} `InvalidArgument` when the headers, body or messages cannot be made into a request.
- */
 const requestOf = (options: SendMessagesOptions): TurnRequest => {
   const { chatId, trigger, messageId, messages } = options;
   let headers: Headers;
   try {
     headers = new Headers(options.headers);
   } catch {
-    // The runtime's message quotes the value it rejected, which can be a
-    // credential, so the error names no value.
     throw invalidRequest('the request headers are not valid HTTP headers');
   }
   if (!headers.has('content-type')) headers.set('content-type', 'application/json');
@@ -300,9 +252,7 @@ class DefaultAblyChatTransport implements AblyChatTransport {
   private readonly _channel: Ably.RealtimeChannel;
   private readonly _api: string;
   private readonly _logger: Logger;
-  /** The reader serving replies, from the first call until `close()`. */
   private _reader: TurnReader | undefined;
-  /** Counts `close()` calls, so a call still waiting can tell that the transport closed meanwhile. */
   private _closes = 0;
 
   constructor(options: ChatTransportOptions) {
@@ -323,14 +273,8 @@ class DefaultAblyChatTransport implements AblyChatTransport {
     try {
       for (;;) {
         const reader = await this._waitForLiveReader(abortSignal, operation, closes);
-        // `close()` or a later call can replace the reader before this call
-        // resumes; the wait for a live reader then throws or moves to the new
-        // one. From this check on, nothing awaits until the turn is posted.
         if (reader !== this._reader || reader.stale) continue;
         const stream = this._openReply(reader, chatId, abortSignal, 'next turn', operation);
-        // Not awaited: a backend that runs the agent inside the request holds
-        // it open for the whole turn. A failure reaches `useChat` through the
-        // stream.
         void this._post(request, abortSignal, chatId, stream);
         return stream.readable;
       }
@@ -353,10 +297,6 @@ class DefaultAblyChatTransport implements AblyChatTransport {
     try {
       return await this._rejoin(chatId, abortSignal, closes);
     } catch (error) {
-      // A call that `close()` overtook resolves `null`, where `sendMessages`
-      // rejects. Every supported `ai` release reads `null` as nothing
-      // running, but some show a rejection as the chat's error, so the error
-      // is dropped.
       if (this._closes === closes) throw error;
       this._logger.debug('ChatTransport.reconnectToStream(); the transport closed while looking', { chatId });
       return NOTHING_RUNNING;
@@ -369,25 +309,13 @@ class DefaultAblyChatTransport implements AblyChatTransport {
     const reader = this._reader;
     if (reader === undefined) return;
     this._reader = undefined;
-    // Not awaited: it never rejects, and the next reader on the channel
-    // waits for it.
     void reader.close();
     this._logger.info('ChatTransport.close(); stopped reading the channel');
   }
 
-  /**
-   * The reader serving replies. Opens one on first use, and again when the
-   * current one is stale: it could not read the channel, or the channel lost
-   * continuity under it. Replacing a stale reader closes it, which ends the
-   * replies still reading it as a stop.
-   * @returns The reader.
-   */
   private _ensureReader(): TurnReader {
     const current = this._reader;
     if (current !== undefined && !current.stale) return current;
-    // Not awaited: it never rejects, and the new reader waits for it. Only a
-    // reader that lost continuity can have replies to end: one that could
-    // not read the channel never handed any out.
     if (current !== undefined) void current.close(LOST_CONTINUITY);
     const reader = new TurnReader({ channel: this._channel, logger: this._logger });
     this._reader = reader;
@@ -395,31 +323,17 @@ class DefaultAblyChatTransport implements AblyChatTransport {
     return reader;
   }
 
-  /**
-   * Wait until the reader serving replies is live, and return it. When a
-   * later call replaces the reader during the wait, wait for the new one.
-   * @param signal - `useChat`'s abort signal.
-   * @param operation - The call that is waiting, for the error.
-   * @param closes - The count of `close()` calls when the call began.
-   * @returns The live reader.
-   * @throws {Ably.ErrorInfo} `OperationCancelled` when the signal fires or the transport closes first; the reader's failure otherwise.
-   */
   private async _waitForLiveReader(
     signal: AbortSignal | undefined,
     operation: string,
     closes: number,
   ): Promise<TurnReader> {
     for (;;) {
-      // Checked before a reader is opened: a call that `close()` overtook
-      // must not read the channel again.
       if (this._closes !== closes) throw stoppedError(operation, CLOSED);
       const reader = this._ensureReader();
       try {
         await untilAborted(reader.ready, signal, operation);
       } catch (error) {
-        // A reader closed or replaced during the wait failed for that
-        // reason, not this call's: go round, and the check above throws if
-        // `close()` was called.
         if (this._closes !== closes || reader !== this._reader) continue;
         throw error;
       }
@@ -427,14 +341,6 @@ class DefaultAblyChatTransport implements AblyChatTransport {
     }
   }
 
-  /**
-   * Find the turn to rejoin, and open a reply on it.
-   * @param chatId - The chat.
-   * @param signal - `useChat`'s abort signal.
-   * @param closes - The count of `close()` calls when the call began.
-   * @returns The reply's stream, or `null` when no turn is running.
-   * @throws {Ably.ErrorInfo} What `reconnectToStream` documents; `OperationCancelled` when the transport closes first.
-   */
   private async _rejoin(
     chatId: string,
     signal: AbortSignal | undefined,
@@ -443,9 +349,6 @@ class DefaultAblyChatTransport implements AblyChatTransport {
     const operation = 'reconnect to stream';
     for (;;) {
       const reader = await this._waitForLiveReader(signal, operation, closes);
-      // `close()` or a later call can replace the reader before this call
-      // resumes; the wait for a live reader then throws or moves to the new
-      // one.
       if (reader !== this._reader || reader.stale) continue;
       if (reader.latest?.ended !== false) {
         this._logger.debug('ChatTransport.reconnectToStream(); no turn running', { chatId });
@@ -456,17 +359,6 @@ class DefaultAblyChatTransport implements AblyChatTransport {
     }
   }
 
-  /**
-   * Open a reply: a stream that follows the reader and ends when `useChat`'s
-   * signal fires.
-   * @param reader - The live reader.
-   * @param chatId - The chat, for the log.
-   * @param signal - `useChat`'s abort signal.
-   * @param start - Which turn the reply carries.
-   * @param operation - The call that opens it, for the error.
-   * @returns The reply's stream.
-   * @throws {Ably.ErrorInfo} `OperationCancelled` when the signal has already fired: nothing was handed back, so nothing is stopped.
-   */
   private _openReply(
     reader: TurnReader,
     chatId: string,
@@ -489,12 +381,6 @@ class DefaultAblyChatTransport implements AblyChatTransport {
     return stream;
   }
 
-  /**
-   * Build the request for a turn, logging a request that cannot be built.
-   * @param options - What `useChat` passed to `sendMessages`.
-   * @returns The request.
-   * @throws {Ably.ErrorInfo} `InvalidArgument` when the headers, body or messages cannot be made into a request.
-   */
   private _buildRequest(options: SendMessagesOptions): TurnRequest {
     try {
       return requestOf(options);
@@ -507,14 +393,6 @@ class DefaultAblyChatTransport implements AblyChatTransport {
     }
   }
 
-  /**
-   * Post a turn to the backend. A failure ends the reply, unless the reply
-   * has already ended.
-   * @param request - The turn's request.
-   * @param signal - `useChat`'s abort signal, which aborts the request.
-   * @param chatId - The chat, for the log.
-   * @param stream - The reply.
-   */
   private async _post(
     request: TurnRequest,
     signal: AbortSignal | undefined,
@@ -522,8 +400,6 @@ class DefaultAblyChatTransport implements AblyChatTransport {
     stream: TurnStream,
   ): Promise<void> {
     let failure: Ably.ErrorInfo;
-    // What the log says about the failure. A response's body can echo the
-    // conversation, so a failed response logs only its status.
     let detail: { status: number } | { error: string };
     try {
       const response = await fetch(this._api, {

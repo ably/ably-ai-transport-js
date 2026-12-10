@@ -49,8 +49,6 @@ export enum ErrorCode {
    */
   InternalError = 50000,
 
-  // 104000 - 104999 are reserved for AI Transport SDK errors
-
   /**
    * Completing or cancelling a streamed message failed — one of its appends was
    * not published, and the follow-up `updateMessage` that would have repaired it

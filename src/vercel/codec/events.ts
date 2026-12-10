@@ -1,13 +1,3 @@
-/**
- * The Vercel codec's event union.
- *
- * The codec carries the AI SDK's own `UIMessageChunk` unchanged, so an agent
- * pipes the stream `toUIMessageStream` gives it and a client folds what it
- * decodes with the SDK's own reducer. One event of the codec's own joins the
- * union: `user-message`, a whole `UIMessage` a client publishes to start a
- * turn, so both directions of a conversation share one codec.
- */
-
 import type * as AI from 'ai';
 
 /**

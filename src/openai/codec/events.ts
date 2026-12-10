@@ -1,12 +1,3 @@
-/**
- * The OpenAI Responses codec's event union.
- *
- * The union is the Responses API's own stream events, as the SDK declares
- * them. One event of the codec's own joins them: `input`, the Responses input
- * items a client publishes to start a turn or answer a function call, so both
- * directions of a conversation share one codec.
- */
-
 import type { Responses } from 'openai/resources/responses/responses';
 
 /**

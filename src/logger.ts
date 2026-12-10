@@ -165,9 +165,6 @@ export const makeLogger = (options: LoggerOptions): Logger => {
   return new DefaultLogger(logHandler, options.logLevel);
 };
 
-/**
- * A convenient list of log levels as numbers that can be used for easier comparison.
- */
 enum LogLevelNumber {
   Trace = 0,
   Debug = 1,
@@ -177,9 +174,6 @@ enum LogLevelNumber {
   Silent = 5,
 }
 
-/**
- * A mapping of log levels to their numeric equivalents.
- */
 const logLevelNumberMap = new Map<LogLevel, LogLevelNumber>([
   [LogLevel.Trace, LogLevelNumber.Trace],
   [LogLevel.Debug, LogLevelNumber.Debug],
@@ -189,11 +183,9 @@ const logLevelNumberMap = new Map<LogLevel, LogLevelNumber>([
   [LogLevel.Silent, LogLevelNumber.Silent],
 ]);
 
-/**
- * A default logger implementation.
- */
 class DefaultLogger implements Logger {
   private readonly _handler: LogHandler;
+  private readonly _level: LogLevel;
   private readonly _levelNumber: LogLevelNumber;
   private readonly _context?: LogContext;
 
@@ -206,6 +198,7 @@ class DefaultLogger implements Logger {
       throw new Ably.ErrorInfo(`unable to create logger; invalid log level: ${level}`, ErrorCode.InvalidArgument, 400);
     }
 
+    this._level = level;
     this._levelNumber = levelNumber;
   }
 
@@ -230,12 +223,7 @@ class DefaultLogger implements Logger {
   }
 
   withContext(context: LogContext): Logger {
-    // Get the original log level by finding the key in logLevelNumberMap that matches this._levelNumber.
-    // The Error fallback is defensive and unreachable in practice: _levelNumber always originates from the map.
-    const originalLevel =
-      [...logLevelNumberMap.entries()].find(([, value]) => value === this._levelNumber)?.[0] ?? LogLevel.Error;
-
-    return new DefaultLogger(this._handler, originalLevel, this._mergeContext(context));
+    return new DefaultLogger(this._handler, this._level, this._mergeContext(context));
   }
 
   private _write(message: string, level: LogLevel, levelNumber: LogLevelNumber, context?: LogContext): void {

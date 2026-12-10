@@ -1,15 +1,3 @@
-/**
- * The AG-UI agent: AG-UI's own `HttpAgent`, with each run read from the
- * thread's Ably channel instead of the HTTP response.
- *
- * `HttpAgent` posts a run's `RunAgentInput` and reads the run's events back
- * from the response, so a run reaches only the tab that sent it, and only
- * while the request is open. This agent posts the same request, and reads the
- * run from the channel the backend pipes it onto with `agUiAdapter`. It
- * builds no messages: AG-UI's own reducer applies the events to the agent's
- * `messages` and `state`.
- */
-
 import * as Ably from '@ably/pubsub-core';
 import * as AGUI from '@ag-ui/client';
 import * as Rx from 'rxjs';
@@ -45,88 +33,39 @@ export interface AblyAgentOptions extends AGUI.HttpAgentConfig {
   logger?: Logger;
 }
 
-/**
- * The text of the `RUN_ERROR` a run ends with when its request is aborted:
- * `HttpAgent`'s own, for an abort without a message.
- */
 const ABORTED_MESSAGE = 'Request aborted';
 
-/**
- * An event's type as the plain string the codec's rows are keyed by. The
- * events come from the codec, which reads `@ag-ui/core`'s types, while this
- * entry point loads AG-UI's values from `@ag-ui/client`, so the agent
- * compares strings rather than `EventType` members.
- * @param event - The event.
- * @returns Its type.
- */
 const typeOf = (event: AGUI.Event): `${AGUI.Event['type']}` => event.type;
 
-/**
- * The run an event opens.
- * @param event - The event.
- * @returns The `runId` of a `RUN_STARTED`, or `undefined` for any other event.
- */
 const runIdOf = (event: AGUI.Event): string | undefined =>
   typeOf(event) === 'RUN_STARTED' && 'runId' in event ? event.runId : undefined;
 
-/**
- * Whether an event ends a run.
- * @param event - The event.
- * @returns True for `RUN_FINISHED` and `RUN_ERROR`.
- */
 const isRunEnd = (event: AGUI.Event): boolean => {
   const type = typeOf(event);
   return type === 'RUN_FINISHED' || type === 'RUN_ERROR';
 };
 
-/**
- * What one run hands AG-UI: the channel's events from the run's
- * `RUN_STARTED` to its end, and how the reading ends. It ends once.
- */
 class RunStream {
   private readonly _subscriber: Rx.Subscriber<AGUI.BaseEvent>;
   private readonly _logger: Logger;
-  /** The run's `runId`, whose `RUN_STARTED` begins the run. */
   private readonly _runId: string;
   private _inRun = false;
   private _settled = false;
 
-  /**
-   * @param subscriber - AG-UI's subscription to the run's events.
-   * @param logger - The run's logger.
-   * @param runId - The run's `runId`.
-   */
   constructor(subscriber: Rx.Subscriber<AGUI.BaseEvent>, logger: Logger, runId: string) {
     this._subscriber = subscriber;
     this._logger = logger.withContext({ component: 'RunStream' });
     this._runId = runId;
   }
 
-  /**
-   * Whether the events handed on so far stand inside the run.
-   * @returns True from the run's `RUN_STARTED` until its end.
-   */
   get inRun(): boolean {
     return this._inRun;
   }
 
-  /**
-   * Whether the stream has ended.
-   * @returns True once it ended, however it ended.
-   */
   get settled(): boolean {
     return this._settled;
   }
 
-  /**
-   * Hand AG-UI an event that arrived, and end at the run's end. Before the
-   * run only the `RUN_STARTED` that carries its `runId` is taken, which
-   * begins the run: the events before it are another run's, such as a stopped
-   * run still ending. A `RUN_STARTED` inside the run ends the stream with no
-   * end event: the backend runs one run at a time, so the run's backend
-   * stopped without ending it, and its end will never come.
-   * @param event - The event.
-   */
   follow(event: AGUI.Event): void {
     if (this._settled) return;
     const startedRun = runIdOf(event);
@@ -149,11 +88,6 @@ class RunStream {
     }
   }
 
-  /**
-   * End the stream: AG-UI's run completes, or fails with `error`. Ignored
-   * once the stream has ended.
-   * @param error - The failure, if any.
-   */
   end(error?: Ably.ErrorInfo): void {
     if (this._settled) return;
     this._settled = true;
@@ -161,12 +95,6 @@ class RunStream {
     else this._subscriber.error(error);
   }
 
-  /**
-   * End the stream in this tab as `HttpAgent` ends an aborted response: with
-   * `RUN_ERROR` and the code `abort`. The stream is open only before the
-   * run's `RUN_STARTED` or inside the run, where AG-UI takes a `RUN_ERROR`.
-   * Ignored once the stream has ended.
-   */
   stopInTab(): void {
     if (this._settled) return;
     const stopped: AGUI.RunErrorEvent = { type: AGUI.EventType.RUN_ERROR, message: ABORTED_MESSAGE, code: 'abort' };
@@ -175,22 +103,9 @@ class RunStream {
   }
 }
 
-/**
- * AG-UI's check of a run's outgoing input, with the agent's own limit on the
- * entries it walks, as `HttpAgent` calls it. AG-UI 1.0.4 added the limit as
- * the check's second argument; an earlier check takes one argument and
- * ignores a second.
- */
 const enforceOutgoingInput: (input: AGUI.RunAgentInput, options: { maxEntries?: number }) => AGUI.RunAgentInput =
   AGUI.enforceOutgoingInput;
 
-/**
- * The agent's own limit on the entries AG-UI's input check walks, which AG-UI
- * 1.0.4 added as `maxEnforcedEntries`. An agent of an earlier release has
- * none.
- * @param agent - The agent.
- * @returns The limit, or `undefined` for AG-UI's default.
- */
 const maxEntriesOf = (agent: AGUI.HttpAgent): number | undefined => {
   const limit: unknown = Reflect.get(agent, 'maxEnforcedEntries');
   return typeof limit === 'number' ? limit : undefined;
@@ -264,9 +179,6 @@ const maxEntriesOf = (agent: AGUI.HttpAgent): number | undefined => {
  * channel as `channel`.
  */
 export class AblyAgent extends AGUI.HttpAgent {
-  // Set in the constructor and again in clone(): AbstractAgent.clone() builds
-  // the copy with Object.create, so no constructor or field initialiser runs
-  // on it.
   private _channel: Ably.RealtimeChannel;
   private _logger: Logger;
 
@@ -329,16 +241,10 @@ export class AblyAgent extends AGUI.HttpAgent {
       const { threadId, runId } = input;
       const logger = this._logger.withContext({ threadId, runId });
       logger.trace('AblyAgent.run();');
-      // HttpAgent's runAgent() gives each run's request a controller of its
-      // own, which requestInit() reads and abortRun() aborts.
       const request = this.abortController;
-      // Built now, as HttpAgent.run() builds it, so it carries this run's
-      // abort signal. A throw here fails the run.
       const init = this._requestInit(input, logger);
       const stream = new RunStream(subscriber, logger, runId);
       if (request.signal.aborted) {
-        // Its request was aborted before the run started, as through the
-        // caller's own abortController: it ends at once, and reads nothing.
         logger.debug('AblyAgent.run(); the request was aborted before the run started');
         stream.stopInTab();
         return;
@@ -347,8 +253,6 @@ export class AblyAgent extends AGUI.HttpAgent {
       const post = (): void => {
         if (posted) return;
         posted = true;
-        // Not awaited: a backend that runs its agent inside the request holds
-        // it open for the whole run. A failure ends the run through `stream`.
         void this._post(init, stream, logger);
       };
       const read = new ChannelRead({
@@ -372,9 +276,6 @@ export class AblyAgent extends AGUI.HttpAgent {
       request.signal.addEventListener('abort', onAbort, { once: true });
       return () => {
         request.signal.removeEventListener('abort', onAbort);
-        // AG-UI stopped reading before the channel attached, as on
-        // detachActiveRun(). The run still goes out, as HttpAgent's request
-        // already has by then.
         if (!posted && !stream.settled) {
           logger.debug('AblyAgent.run(); posting a run the tab stopped reading before it attached');
           post();
@@ -384,15 +285,6 @@ export class AblyAgent extends AGUI.HttpAgent {
     });
   }
 
-  /**
-   * The request a run posts, as `HttpAgent` builds it: AG-UI's check of the
-   * outgoing input, with the agent's own limit on entries, then
-   * `requestInit()`, with this agent's headers and abort signal.
-   * @param input - The run's input.
-   * @param logger - The run's logger.
-   * @returns The request.
-   * @throws {Ably.ErrorInfo} `InvalidArgument` when AG-UI refuses the input, or it cannot be made into a request.
-   */
   private _requestInit(input: AGUI.RunAgentInput, logger: Logger): RequestInit {
     try {
       return this.requestInit(enforceOutgoingInput(input, { maxEntries: maxEntriesOf(this) }));
@@ -408,17 +300,6 @@ export class AblyAgent extends AGUI.HttpAgent {
     }
   }
 
-  /**
-   * Post a run's request, and read the response to its end without using
-   * it: closing it early would look like the tab leaving, and stop an agent
-   * that runs inside the request. A request that gets no response, or an
-   * answer outside 2xx, fails the run, unless it has already ended in this
-   * tab. Once the backend has accepted the run the channel carries it, so a
-   * response body that breaks later is only logged.
-   * @param init - The request.
-   * @param stream - The run.
-   * @param logger - The run's logger.
-   */
   private async _post(init: RequestInit, stream: RunStream, logger: Logger): Promise<void> {
     let response: Response;
     try {
@@ -443,7 +324,6 @@ export class AblyAgent extends AGUI.HttpAgent {
         ErrorCode.WriteFailed,
         response.status,
       );
-      // A response's body can echo the conversation, so the log carries only its status.
       this._failRun(failure, stream, logger, { status: response.status });
       return;
     }
@@ -458,14 +338,6 @@ export class AblyAgent extends AGUI.HttpAgent {
     }
   }
 
-  /**
-   * Fail a run whose request failed, unless the run has already ended in this
-   * tab.
-   * @param failure - The error.
-   * @param stream - The run.
-   * @param logger - The run's logger.
-   * @param detail - What the log says about the failure.
-   */
   private _failRun(failure: Ably.ErrorInfo, stream: RunStream, logger: Logger, detail: Record<string, unknown>): void {
     if (stream.settled) {
       logger.warn('AblyAgent.run(); the request failed after the run ended in this tab', detail);

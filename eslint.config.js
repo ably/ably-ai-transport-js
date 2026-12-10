@@ -148,7 +148,7 @@ export default [
       '@typescript-eslint/no-unused-vars': ['error'],
       'import-x/no-unresolved': 'off',
       // Pub/Sub declares Message as a class for its static helpers, but a
-      // message is plain data that the codec and transport copy by spreading.
+      // message is plain data that the adapters copy by spreading.
       '@typescript-eslint/no-misused-spread': [
         'error',
         {

@@ -1,4 +1,4 @@
-// The agent adapter's contract, and the factory for an application's own
+// The agent adapter's contract, and the factories for an application's own
 // event format. Each provider entry point has the factory for its own.
 export type {
   AgentAdapter,
@@ -14,6 +14,12 @@ export type {
   PipeResult,
   PipeSource,
   PublishOptions,
+  RelayAdapter,
+  RelayAdapterFactory,
+  RelayAdapterOptions,
+  RelayAdapterResult,
+  RelayEvent,
+  RelayJsonValue,
   SendOptions,
   SendResult,
   WriteEvent,
@@ -21,7 +27,7 @@ export type {
   WriterOptions,
   WrittenEvent,
 } from './core/adapter/index.js';
-export { createAgentAdapter } from './core/adapter/index.js';
+export { createAgentAdapter, createRelayAdapter } from './core/adapter/index.js';
 // eslint-disable-next-line @typescript-eslint/no-deprecated -- the Adaptor names and Published stay exported as deprecated aliases, so code that names them still compiles
 export type { AgentAdaptor, AgentAdaptorOptions, Published } from './core/adapter/index.js';
 // eslint-disable-next-line @typescript-eslint/no-deprecated -- createAgentAdaptor stays exported as a deprecated alias of createAgentAdapter, so code that names it still compiles

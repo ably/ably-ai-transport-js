@@ -3,9 +3,9 @@ import type * as AI from 'ai';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ErrorCode } from '../../../src/errors.js';
-import { LogLevel, makeLogger } from '../../../src/logger.js';
-import { TurnReader } from '../../../src/vercel/chat-transport/turn-reader.js';
-import { TurnStream } from '../../../src/vercel/chat-transport/turn-stream.js';
+import { LogLevel } from '../../../src/logger.js';
+import { TurnReader } from '../../../src/vercel/client/turn-reader.js';
+import { TurnStream } from '../../../src/vercel/client/turn-stream.js';
 import { recordingLogger, silentLogger } from '../../helper/logger.js';
 import { type ChannelFixture, channelWith, gate, paginated } from '../../helper/read-channel.js';
 import { drain, nextMacrotask } from '../../helper/streams.js';
@@ -54,7 +54,8 @@ describe('TurnReader', () => {
   describe('when it opens', () => {
     it('knows a turn that was running before it attached, from its start chunk', async () => {
       const running = first.slice(0, 3);
-      const fixture = channelWith(wireOf(running).stored);
+      const { stored } = await wireOf(running);
+      const fixture = channelWith(stored);
       const reader = readerOn(fixture);
       await reader.ready;
 
@@ -63,7 +64,8 @@ describe('TurnReader', () => {
     });
 
     it('knows the latest turn has ended when its terminal chunk is in history', async () => {
-      const fixture = channelWith(wireOf([...first, ...second]).stored);
+      const { stored } = await wireOf([...first, ...second]);
+      const fixture = channelWith(stored);
       const reader = readerOn(fixture);
       await reader.ready;
 
@@ -192,7 +194,7 @@ describe('TurnReader', () => {
 
   describe('as turns arrive live', () => {
     it('replaces the latest turn on each start chunk and marks it ended on its terminal chunk', async () => {
-      const wire = wireAcross(first, second);
+      const wire = await wireAcross(first, second);
       const fixture = channelWith(wire.stored);
       const reader = readerOn(fixture);
       await reader.ready;
@@ -207,16 +209,16 @@ describe('TurnReader', () => {
       expect(reader.latest?.startSerial).toBe(wire.live[0]?.serial);
     });
 
-    it('passes over a prompt and anything the codec has nothing for', async () => {
+    it('passes over a prompt and a message the Vercel adapter did not publish', async () => {
       const prompt: AI.UIMessage = { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'hi' }] };
-      const wire = wireOf([{ type: 'user-message', message: prompt }, ...first]);
+      const wire = await wireOf([{ type: 'user-message', message: prompt }, ...first]);
       const fixture = channelWith();
       const reader = readerOn(fixture);
       await reader.ready;
       const { stream } = recordingStream();
       reader.waitForNextTurn(stream);
 
-      // CAST: a foreign publish on the shared channel, with no `extras.ai`.
+      // CAST: the application's own publish on the shared channel.
       const foreign = { name: 'cancel', data: {}, serial: 's9999', action: 'message.create' } as Ably.InboundMessage;
       fixture.deliver([wire.live[0], foreign, ...wire.live.slice(1)].filter((m) => m !== undefined));
 
@@ -225,7 +227,7 @@ describe('TurnReader', () => {
 
     it('keeps a prompt published mid-turn out of the turn', async () => {
       const prompt: AI.UIMessage = { id: 'u2', role: 'user', parts: [{ type: 'text', text: 'and?' }] };
-      const wire = wireAcross(first.slice(0, 3), [
+      const wire = await wireAcross(first.slice(0, 3), [
         ...first.slice(3, 4),
         { type: 'user-message', message: prompt },
         ...first.slice(4),
@@ -243,7 +245,7 @@ describe('TurnReader', () => {
 
     it('marks a turn ended when its terminal chunk arrives, even an error', async () => {
       const failing = failedTurn('t1', 'Hel');
-      const wire = wireAcross(failing.slice(0, 3), failing.slice(3));
+      const wire = await wireAcross(failing.slice(0, 3), failing.slice(3));
       const fixture = channelWith(wire.stored);
       const reader = readerOn(fixture);
       await reader.ready;
@@ -256,18 +258,19 @@ describe('TurnReader', () => {
     });
 
     it('warns of a chunk written outside any turn, but not of what the AI SDK writes after an error', async () => {
+      const { live } = await wireOf([...failedTurn('t1', 'Hel'), ...second, { type: 'finish' }]);
       const { logger, messages: warnings } = recordingLogger(LogLevel.Warn);
       const fixture = channelWith();
       const reader = new TurnReader({ channel: fixture.channel, logger });
       await reader.ready;
 
-      fixture.deliver(wireOf([...failedTurn('t1', 'Hel'), ...second, { type: 'finish' }]).live);
+      fixture.deliver(live);
 
       expect(warnings).toEqual(['TurnReader._receive(); passing over a chunk written outside any turn']);
     });
 
-    it('fails the streams reading the turn with MessageDecodeFailed when one of its messages cannot be decoded', async () => {
-      const wire = wireAcross(first.slice(0, 3), first.slice(3));
+    it('fails the streams reading the turn with MessageDecodeFailed when one of its messages is not a chunk', async () => {
+      const wire = await wireAcross(first.slice(0, 3), first.slice(3));
       const fixture = channelWith(wire.stored);
       const reader = readerOn(fixture);
       await reader.ready;
@@ -276,22 +279,42 @@ describe('TurnReader', () => {
       const waiting = recordingStream();
       reader.waitForNextTurn(waiting.stream);
 
-      // CAST: the turn's last message, its data replaced with what its row cannot decode.
+      // CAST: the turn's last message, its data replaced with what is not a chunk.
       fixture.deliver([{ ...wire.live.at(-1), data: 'not an object' } as Ably.InboundMessage]);
 
       await expect(drain(reading.stream.readable)).rejects.toBeErrorInfoWithCode(ErrorCode.MessageDecodeFailed);
       expect(waiting.ends()).toBe(0);
     });
 
-    it('ends no stream when a message that cannot be decoded arrives while no turn runs', async () => {
-      const wire = wireAcross(first, second);
+    it('logs a message it cannot read, and fails the streams reading the turn, when a patch does not append to the stream’s text', async () => {
+      const wire = await wireAcross(first.slice(0, 3), first.slice(3));
+      const { logger, messages: errors } = recordingLogger(LogLevel.Error);
+      const fixture = channelWith(wire.stored);
+      const reader = new TurnReader({ channel: fixture.channel, logger });
+      await reader.ready;
+      const reading = recordingStream();
+      reader.joinLatestTurn(reading.stream);
+      const [appended] = wire.live;
+      if (appended?.action !== 'message.patch') throw new Error('expected the turn’s next delta as a patch');
+
+      fixture.deliver([{ ...appended, patches: { data: [{ op: 'set', path: '/delta', data: 'lo' }] } }]);
+
+      await expect(drain(reading.stream.readable)).rejects.toBeErrorInfo({
+        code: ErrorCode.MessageDecodeFailed,
+        message: `unable to read message; a patch to stream ${String(appended.serial)} does not append to its text`,
+      });
+      expect(errors).toEqual(['TurnReader._take(); unable to read a message']);
+    });
+
+    it('ends no stream when a message it cannot read arrives while no turn runs', async () => {
+      const wire = await wireAcross(first, second);
       const fixture = channelWith(wire.stored);
       const reader = readerOn(fixture);
       await reader.ready;
       const waiting = recordingStream();
       reader.waitForNextTurn(waiting.stream);
 
-      // CAST: a message of the next turn, its data replaced with what its row cannot decode.
+      // CAST: a message of the next turn, its data replaced with what is not a chunk.
       fixture.deliver([{ ...wire.live.at(-1), data: 'not an object' } as Ably.InboundMessage]);
       fixture.deliver(wire.live);
 
@@ -301,7 +324,7 @@ describe('TurnReader', () => {
 
   describe('waitForNextTurn and joinLatestTurn', () => {
     it('starts a waiting stream at the next start chunk and ends it at that turn’s terminal chunk', async () => {
-      const wire = wireOf(first);
+      const wire = await wireOf(first);
       const fixture = channelWith();
       const reader = readerOn(fixture);
       await reader.ready;
@@ -318,7 +341,7 @@ describe('TurnReader', () => {
       const stopped = textTurn('t1', ['Hel', 'lo', ' there'], 'abort');
       // The reader has seen the stopped turn start; its tail and its abort
       // arrive after the stream started waiting, then the next turn begins.
-      const wire = wireAcross(stopped.slice(0, 3), [...stopped.slice(3), ...second]);
+      const wire = await wireAcross(stopped.slice(0, 3), [...stopped.slice(3), ...second]);
       const fixture = channelWith(wire.stored);
       const reader = readerOn(fixture);
       await reader.ready;
@@ -331,7 +354,7 @@ describe('TurnReader', () => {
     });
 
     it('ends a waiting stream on an error that arrives while no turn is running', async () => {
-      const wire = wireAcross(first, [failedToStart]);
+      const wire = await wireAcross(first, [failedToStart]);
       const fixture = channelWith(wire.stored);
       const reader = readerOn(fixture);
       await reader.ready;
@@ -347,7 +370,7 @@ describe('TurnReader', () => {
       const failing = failedTurn('t1', 'Hel');
       // A retry starts waiting once the error has ended the turn, before the
       // chunks that trail it arrive.
-      const wire = wireAcross(failing.slice(0, 4), [
+      const wire = await wireAcross(failing.slice(0, 4), [
         ...failing.slice(4),
         { type: 'abort' },
         { type: 'text-delta', id: 't1', delta: ' late' },
@@ -367,7 +390,7 @@ describe('TurnReader', () => {
 
     it('ends the streams reading a turn when the next one starts before it ended', async () => {
       const dead = first.slice(0, 3);
-      const wire = wireAcross(dead, second);
+      const wire = await wireAcross(dead, second);
       const fixture = channelWith(wire.stored);
       const reader = readerOn(fixture);
       await reader.ready;
@@ -384,7 +407,7 @@ describe('TurnReader', () => {
     });
 
     it('replays the latest turn to a joining stream, then follows it live', async () => {
-      const wire = wireAcross(first.slice(0, 3), first.slice(3));
+      const wire = await wireAcross(first.slice(0, 3), first.slice(3));
       const fixture = channelWith(wire.stored);
       const reader = readerOn(fixture);
       await reader.ready;
@@ -397,7 +420,7 @@ describe('TurnReader', () => {
     });
 
     it('ends a stream at once when the turn it replays has ended, and stops following it', async () => {
-      const wire = wireAcross(first, second);
+      const wire = await wireAcross(first, second);
       const fixture = channelWith(wire.stored);
       const reader = readerOn(fixture);
       await reader.ready;
@@ -419,7 +442,7 @@ describe('TurnReader', () => {
     });
 
     it('stops handing chunks to a stream that was unfollowed', async () => {
-      const wire = wireOf(first);
+      const wire = await wireOf(first);
       const fixture = channelWith();
       const reader = readerOn(fixture);
       await reader.ready;
@@ -466,7 +489,8 @@ describe('TurnReader', () => {
 
     it('pages back to the newest start chunk, across pages', async () => {
       const running = second.slice(0, 3);
-      const fixture = channelWith(wireOf([...first, ...running]).stored, 2);
+      const { stored } = await wireOf([...first, ...running]);
+      const fixture = channelWith(stored, 2);
       const reader = readerOn(fixture);
       await reader.ready;
 
@@ -475,6 +499,7 @@ describe('TurnReader', () => {
     });
 
     it('reads no page past the one that holds the newest start chunk', async () => {
+      const { stored } = await wireOf(first);
       const fixture = channelWith();
       // eslint-disable-next-line @typescript-eslint/require-await -- the mock rejects, as a page the reader must not read would
       const next = vi.fn(async (): Promise<never> => {
@@ -482,7 +507,7 @@ describe('TurnReader', () => {
       });
       // CAST: the reader reads only `items`, `hasNext()` and `next()`.
       const page = {
-        items: wireOf(first).stored.toReversed(),
+        items: stored.toReversed(),
         hasNext: () => true,
         next,
       } as unknown as Ably.PaginatedResult<Ably.InboundMessage>;
@@ -496,7 +521,7 @@ describe('TurnReader', () => {
     });
 
     it('holds what arrives live while history is read, and takes it, in order, once history has been', async () => {
-      const wire = wireAcross(first.slice(0, 3), first.slice(3));
+      const wire = await wireAcross(first.slice(0, 3), first.slice(3));
       const fixture = channelWith();
       const page = Promise.withResolvers<Ably.PaginatedResult<Ably.InboundMessage>>();
       fixture.channel.history.mockReturnValueOnce(page.promise);
@@ -511,24 +536,68 @@ describe('TurnReader', () => {
       expect(reader.latest?.ended).toBe(true);
     });
 
+    it('reads history oldest first from the newest start chunk, a stream’s deltas joined, then carries the stream on live', async () => {
+      const turn = textTurn('t2', ['Hel', 'lo', ' there']);
+      const wire = await wireAcross([...first, ...turn.slice(0, 4)], turn.slice(4));
+      const fixture = channelWith(wire.stored);
+      const reader = readerOn(fixture);
+      await reader.ready;
+
+      expect(reader.latest?.chunks).toEqual([
+        { type: 'start' },
+        { type: 'text-start', id: 't2' },
+        { type: 'text-delta', id: 't2', delta: 'Hello' },
+      ]);
+      expect(fixture.channel.history).toHaveBeenCalledTimes(1);
+
+      fixture.deliver(wire.live);
+
+      expect(reader.latest?.chunks).toEqual([
+        { type: 'start' },
+        { type: 'text-start', id: 't2' },
+        { type: 'text-delta', id: 't2', delta: 'Hello' },
+        ...turn.slice(4),
+      ]);
+    });
+
+    it('drops what it holds from live delivery that history already carried', async () => {
+      const turn = textTurn('t1', ['Hel', 'lo', ' there']);
+      const { live } = await wireOf(turn);
+      const { stored } = await wireOf(turn.slice(0, 4));
+      const fixture = channelWith();
+      const page = Promise.withResolvers<Ably.PaginatedResult<Ably.InboundMessage>>();
+      fixture.channel.history.mockReturnValueOnce(page.promise);
+      const reader = readerOn(fixture);
+      await nextMacrotask();
+
+      // The `lo` patch reached history before the read and arrived live while it ran.
+      fixture.deliver(live.slice(3));
+      page.resolve(paginated([stored.toReversed()]));
+      await reader.ready;
+
+      expect(reader.latest?.chunks).toEqual([
+        { type: 'start' },
+        { type: 'text-start', id: 't1' },
+        { type: 'text-delta', id: 't1', delta: 'Hello' },
+        { type: 'text-delta', id: 't1', delta: ' there' },
+        { type: 'text-end', id: 't1' },
+        { type: 'finish' },
+      ]);
+    });
+
     it('knows no turn when history holds chunks but no start chunk', async () => {
-      const fixture = channelWith(wireOf(first.slice(1)).stored);
+      const { stored } = await wireOf(first.slice(1));
+      const fixture = channelWith(stored);
       const reader = readerOn(fixture);
       await reader.ready;
 
       expect(reader.latest).toBeUndefined();
     });
 
-    it('only logs a message from history that cannot be decoded, and a reply that rejoins goes on without it', async () => {
-      const errors: string[] = [];
-      const logger = makeLogger({
-        logLevel: LogLevel.Error,
-        logHandler: (message: string) => {
-          errors.push(message);
-        },
-      });
-      const wire = wireAcross(first.slice(0, 3), first.slice(3));
-      // The stored text-start message, its data replaced with what its row cannot decode.
+    it('only logs a message from history it cannot read, and a reply that rejoins goes on without it', async () => {
+      const wire = await wireAcross(first.slice(0, 3), first.slice(3));
+      const { logger, messages: errors } = recordingLogger(LogLevel.Error);
+      // The stored text-start message, its data replaced with what is not a chunk.
       const stored = wire.stored.map((message, index) =>
         index === 1 ? { ...message, data: 'not an object' } : message,
       );
@@ -541,7 +610,8 @@ describe('TurnReader', () => {
       fixture.deliver(wire.live);
 
       expect(await drain(stream.readable)).toEqual(first.filter((chunk) => chunk.type !== 'text-start'));
-      expect(errors).toEqual(['DefaultDecoder.decode(); decode failed, delivering the message without an event']);
+      expect(errors).toEqual(['TurnReader._take(); unable to read a message']);
+      expect(stream.reading).toBe(false);
     });
   });
 

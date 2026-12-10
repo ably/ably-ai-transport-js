@@ -3,7 +3,7 @@ import type * as AI from 'ai';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ErrorCode } from '../../../src/errors.js';
-import { isTerminal, TurnStream } from '../../../src/vercel/chat-transport/turn-stream.js';
+import { isTerminal, TurnStream } from '../../../src/vercel/client/turn-stream.js';
 import { drain } from '../../helper/streams.js';
 
 const start: AI.UIMessageChunk = { type: 'start' };

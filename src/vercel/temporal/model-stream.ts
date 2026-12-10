@@ -38,7 +38,7 @@ import { noRowError } from '../../core/codec/define-codec.js';
 import { isRecord } from '../../core/wire.js';
 import { ErrorCode } from '../../errors.js';
 import { errorMessage, stripUndefined } from '../../utils.js';
-import type { VercelCrossMajorChunk } from '../codec/events.js';
+import type { VercelCrossMajorChunk } from '../events.js';
 
 /** The error text a model's `error` part becomes, as the AI SDK's `toUIMessageStream` writes it by default, so a provider's error detail stays off the channel. */
 const MASKED_ERROR = 'An error occurred.';

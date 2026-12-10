@@ -57,14 +57,10 @@ import type {
   VercelEvent,
   VercelUserMessage,
 } from '../src/vercel/index.js';
-import {
-  createChatTransport,
-  vercelAdapter,
-  vercelAdaptor,
-  vercelDecoder,
-  vercelTemporalRelayAdapter,
-} from '../src/vercel/index.js';
-import { createMockChannel } from './helper/legacy-mock-channel.js';
+import * as Vercel from '../src/vercel/index.js';
+import { createChatTransport, vercelAdapter, vercelAdaptor, vercelTemporalRelayAdapter } from '../src/vercel/index.js';
+import { createMockChannel as createLegacyMockChannel } from './helper/legacy-mock-channel.js';
+import { createMockChannel } from './helper/mock-channel.js';
 import type { TestEvent } from './helper/test-events.js';
 
 describe('@ably/ai-transport', () => {
@@ -127,21 +123,23 @@ describe('@ably/ai-transport', () => {
 describe('@ably/ai-transport/vercel', () => {
   it('exports an agent adapter factory', () => {
     const adapter = vercelAdapter(createMockChannel());
-    expect(typeof adapter.send).toBe('function');
-    expect(typeof adapter.pipe).toBe('function');
-    expect(typeof adapter.pipeEach).toBe('function');
-    expect(typeof adapter.newWriter).toBe('function');
-    expect(typeof adapter.adoptWriter).toBe('function');
+    expect(Object.keys(adapter).toSorted()).toEqual(['abort', 'close', 'flush', 'pipe', 'write']);
+    expect(typeof adapter[Symbol.asyncDispose]).toBe('function');
+  });
+
+  it('exports its message name, an agent adapter factory, the Temporal relay adapter factory and the useChat transport', () => {
+    expect(Object.keys(Vercel).toSorted()).toEqual([
+      'VERCEL_MESSAGE_NAME',
+      'createChatTransport',
+      'vercelAdapter',
+      'vercelAdaptor',
+      'vercelTemporalRelayAdapter',
+    ]);
   });
 
   it("exports the relay adapter factory for Temporal's AI SDK plugin", () => {
     // eslint-disable-next-line unicorn/no-null -- the relay passes null when a route starts
-    expect(typeof vercelTemporalRelayAdapter()(createMockChannel(), null).write).toBe('function');
-  });
-
-  it('exports a decoder factory', () => {
-    expect(typeof vercelDecoder().receive).toBe('function');
-    expect(typeof vercelDecoder().decode).toBe('function');
+    expect(typeof vercelTemporalRelayAdapter()(createLegacyMockChannel(), null).write).toBe('function');
   });
 
   it('exports its event types', () => {
@@ -163,7 +161,7 @@ describe('@ably/ai-transport/vercel', () => {
 
 describe('@ably/ai-transport/openai', () => {
   it('exports an agent adapter factory', () => {
-    const adapter = openaiAdapter(createMockChannel());
+    const adapter = openaiAdapter(createLegacyMockChannel());
     expect(typeof adapter.send).toBe('function');
     expect(typeof adapter.pipe).toBe('function');
     expect(typeof adapter.pipeEach).toBe('function');
@@ -185,7 +183,7 @@ describe('@ably/ai-transport/openai', () => {
 
 describe('@ably/ai-transport/ag-ui', () => {
   it('exports an agent adapter factory', () => {
-    const adapter = agUiAdapter(createMockChannel());
+    const adapter = agUiAdapter(createLegacyMockChannel());
     expect(typeof adapter.send).toBe('function');
     expect(typeof adapter.pipe).toBe('function');
     expect(typeof adapter.pipeEach).toBe('function');
@@ -212,7 +210,7 @@ describe('@ably/ai-transport/ag-ui/client', () => {
 
 describe('@ably/ai-transport/anthropic', () => {
   it('exports an agent adapter factory', () => {
-    const adapter = anthropicAdapter(createMockChannel());
+    const adapter = anthropicAdapter(createLegacyMockChannel());
     expect(typeof adapter.send).toBe('function');
     expect(typeof adapter.pipe).toBe('function');
     expect(typeof adapter.pipeEach).toBe('function');

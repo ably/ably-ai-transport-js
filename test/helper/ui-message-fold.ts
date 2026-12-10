@@ -1,4 +1,4 @@
-/** Fold decoded Vercel chunks through the provider's own reducer. */
+/** Fold Vercel chunks read off a channel through the provider's own reducer. */
 
 import * as AI from 'ai';
 
@@ -6,7 +6,7 @@ import * as AI from 'ai';
  * Fold a chunk sequence through the provider's own reducer
  * (`readUIMessageStream`) and return the final message state. The reducer is
  * strict — a delta with no opener, or an end for an id it holds no open part
- * for, throws — so folding through it proves a decoded sequence is one the
+ * for, throws — so folding through it proves a sequence is one the
  * provider's own machinery accepts.
  * @param chunks - The chunks, in wire order.
  * @returns The last message state `readUIMessageStream` yields.

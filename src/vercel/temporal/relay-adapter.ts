@@ -2,8 +2,8 @@ import type * as AI from 'ai';
 
 import type { AgentAdapterOptions, RelayAdapterFactory } from '../../core/adapter/index.js';
 import { createMappedRelayAdapter } from '../../core/adapter/relay-adapter.js';
-import type { VercelEvent } from '../codec/events.js';
 import { createVercelCodec } from '../codec/index.js';
+import type { VercelEvent } from '../events.js';
 import { chunkOfModelStreamPart } from './model-stream.js';
 
 /**

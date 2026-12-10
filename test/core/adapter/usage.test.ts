@@ -8,7 +8,6 @@ import { type ChannelWriter, createAgentAdapter } from '../../../src/core/adapte
 import { withUsageReport } from '../../../src/core/adapter/usage.js';
 import { LogLevel } from '../../../src/logger.js';
 import { openaiAdapter } from '../../../src/openai/index.js';
-import { vercelAdapter } from '../../../src/vercel/index.js';
 import { VERSION } from '../../../src/version.js';
 import { createMockChannel, type MockChannel } from '../../helper/legacy-mock-channel.js';
 import { recordingLogger, silentLogger } from '../../helper/logger.js';
@@ -193,7 +192,6 @@ describe('usage report', () => {
   });
 
   it.each([
-    ['vercelAdapter', 'ai-transport-vercel', async (c: ChannelWriter) => vercelAdapter(c).send({ type: 'start' })],
     [
       'openaiAdapter',
       'ai-transport-openai',

@@ -1,7 +1,9 @@
 import type * as Ably from '@ably/pubsub-core';
 import { describe, expect, it, type Mock, vi } from 'vitest';
 
+import type { ChannelWriter } from '../../../src/core/agent/index.js';
 import { LogLevel } from '../../../src/logger.js';
+import { vercelAdapter } from '../../../src/vercel/index.js';
 import { VERSION } from '../../../src/version.js';
 import { recordingLogger } from '../../helper/logger.js';
 import { createMockChannel, type MockChannel } from '../../helper/mock-channel.js';
@@ -81,6 +83,20 @@ describe('usage report', () => {
     await testAdapter(channel).write({ type: 'note', text: 'n' });
 
     expect(client.request).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports again when another adapter writes through the same client', async () => {
+    const { channel, client } = channelWithClient();
+
+    await testAdapter(channel).write({ type: 'note', text: 'n' });
+    await vercelAdapter(channel).write({ type: 'start' });
+
+    expect(client.options.agents).toEqual({
+      'ai-transport-js': VERSION,
+      'ai-transport-test': undefined,
+      'ai-transport-vercel': undefined,
+    });
+    expect(client.request).toHaveBeenCalledTimes(2);
   });
 
   it('reports when the client carries an older release of the SDK', async () => {
@@ -172,5 +188,16 @@ describe('usage report', () => {
 
     expect(client.request).not.toHaveBeenCalled();
     expect(client.options.agents).toBe('not-an-object');
+  });
+
+  it.each([
+    ['vercelAdapter', 'ai-transport-vercel', async (c: ChannelWriter) => vercelAdapter(c).write({ type: 'start' })],
+  ])('%s reports its own adapter agent', async (_, agent, write) => {
+    const { channel, client } = channelWithClient();
+
+    await write(channel);
+
+    expect(client.options.agents).toEqual({ 'ai-transport-js': VERSION, [agent]: undefined });
+    expect(client.request).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,6 +1,6 @@
 import * as Ably from '@ably/pubsub-core';
 import type * as AI from 'ai';
-import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { ErrorCode } from '../../../src/errors.js';
 import { LogLevel, makeLogger } from '../../../src/logger.js';
@@ -8,6 +8,7 @@ import { type AblyChatTransport, type ChatTransportOptions, createChatTransport 
 import { recordingLogger } from '../../helper/logger.js';
 import { type ChannelFixture, channelWith, gate, paginated } from '../../helper/read-channel.js';
 import { drain, flushMicrotasks, nextMacrotask } from '../../helper/streams.js';
+import type { ChannelWire } from '../../helper/wire.js';
 import { failedToStart, textTurn, wireAcross, wireOf } from './fixtures.js';
 
 type SendMessagesOptions = Parameters<AblyChatTransport['sendMessages']>[0];
@@ -169,17 +170,18 @@ describe('sendMessages', () => {
   });
 
   it('streams the turn that starts after the post, from its start chunk to its terminal chunk', async () => {
+    const { live } = await wireOf(reply);
     const { transport, fixture } = setup();
     const stream = await transport.sendMessages(sendOptions());
 
-    fixture.deliver(wireOf(reply).live);
+    fixture.deliver(live);
 
     expect(await drain(stream)).toEqual(reply);
   });
 
   it('posts at once while the latest turn is still running, and streams the next turn alone', async () => {
     const running = textTurn('t0', ['Old', ' text'], 'abort');
-    const wire = wireAcross(running.slice(0, 3), [...running.slice(3), ...reply]);
+    const wire = await wireAcross(running.slice(0, 3), [...running.slice(3), ...reply]);
     const tail = wire.live.slice(0, running.length - 3);
     const { transport, fixture } = setup(wire.stored);
 
@@ -195,7 +197,7 @@ describe('sendMessages', () => {
   it('mixes the running turn into the next one when the next starts before it has ended', async () => {
     const running = textTurn('t0', ['Old', ' text'], 'abort');
     const late = running.slice(3);
-    const wire = wireAcross(running.slice(0, 3), [...reply.slice(0, 2), ...late]);
+    const wire = await wireAcross(running.slice(0, 3), [...reply.slice(0, 2), ...late]);
     const { transport, fixture } = setup(wire.stored);
     const stream = await transport.sendMessages(sendOptions());
 
@@ -231,21 +233,23 @@ describe('sendMessages', () => {
   });
 
   it('ends the reply on an error the agent publishes before anything else', async () => {
-    const { transport, fixture } = setup(wireOf(textTurn('t0', ['Old'])).stored);
+    const { stored } = await wireOf(textTurn('t0', ['Old']));
+    const { live } = await wireAcross(textTurn('t0', ['Old']), [failedToStart]);
+    const { transport, fixture } = setup(stored);
     const stream = await transport.sendMessages(sendOptions());
 
-    fixture.deliver(wireAcross(textTurn('t0', ['Old']), [failedToStart]).live);
+    fixture.deliver(live);
 
     expect(await drain(stream)).toEqual([failedToStart]);
   });
 
-  it('errors the stream with MessageDecodeFailed when a message of its turn cannot be decoded', async () => {
+  it('errors the stream with MessageDecodeFailed when a message of its turn is not a chunk', async () => {
+    const { live: wire } = await wireOf(reply);
     const { transport, fixture } = setup();
     const stream = await transport.sendMessages(sendOptions());
-    const wire = wireOf(reply).live;
 
     fixture.deliver(wire.slice(0, -1));
-    // CAST: the turn's finish message, its data replaced with what its row cannot decode.
+    // CAST: the turn's finish message, its data replaced with what is not a chunk.
     fixture.deliver([{ ...wire.at(-1), data: 'not an object' } as Ably.InboundMessage]);
 
     await expect(drain(stream)).rejects.toBeErrorInfoWithCode(ErrorCode.MessageDecodeFailed);
@@ -367,12 +371,13 @@ describe('sendMessages', () => {
   });
 
   it('keeps a reply that ended before its request failed', async () => {
+    const { live } = await wireOf(reply);
     const request = Promise.withResolvers<Response>();
     fetchMock.mockReturnValue(request.promise);
     const { transport, fixture } = setup();
     const stream = await transport.sendMessages(sendOptions());
 
-    fixture.deliver(wireOf(reply).live);
+    fixture.deliver(live);
     request.reject(new TypeError('network error'));
     await flushMicrotasks();
 
@@ -393,10 +398,10 @@ describe('sendMessages', () => {
   });
 
   it('ends the stream with OperationCancelled, named AbortError, when stopped mid-reply, and aborts its request', async () => {
+    const { live: wire } = await wireOf(reply);
     const { transport, fixture } = setup();
     const controller = new AbortController();
     const stream = await transport.sendMessages(sendOptions({ abortSignal: controller.signal }));
-    const wire = wireOf(reply).live;
     fixture.deliver(wire.slice(0, 2));
 
     controller.abort();
@@ -409,6 +414,7 @@ describe('sendMessages', () => {
   });
 
   it('rejects with the attach’s own code when the channel cannot be attached, and tries again on the next call', async () => {
+    const { live } = await wireOf(reply);
     const { transport, fixture } = setup();
     fixture.channel.attach.mockRejectedValue(new Ably.ErrorInfo('channel failed', 90000, 400));
 
@@ -419,7 +425,7 @@ describe('sendMessages', () => {
 
     fixture.channel.attach.mockReset();
     const stream = await transport.sendMessages(sendOptions());
-    fixture.deliver(wireOf(reply).live);
+    fixture.deliver(live);
     expect(await drain(stream)).toEqual(reply);
   });
 });
@@ -464,6 +470,7 @@ describe('close', () => {
   });
 
   it('reads the channel again on the next call, once the previous read has let it go', async () => {
+    const { live } = await wireOf(reply);
     const { transport, fixture } = setup();
     await transport.sendMessages(sendOptions());
     const detaching = gate();
@@ -476,13 +483,14 @@ describe('close', () => {
 
     detaching.open();
     const stream = await sending;
-    fixture.deliver(wireOf(reply).live);
+    fixture.deliver(live);
 
     expect(fixture.channel.subscribe).toHaveBeenCalledTimes(2);
     expect(await drain(stream)).toEqual(reply);
   });
 
   it('waits for another transport closing on the same channel before it reads the channel', async () => {
+    const { live } = await wireOf(reply);
     const { transport: previous, fixture } = setup();
     await previous.sendMessages(sendOptions());
     const detaching = gate();
@@ -496,7 +504,7 @@ describe('close', () => {
 
     detaching.open();
     const stream = await sending;
-    fixture.deliver(wireOf(reply).live);
+    fixture.deliver(live);
 
     expect(fixture.channel.subscribe).toHaveBeenCalledTimes(2);
     expect(await drain(stream)).toEqual(reply);
@@ -520,12 +528,13 @@ describe('close', () => {
   });
 
   it('reads the channel again on the next call after it lost continuity, ending a reply still open', async () => {
+    const { live } = await wireOf(reply);
     const { transport, fixture } = setup();
     const open = await transport.sendMessages(sendOptions());
 
     fixture.channel.emitStateChange({ current: 'attached', previous: 'attaching', resumed: false });
     const stream = await transport.sendMessages(sendOptions());
-    fixture.deliver(wireOf(reply).live);
+    fixture.deliver(live);
 
     expect(fixture.channel.subscribe).toHaveBeenCalledTimes(2);
     expect(fixture.channel.history).toHaveBeenCalledTimes(2);
@@ -608,7 +617,10 @@ describe('close', () => {
 
 describe('reconnectToStream', () => {
   /** A turn that started before the transport read the channel, and goes on live. */
-  const running = wireAcross(reply.slice(0, 3), reply.slice(3));
+  let running: ChannelWire;
+  beforeAll(async () => {
+    running = await wireAcross(reply.slice(0, 3), reply.slice(3));
+  });
 
   it('replays the turn running on the channel from its start chunk, then follows it live', async () => {
     const { transport, fixture } = setup(running.stored);
@@ -620,7 +632,8 @@ describe('reconnectToStream', () => {
   });
 
   it('resolves null when the latest turn has finished', async () => {
-    const { transport } = setup(wireOf([...reply, ...textTurn('t2', ['Bye'])]).stored);
+    const { stored } = await wireOf([...reply, ...textTurn('t2', ['Bye'])]);
+    const { transport } = setup(stored);
     expect(await transport.reconnectToStream({ chatId: 'chat-1' })).toBeNull();
   });
 
@@ -630,9 +643,9 @@ describe('reconnectToStream', () => {
   });
 
   it('keeps reading after null, so a later call rejoins a turn that started in between', async () => {
+    const { live: wire } = await wireOf(reply);
     const { transport, fixture } = setup();
     expect(await transport.reconnectToStream({ chatId: 'chat-1' })).toBeNull();
-    const wire = wireOf(reply).live;
     fixture.deliver(wire.slice(0, 3));
 
     const stream = await transport.reconnectToStream({ chatId: 'chat-1' });

@@ -32,7 +32,7 @@ import type * as AI from 'ai';
 import type { Codec, DecodedRow, EventRow } from '../../core/codec/index.js';
 import { defineCodec } from '../../core/codec/index.js';
 import { ErrorCode } from '../../errors.js';
-import type { VercelEvent } from './events.js';
+import type { VercelEvent } from '../events.js';
 
 /** The codec's id. */
 const CODEC_ID = 'vercel-ai-sdk-ui-message';

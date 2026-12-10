@@ -1,0 +1,229 @@
+/**
+ * A simulated Ably wire for adapter tests: write events through an agent
+ * adapter over the mock channel, and turn what the channel recorded into the
+ * inbound messages a live subscriber would receive and the messages history
+ * would hold, as a real channel carries what an adapter writes through Pub/Sub
+ * message streams.
+ */
+
+import type * as Ably from '@ably/pubsub-core';
+
+import type { AgentAdapter, ChannelWriter } from '../../src/core/agent/index.js';
+import { createMockChannel, type MockChannel, type MockWrite } from './mock-channel.js';
+
+/** An agent adapter's factory, as the wire helpers call it: the adapter over a channel. */
+export type AdapterOn<E> = (channel: ChannelWriter) => AgentAdapter<E>;
+
+/**
+ * A fixture serial. Ably's serials sort in publish order, so the number is
+ * padded to a fixed width to sort the same way.
+ * @param n - The position of the write.
+ * @returns The serial.
+ */
+const serialOf = (n: number): string => `s${String(n).padStart(4, '0')}`;
+
+/**
+ * Write events one at a time through a fresh adapter over a mock channel,
+ * then flush it.
+ * @param adapterOn - The adapter's factory.
+ * @param events - The events, in order.
+ * @returns The channel, and the serial each write resolved with.
+ */
+export const writtenThrough = async <E>(
+  adapterOn: AdapterOn<E>,
+  events: E[],
+): Promise<{ channel: MockChannel; serials: (string | undefined)[] }> => {
+  const channel = createMockChannel();
+  const adapter = adapterOn(channel);
+  const serials: (string | undefined)[] = [];
+  for (const event of events) serials.push(await adapter.write(event));
+  await adapter.flush();
+  return { channel, serials };
+};
+
+/**
+ * Builders of the writes the mock channel records for an adapter whose
+ * messages carry `name`, to compare with `channel.writes`.
+ * @param name - The adapter's message name.
+ * @returns `publish(serial, data, extras?)` for an event published whole,
+ * `open(serial, data)` for a stream's first delta opening its message,
+ * `patch(serial, path, text)` for a later delta appending `text` at `path`, and
+ * `close(serial)` for a stream's message being closed.
+ */
+export const writesNamed = (name: string) => ({
+  publish: (serial: string, data: unknown, extras?: unknown) => ({
+    kind: 'publish',
+    serial,
+    message: extras === undefined ? { name, data } : { name, data, extras },
+  }),
+  open: (serial: string, data: unknown) => ({ kind: 'open', serial, message: { name, data } }),
+  patch: (serial: string, path: string, text: string) => ({
+    kind: 'patch',
+    serial,
+    message: { patches: { data: [{ op: 'append', path, data: text }] } },
+  }),
+  close: (serial: string) => ({ kind: 'close', serial }),
+});
+
+/**
+ * The events a subscriber reads off deliveries: a create's or an update's
+ * `data`, and for a patch, the event its message opened with, given the
+ * patch's appended text by `appended`.
+ * @param deliveries - The deliveries, in order.
+ * @param appended - The provider's own reading of a patch: the opening event with `text` set at `path`.
+ * @returns One event per delivery.
+ */
+export const eventsRead = <E>(
+  deliveries: Ably.InboundMessage[],
+  appended: (opener: E, path: string, text: string) => E,
+): E[] => {
+  const opened = new Map<string, E>();
+  return deliveries.map((delivery) => {
+    const serial = delivery.serial ?? '';
+    if (delivery.action !== 'message.patch') {
+      // CAST: the adapter publishes each event as the message data.
+      const event = delivery.data as E;
+      opened.set(serial, event);
+      return event;
+    }
+    const opener = opened.get(serial);
+    const [append] = delivery.patches?.data ?? [];
+    if (opener === undefined || append === undefined) throw new Error('fixture');
+    return appended(opener, append.path ?? '', String(append.data));
+  });
+};
+
+/**
+ * The inbound messages a subscriber receives for what the mock channel
+ * recorded: a `message.create` for each publish and for the message a
+ * stream's first delta opens, then a `message.patch` on that message's
+ * serial, with a fresh version, for each later delta. Serials are numbered
+ * in publish order.
+ * @param writes - What the mock channel recorded, in order.
+ * @returns The inbound messages, in order.
+ */
+export const deliveriesOf = (writes: MockWrite[]): Ably.InboundMessage[] => {
+  const created = new Map<string, { serial: string; name: string | undefined }>();
+  let versions = 0;
+  const messages: Ably.InboundMessage[] = [];
+  for (const write of writes) {
+    if (write.kind === 'publish' || write.kind === 'open') {
+      const serial = serialOf(created.size + 1);
+      created.set(write.serial, { serial, name: write.message.name });
+      // CAST: a fixture inbound message with the fields a subscriber reads.
+      messages.push({
+        ...structuredClone(write.message),
+        action: 'message.create',
+        serial,
+        version: { serial },
+      } as Ably.InboundMessage);
+      continue;
+    }
+    const message = created.get(write.serial);
+    if (write.kind !== 'patch' || message === undefined) continue;
+    versions += 1;
+    // CAST: as above.
+    messages.push({
+      name: message.name,
+      action: 'message.patch',
+      serial: message.serial,
+      version: { serial: `${message.serial}:v${String(versions).padStart(4, '0')}`, sequence: versions },
+      patches: structuredClone(write.message.patches),
+    } as Ably.InboundMessage);
+  }
+  return messages;
+};
+
+/**
+ * What a subscriber receives for events written through an adapter.
+ * @param adapterOn - The adapter's factory.
+ * @param events - The events, in order.
+ * @returns The inbound messages, in order.
+ */
+export const deliveriesThrough = async <E>(adapterOn: AdapterOn<E>, events: E[]): Promise<Ably.InboundMessage[]> => {
+  const { live } = await channelWireAcross(adapterOn, [], events);
+  return live;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+/**
+ * Apply a fixture patch's appends to a message's data.
+ * @param data - The stored data.
+ * @param patch - The `message.patch` delivery.
+ * @returns The data with the appends applied.
+ */
+const patched = (data: unknown, patch: Ably.InboundMessage): unknown => {
+  const next: unknown = structuredClone(data);
+  for (const operation of patch.patches?.data ?? []) {
+    const segments = (operation.path ?? '').split('/').slice(1);
+    const last = segments.pop();
+    let target: unknown = next;
+    for (const segment of segments) target = isRecord(target) ? target[segment] : undefined;
+    if (last === undefined || !isRecord(target)) throw new Error(`no string at ${String(operation.path)}`);
+    target[last] = String(target[last]) + String(operation.data);
+  }
+  return next;
+};
+
+/**
+ * What history holds after a sequence of deliveries: one stored message per
+ * serial, in publish order. A message that was patched is stored whole, every
+ * append applied, as a `message.update` under its last version.
+ * @param deliveries - What a live subscriber received, in order.
+ * @returns The stored messages, oldest first.
+ */
+export const historyOf = (deliveries: Ably.InboundMessage[]): Ably.InboundMessage[] => {
+  const stored = new Map<string, Ably.InboundMessage>();
+  for (const delivery of deliveries) {
+    const serial = delivery.serial ?? '';
+    const previous = stored.get(serial);
+    if (previous === undefined) {
+      stored.set(serial, delivery);
+      continue;
+    }
+    // CAST: `data` is typed `any`; the fixture applies the appends to it.
+    const data: unknown = patched(previous.data as unknown, delivery);
+    stored.set(serial, { ...previous, data, action: 'message.update', version: delivery.version });
+  }
+  return [...stored.values()];
+};
+
+/** Events on a channel: what history stores and what a live subscriber receives. */
+export interface ChannelWire {
+  /** What history holds for the events, oldest first: one stored message per serial, a stream's deltas joined. */
+  stored: Ably.InboundMessage[];
+  /** What a live subscriber receives for the events, in order: a create per message, then a stream's patches. */
+  live: Ably.InboundMessage[];
+}
+
+/**
+ * The wire for events written through one adapter before and after a
+ * subscriber attached: what history holds for those before, and what live
+ * delivery carries for those after, numbered as one run of writes.
+ * @param adapterOn - The adapter's factory.
+ * @param before - The events already on the channel.
+ * @param after - The events written once the subscriber is live.
+ * @returns History for `before`, live delivery for `after`.
+ */
+export const channelWireAcross = async <E>(adapterOn: AdapterOn<E>, before: E[], after: E[]): Promise<ChannelWire> => {
+  const channel = createMockChannel();
+  const adapter = adapterOn(channel);
+  for (const event of before) await adapter.write(event);
+  const earlier = deliveriesOf(channel.writes);
+  for (const event of after) await adapter.write(event);
+  await adapter.close();
+  return { stored: historyOf(earlier), live: deliveriesOf(channel.writes).slice(earlier.length) };
+};
+
+/**
+ * The wire for events written through an adapter, with serials that sort in
+ * publish order.
+ * @param adapterOn - The adapter's factory.
+ * @param events - The events, in order.
+ * @returns What history stores and what live delivery carries.
+ */
+export const channelWireOf = async <E>(adapterOn: AdapterOn<E>, events: E[]): Promise<ChannelWire> => {
+  const live = await deliveriesThrough(adapterOn, events);
+  return { stored: historyOf(live), live };
+};

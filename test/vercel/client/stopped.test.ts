@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { ErrorCode } from '../../../src/errors.js';
-import { stoppedError } from '../../../src/vercel/chat-transport/stopped.js';
+import { stoppedError } from '../../../src/vercel/client/stopped.js';
 
 describe('stoppedError', () => {
   it('is OperationCancelled, named AbortError so useChat reads it as a stop', () => {

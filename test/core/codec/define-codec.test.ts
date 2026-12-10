@@ -13,7 +13,7 @@ import type {
 } from '../../../src/core/codec/index.js';
 import { defineCodec } from '../../../src/core/codec/index.js';
 import { ErrorCode } from '../../../src/errors.js';
-import { deliveriesOf, encodeAll, historyOf } from '../../helper/wire.js';
+import { deliveriesOf, encodeAll, historyOf } from '../../helper/legacy-wire.js';
 
 // ---------------------------------------------------------------------------
 // Fixture: a union discriminated on `type`, with a template member

@@ -5,7 +5,7 @@ import type { Codec } from '../../../src/core/codec/index.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { createVercelCodec } from '../../../src/vercel/codec/index.js';
 import type { VercelEvent } from '../../../src/vercel/index.js';
-import { deliveriesOf, encodeAll, historyOf, roundTrip } from '../../helper/wire.js';
+import { deliveriesOf, encodeAll, historyOf, roundTrip } from '../../helper/legacy-wire.js';
 
 /** The stream `toUIMessageStream` gives for a turn that calls a tool, then answers. */
 const turn: VercelEvent[] = [

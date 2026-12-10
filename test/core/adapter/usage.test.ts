@@ -3,6 +3,7 @@ import { describe, expect, it, type Mock, vi } from 'vitest';
 
 import { type ChannelWriter, createAgentAdapter } from '../../../src/core/adapter/index.js';
 import { LogLevel } from '../../../src/logger.js';
+import { vercelAdapter } from '../../../src/vercel/index.js';
 import { VERSION } from '../../../src/version.js';
 import { recordingLogger } from '../../helper/logger.js';
 import { createMockChannel, type MockChannel } from '../../helper/mock-channel.js';
@@ -83,6 +84,20 @@ describe('usage report', () => {
     await testAdapter(channel).send({ type: 'note', text: 'n' });
 
     expect(client.request).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports again when another adapter writes through the same client', async () => {
+    const { channel, client } = channelWithClient();
+
+    await testAdapter(channel).send({ type: 'note', text: 'n' });
+    await vercelAdapter(channel).send({ type: 'start' });
+
+    expect(client.options.agents).toEqual({
+      'ai-transport-js': VERSION,
+      'ai-transport-test': undefined,
+      'ai-transport-vercel': undefined,
+    });
+    expect(client.request).toHaveBeenCalledTimes(2);
   });
 
   it('reports when the client carries an older release of the SDK', async () => {
@@ -186,6 +201,7 @@ describe('usage report', () => {
       'ai-transport-custom',
       async (c: ChannelWriter) => createAgentAdapter(c, testFormat).send({ type: 'note', text: 'n' }),
     ],
+    ['vercelAdapter', 'ai-transport-vercel', async (c: ChannelWriter) => vercelAdapter(c).send({ type: 'start' })],
   ])('%s reports its own adapter agent', async (_, agent, write) => {
     const { channel, client } = channelWithClient();
 

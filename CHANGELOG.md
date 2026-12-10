@@ -2,6 +2,19 @@
 
 This contains only the most important and/or user-facing changes; for a full changelog, see the commit history.
 
+## [1.3.0](https://github.com/ably/ably-ai-transport-js/tree/1.3.0) (2026-12-10)
+
+[Full Changelog](https://github.com/ably/ably-ai-transport-js/compare/1.2.0...1.3.0)
+
+This release adds `AblyAgent`, a client adapter for AG-UI, which POSTs each run to your backend and reads each run from an Ably channel instead of the HTTP response. Your backend agent streams events to the channel with `agUiAdapter`, and `AblyAgent` decodes them for you with the AG-UI decoder. This lets an AG-UI run outlive its request. A tab whose connection drops for a moment still gets the rest of the run, and a page can follow a run that is in progress when it loads.
+
+This release also adds adapters for the Pub/Sub SDK's Temporal Workflow Streams relay. A Temporal workflow cannot publish to Ably itself, so it publishes its events to a Workflow Stream, and the relay writes them to the channel through the adapter. This lets an agent that runs as a Temporal workflow stream its response to an Ably channel, and a response that a checkpoint or a retry cuts carries on in the same message.
+
+### New Features
+
+- **Read an AG-UI agent's runs from an Ably channel.** `AblyAgent`, from the new `@ably/ai-transport/ag-ui/client` entry point, implements AG-UI's `AbstractAgent`. Create one for each thread with `new AblyAgent({ url, threadId, channel })`. [#394](https://github.com/ably/ably-ai-transport-js/pull/394), [#420](https://github.com/ably/ably-ai-transport-js/pull/420)
+- **Relay a Temporal Workflow Stream to an Ably channel.** `createRelayAdapter(codec)` gives the relay in `@ably/pubsub-server/temporal` an adapter that writes a codec's events. With Temporal's AI SDK plugin, use `vercelTemporalRelayAdapter()` from `@ably/ai-transport/vercel`, which writes the model's stream parts as the chunks `useChat` and `vercelDecoder()` read. [#405](https://github.com/ably/ably-ai-transport-js/pull/405), [#406](https://github.com/ably/ably-ai-transport-js/pull/406)
+
 ## [1.2.0](https://github.com/ably/ably-ai-transport-js/tree/1.2.0) (2026-12-07)
 
 [Full Changelog](https://github.com/ably/ably-ai-transport-js/compare/1.1.0...1.2.0)

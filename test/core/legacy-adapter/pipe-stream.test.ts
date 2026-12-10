@@ -15,6 +15,7 @@ import type { PipeWriter } from '../../../src/core/legacy-adapter/pipe-writer.js
 import { createPipeWriter } from '../../../src/core/legacy-adapter/pipe-writer.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { type Logger, LogLevel, makeLogger } from '../../../src/logger.js';
+import { createMockChannel, type MockChannel } from '../../helper/legacy-mock-channel.js';
 import {
   asyncIterableOf,
   createTestCodec,
@@ -25,7 +26,6 @@ import {
   type TestEvent,
   textEvents,
 } from '../../helper/legacy-test-codec.js';
-import { createMockChannel, type MockChannel } from '../../helper/mock-channel.js';
 import { createSplitCodec, type SplitEvent } from '../../helper/split-codec.js';
 import { flushMicrotasks } from '../../helper/streams.js';
 

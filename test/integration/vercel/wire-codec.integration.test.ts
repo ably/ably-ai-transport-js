@@ -18,7 +18,7 @@ import { uniqueChannelName } from '../../helper/identifier.js';
 import { streamOf } from '../../helper/legacy-test-codec.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
 import { foldWithProviderReducer } from '../../helper/ui-message-fold.js';
-import { createDeliveryRecorder, drainHistory } from '../helpers.js';
+import { createDeliveryRecorder, drainHistory } from '../legacy-helpers.js';
 
 const adapterOn = (name: string): AgentAdapter<VercelEvent> => vercelAdapter(pubsubClient().channels.get(name));
 

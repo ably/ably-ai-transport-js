@@ -57,7 +57,7 @@
     "build:ag-ui": "vite build --config ./src/ag-ui/vite.config.ts --emptyOutDir",
     "build:ag-ui-client": "vite build --config ./src/ag-ui/client/vite.config.ts --emptyOutDir",
     "build:anthropic": "vite build --config ./src/anthropic/vite.config.ts --emptyOutDir",
-    "build:cdn": "vite build --config ./src/vite.cdn.config.ts",
+    "build:cdn": "node -e \"require('fs').rmSync('dist/cdn',{recursive:true,force:true})\" && vite build --config ./src/vercel/client/vite.cdn.config.ts && vite build --config ./src/ag-ui/client/vite.cdn.config.ts",
     "prepare": "pnpm run build",
     "lint": "eslint .",
     "lint:fix": "eslint --fix .; (pnpm run format > /dev/null)",

@@ -5,7 +5,7 @@ import type { Codec } from '../../../src/core/codec/index.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { createOpenAICodec, openai } from '../../../src/openai/codec/index.js';
 import type { OpenAIEvent } from '../../../src/openai/index.js';
-import { deliveriesOf, encodeAll, historyOf, roundTrip } from '../../helper/wire.js';
+import { deliveriesOf, encodeAll, historyOf, roundTrip } from '../../helper/legacy-wire.js';
 import { at, decodedOf, functionCall, message, textResponse, toolCallResponse } from './fixtures.js';
 
 describe('the OpenAI codec', () => {

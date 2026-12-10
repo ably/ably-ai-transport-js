@@ -6,7 +6,7 @@ import type { AnthropicEvent } from '../../../src/anthropic/index.js';
 import type { Codec } from '../../../src/core/codec/index.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { foldWithMessageStream } from '../../helper/anthropic-fold.js';
-import { deliveriesOf, encodeAll, historyOf, roundTrip } from '../../helper/wire.js';
+import { deliveriesOf, encodeAll, historyOf, roundTrip } from '../../helper/legacy-wire.js';
 import { at, citation, emptyText, failedTurn, openedMessage, searchTurn, toolResult, toolTurn } from './fixtures.js';
 
 /**

@@ -7,7 +7,7 @@ import type * as AI from 'ai';
 
 import { createVercelCodec } from '../../../src/vercel/codec/index.js';
 import type { VercelEvent } from '../../../src/vercel/index.js';
-import { type ChannelWire, channelWireAcross, channelWireOf } from '../../helper/wire.js';
+import { type ChannelWire, channelWireAcross, channelWireOf } from '../../helper/legacy-wire.js';
 
 /**
  * A turn as the agent writes it: `start`, one text part streamed in

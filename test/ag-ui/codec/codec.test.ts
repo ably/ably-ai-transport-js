@@ -8,7 +8,7 @@ import { agUiDecoder } from '../../../src/ag-ui/index.js';
 import type { Codec } from '../../../src/core/codec/index.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { foldWithAGUIReducer } from '../../helper/ag-ui-fold.js';
-import { deliveriesOf, encodeAll, historyOf, roundTrip } from '../../helper/wire.js';
+import { deliveriesOf, encodeAll, historyOf, roundTrip } from '../../helper/legacy-wire.js';
 import {
   at,
   chunkRun,

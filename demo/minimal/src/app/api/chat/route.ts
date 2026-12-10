@@ -49,7 +49,7 @@ export async function POST(req: Request) {
   // Ably rolls the appends a connection publishes within 40ms into one
   // delivery; a window of 0 delivers every chunk as its own message.
   const pubsubClient = createRealtimeClient({ key: apiKey, transportParams: { appendRollupWindow: 0 } });
-  const adapter = vercelAdapter(pubsubClient.channels.get(channelName));
+  const channel = pubsubClient.channels.get(channelName);
 
   try {
     const result = streamText({
@@ -57,10 +57,13 @@ export async function POST(req: Request) {
       messages: await convertToModelMessages(messages),
       abortSignal: req.signal,
     });
+    // An adapter writes one stream of events, so the route creates one for
+    // this reply, with the turn's headers on every message it publishes.
     // One Ably operation per chunk: the text streams as appends to one
     // message, and everything else is a publish. A closed browser tab aborts
     // the pipe through the request's signal, and the pipe then rejects
-    // OperationCancelled once it has flushed what it wrote.
+    // OperationCancelled once it has flushed what it wrote. Either way the
+    // pipe closes its adapter before it settles.
     // Each reply needs its own message id on its `start` chunk, or every
     // reply merges into the same message on the page; the AI SDK stamps one
     // only when asked.
@@ -69,7 +72,7 @@ export async function POST(req: Request) {
     // it resolves, so the callback has run by the time the serial is known.
     let reply: UIMessage | undefined;
     try {
-      const { lastPublishSerial } = await adapter.pipe(
+      const { lastPublishSerial } = await vercelAdapter(channel, { headers }).pipe(
         toUIMessageStream({
           stream: result.fullStream,
           originalMessages: messages,
@@ -78,7 +81,7 @@ export async function POST(req: Request) {
             reply = responseMessage;
           },
         }),
-        { signal: req.signal, headers },
+        { signal: req.signal },
       );
       // The reply replaces its placeholder. `lastPublishSerial` is undefined
       // only when the pipe published nothing, and then there is no reply to
@@ -91,9 +94,11 @@ export async function POST(req: Request) {
       // that comes back fills it from what did land on the channel. It
       // published no `finish`, so tell every tab the reply has ended; a reply
       // left open would hold every tab's composer, now and after a reload.
-      // Best effort: the publish may fail for the same reason the pipe did.
+      // The pipe closed its adapter, so the abort goes through a new one
+      // with the same headers. Best effort: the publish may fail for the
+      // same reason the pipe did.
       try {
-        await adapter.send({ type: 'abort' }, { headers });
+        await vercelAdapter(channel, { headers }).write({ type: 'abort' });
       } catch (sendError) {
         console.error('abort publish failed', sendError);
       }

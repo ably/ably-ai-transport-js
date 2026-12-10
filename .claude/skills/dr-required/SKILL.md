@@ -113,7 +113,7 @@ These are YES:
   dependencies.
 - A new public abstraction others will build on, or the removal of one.
 - Moving responsibility between the layers, or adding a layer.
-- A convention written into `.claude/rules/` that every future change is held
+- A convention written into `.claude/rules/` or an `AGENTS.md` that every future change is held
   to, where the convention itself is the choice.
 - A change to the _shape_ of the error taxonomy — which failures a caller can
   distinguish — as opposed to what the codes are called.

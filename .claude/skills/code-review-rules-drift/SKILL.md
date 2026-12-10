@@ -1,6 +1,6 @@
 ---
 name: code-review-rules-drift
-description: Audit whether the .claude/rules/* guidance still matches the code after a change — stale conventions, drifted examples, rules describing removed behaviour, or new conventions the change introduces that a rule should capture. Read-only; produces a conformance report and never edits code or rules.
+description: Audit whether the .claude/rules/* guidance and the AGENTS.md files beside the code still match the code after a change — stale conventions, drifted examples, rules describing removed behaviour, or new conventions the change introduces that a rule should capture. Read-only; produces a conformance report and never edits code or rules.
 license: proprietary
 metadata:
   team: engineering
@@ -11,8 +11,10 @@ allowed-tools: Read, Grep, Glob, Skill, Bash(git diff *), Bash(git status *)
 
 # Code Review: rules drift
 
-Audit whether the `.claude/rules/*` guidance and the rule-related conventions in
-`AGENTS.md` still describe the code accurately after this change.
+Audit whether the `.claude/rules/*` guidance, the rule-related conventions in
+the root `AGENTS.md`, and the `AGENTS.md` files in the directories the change
+touches (and their parents) still describe the code accurately after this
+change.
 
 ## Step 1 — scope & protocol
 
@@ -25,7 +27,8 @@ specifies.
 This is the inverse of `code-review-rules-conformance`: there we ask "does the
 code obey the rules"; here we ask "do the rules still describe the code". A
 change can be perfectly conformant yet leave a rule stale. Read the rule files
-(`.claude/rules/*.md`) and the rules guidance in `AGENTS.md`.
+(`.claude/rules/*.md`), the rules guidance in the root `AGENTS.md`, and every
+nested `AGENTS.md` on the path of a changed file.
 
 ## Step 2 — what to look for
 
@@ -44,6 +47,10 @@ change can be perfectly conformant yet leave a rule stale. Read the rule files
   change that mirrors drift-prone detail (directory trees, exhaustive symbol
   lists, copied signatures) rather than a principle + pointer, against the
   rules-table preamble in AGENTS.md.
+- **Area guidance in `.claude/rules/`** — a rule edit that describes one part
+  of the code base or one of its abstractions. That belongs in the area's
+  module docs or its nested `AGENTS.md`; `.claude/rules/` holds only
+  project-wide policy.
 
 For each finding, name the rule file and the code it has drifted from, and
 suggest principle-level wording rather than a detail that will drift again.

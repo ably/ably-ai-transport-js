@@ -21,8 +21,10 @@ override), the severity scale, and the exact report format. Use
 **concern = `rules conformance`**. Apply the criteria below, then emit the report
 it specifies.
 
-Read every rule file under `.claude/rules/` and the conventions in `AGENTS.md`
-before judging — they are the authority. This concern checks conformance to the
+Read every rule file under `.claude/rules/`, the conventions in the root
+`AGENTS.md`, and every nested `AGENTS.md` on the path of a changed file (such
+as `src/AGENTS.md` for a source change) before judging — they are the
+authority. This concern checks conformance to the
 **project's own** rules; generic logging and correctness hygiene belong to the
 `ably-skills:code-review-logging` and `ably-skills:code-review-correctness`
 concerns.

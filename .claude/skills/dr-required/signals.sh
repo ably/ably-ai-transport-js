@@ -225,7 +225,7 @@ done
 ## A rule file states a convention every future change is held to. Writing one
 ## down is the decision.
 awk '$1 ~ /^[MAD]/ { print $2 }' "$WORK/names" \
-  | grep -E '^(\.claude/rules/.*\.md|AGENTS\.md)$' | while read -r path; do
+  | grep -E '^(\.claude/rules/.*\.md|(.*/)?AGENTS\.md)$' | while read -r path; do
   n=$(sided "$path" | grep -c '^[-+]')
   emit rule-change "$path" "$n changed lines in a file that states a convention"
 done

@@ -36,7 +36,7 @@ function ChatPage() {
   // A load that failed, for the channel it was for, so the page says so rather
   // than staying on connecting….
   const [failed, setFailed] = useState<string>();
-  // Counts the re-inits, so each one mounts a fresh Chat with a fresh decoder.
+  // Counts the re-inits, so each one mounts a fresh Chat with a fresh chunk reader.
   const [generation, setGeneration] = useState(0);
   // Whether a re-init is in flight. The ref stops a second one from starting;
   // the state renders reconnecting… while the Chat is unmounted.
@@ -69,7 +69,7 @@ function ChatPage() {
   }, [channelName]);
 
   // The channel lost continuity, so the Chat unmounts, which unsubscribes its
-  // decoder and closes its open replies, and the page starts again from the
+  // listener and closes its open replies, and the page starts again from the
   // store. Detaching first means the next attach always rewinds: a channel
   // that is still ATTACHED would not reattach for an unchanged serial, since
   // setting equal options does not reattach. The detach is best effort; it

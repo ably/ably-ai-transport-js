@@ -11,7 +11,7 @@
 import type * as AI from 'ai';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { RelayJsonValue } from '../../../src/index.js';
+import type { RelayJsonValue } from '../../../src/core/legacy-adapter/index.js';
 import { vercelDecoder, type VercelEvent, vercelTemporalRelayAdapter } from '../../../src/vercel/index.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';

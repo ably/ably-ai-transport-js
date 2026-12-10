@@ -14,7 +14,7 @@ import { EventType } from '@ag-ui/core';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { agUiAdapter, agUiDecoder } from '../../../src/ag-ui/index.js';
-import type { AgentAdapter } from '../../../src/index.js';
+import type { AgentAdapter } from '../../../src/core/legacy-adapter/index.js';
 import {
   chunkRun,
   decodedOf,

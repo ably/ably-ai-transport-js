@@ -518,6 +518,16 @@ describe('message streams', () => {
       expect(channel.newMessageStream).not.toHaveBeenCalled();
     });
 
+    it('names the error that stopped them, and nothing while they run', async () => {
+      const refusal = channelError();
+      await out.publish(note('one'));
+      expect(out.stopped).toBeUndefined();
+
+      channel.publish.mockRejectedValueOnce(refusal);
+      await rejectionOf(out.publish(note('two')));
+      expect(out.stopped).toBe(refusal);
+    });
+
     it('passes on the capability error the channel threw, under Ably’s own code', async () => {
       const refusal = new Ably.ErrorInfo('operation not permitted with provided capability', 40160, 401);
       channel.publish.mockRejectedValueOnce(refusal);

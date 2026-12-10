@@ -16,7 +16,7 @@ const isDataChunk = (chunk: { type: string }): chunk is { type: `data-${string}`
  * @param chunk - The chunk.
  * @returns The write, which resolves with the serial of the message the chunk landed on and rejects as the message streams' `publish` and `append` do. `undefined`, with nothing written, for a chunk of a type the adapter does not know.
  */
-const writeChunk = (out: EventWrites, chunk: VercelEvent): Promise<string> | undefined => {
+export const writeChunk = (out: EventWrites, chunk: VercelEvent): Promise<string> | undefined => {
   switch (chunk.type) {
     case 'text-start':
     case 'reasoning-start': {

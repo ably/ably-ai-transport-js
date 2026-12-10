@@ -25,4 +25,4 @@ Each part's contract is in its module doc comment or the JSDoc of what it export
 - The message `data` is the provider's event as it is. An adapter changes an event only to keep content that travels in other events from going on the channel a second time, and says so on its factory.
 - An adapter writes nothing under `extras` but the caller's `headers` and the ephemeral flag.
 - A provider's `switch` writes to the writes it is handed and never reads a header. The adapter lays a call's headers over its own before it opens the message streams, so every provider follows one rule.
-- A writer's `write` returns nothing and must refuse an unknown type before it returns, so a provider's `switch` is not async: it returns the write it made, and the message streams make the writes in call order.
+- A writer's `write` returns nothing and must refuse an unknown type before it returns, so a provider's `switch` is not async: it returns the write it made, and the message streams make the writes in call order. A relay adapter's `write` shares the `switch` on the same terms.

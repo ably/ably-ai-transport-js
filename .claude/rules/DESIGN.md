@@ -1,8 +1,8 @@
 # Code design
 
-- **Public API** is exactly what an entry point's `index.ts` re-exports. Adding to it is a promise that only a breaking release can withdraw.
-- **Composition, not inheritance.** No class extends another of the SDK's own. A class extends a dependency's class only where that dependency's API is a class its users extend.
-- **Dependency injection** through constructors or options; no singletons or service locators. Module-level state, where unavoidable, says at its declaration why. Platform globals (`fetch`, timers) are called directly and replaced in tests.
-- **Shape follows use.** A thing a consumer holds is a public interface `Foo` implemented by an internal `DefaultFoo`, created through a factory (`createFoo()`). A part only a factory composes is a plain class or object literal. A framework subclass that users extend is exported as the class itself.
-- **Fields** are `private readonly _name`; public state is exposed through getters typed as the interface.
-- **Classes** hold state, subscriptions or a lifecycle; everything else is a plain function.
+- The public API is whatever an entry point's `index.ts` re-exports, and adding to it is a commitment because removing it later requires a breaking release.
+- Use composition, not inheritance, so no class extends another class from the SDK, except that a class may extend a dependency's class when that dependency's API is a class that its users are expected to extend.
+- Inject dependencies through constructors or options rather than using singletons or service locators, add a comment at the declaration saying why if module-level state is unavoidable, and call platform globals (`fetch`, timers) directly and replace them in tests.
+- Choose the structure based on how the code is used: if a consumer keeps a reference to it, define a public interface `Foo`, implement it with an internal `DefaultFoo`, and create it through a factory (`createFoo()`); if only a factory composes the part, use a plain class or object literal; if users extend a framework subclass, export the class itself.
+- Fields are `private readonly _name`, and public state is exposed through getters typed as the interface.
+- Use a class when the code holds state, subscriptions or a lifecycle, and make everything else a plain function.

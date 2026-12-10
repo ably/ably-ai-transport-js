@@ -121,7 +121,7 @@ report_new_lines() {
 
 # ------------------------------------------------------------------ the checks
 
-## 1. Submodule ref bumps (AGENTS.md, Workflow rules).
+## 1. Submodule ref bumps (AGENTS.md, Submodules).
 ## The parent repo records a submodule as one gitlink path, so this fires on the
 ## ref moving; an edit inside a submodule working tree is invisible here, and
 ## invisible to CI too, which checks submodules out at their pinned ref.
@@ -269,7 +269,7 @@ grep -oE 'ErrorInfo\([^)]*,[[:space:]]*[0-9]{5},[[:space:]]*[0-9]{3}' "$WORK/add
       [ "$status" = "$expected" ] && continue
       site=$(grep -E "${code},[[:space:]]*${status}" "$WORK/added-sdk" 2>/dev/null | head -1 | cut -d: -f1,2)
       finding MAJOR error-status-code "${site:-src/}" \
-        "code $code should carry statusCode $expected, not $status (ERRORS.md, StatusCode derivation)"
+        "code $code should carry statusCode $expected, not $status (ERRORS.md, Type and codes)"
     done
 
 ## 8. Log message format `ClassName.methodName(); <description>` (.claude/rules/LOGGING.md).
@@ -313,7 +313,7 @@ grep -E ':[0-9]+:[[:space:]]*(//|\*|/\*)|\b(it|test|describe)\(' "$WORK/added" \
   | report_new_lines MINOR backward-looking-comment \
     'comment or test description anchors to how the code used to be; COMMENTS.md requires present-tense description of current behaviour'
 
-## 12. Source changes ship with tests (AGENTS.md, Workflow rules).
+## 12. Source changes ship with tests (AGENTS.md, Before presenting a change).
 ## `src/version.ts` is excluded: it holds only the VERSION constant that
 ## `/release` bumps in lockstep with package.json, so a release PR touches it
 ## with nothing to test, every time.
@@ -384,7 +384,7 @@ cut -f1 "$WORK/api-gone" | sort -u | while IFS= read -r path; do
 done
 
 ## 14. The generic layer knows nothing about any codec (src/AGENTS.md).
-## src/AGENTS.md calls this the most important invariant in the codebase. A
+## src/AGENTS.md makes this the first boundary of the source layout. A
 ## generic-layer file that imports a codec directory, or names a codec's wire
 ## type, has broken it.
 grep -E '^src/core/' "$WORK/added" \

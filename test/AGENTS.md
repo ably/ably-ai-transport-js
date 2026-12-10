@@ -1,16 +1,7 @@
 # Tests
 
-An adapter to a provider's client framework is also tested through that framework's own client, so the framework's reducer, stop and resume run against it: the `useChat` transport has a suite that drives it with the AI SDK's `AbstractChat`, beside its per-module suites. The AG-UI agent is AG-UI's own `HttpAgent`, so its suite drives it through AG-UI's own `runAgent()`, `abortRun()` and `connectAgent()`, and AG-UI's event checks and reducer run in every run it reads. An application extends the agent, so the suite extends it too, with a subclass whose `connect()` gives `connectAgent()` its events.
-
-- Mock the channel rather than the Ably SDK; shared mocks live in `test/helper/`. `test/helper/mock-channel.ts` is the channel an adapter writes to: it records publishes, appends and updates. A decoder takes messages, not a channel, so a decoder test hands it fixture messages directly. A client adapter reads the channel it is handed, so its suites get one from `test/helper/read-channel.ts` that serves history and live delivery and moves through its states as ably-js does. `test/helper/test-codec.ts` is a `defineCodec` codec that belongs to no provider.
-- An adapter's backend is replaced at `fetch`: with `vi.stubGlobal`, undone in `afterEach`, for the `useChat` transport, and through `HttpAgent`'s own `fetch` option for the AG-UI agent.
-- A codec suite round-trips through `test/helper/wire.ts`, which turns what the codec encoded into the inbound messages a subscriber would receive, with the serial bookkeeping the pipe writer does on a real channel, and decodes them back through a fresh decoder core on each call, since a codec holds no state of its own. A client adapter's suites build what its channel carries with the same file's `channelWireOf`, and `channelWireAcross` where the channel holds history, whose serials sort in publish order as Ably's do, since the `useChat` transport and the decoder's version guard compare serials.
-
-`test/core/adapter/agent-adapter.test.ts` composes the real test codec with the real adapter against the mock channel, and `test/core/decoder/decoder.test.ts` decodes what the test codec encoded, so both codec boundaries are guarded in the fast tier as well.
-
-**Do not assert the AI SDK's internal accounting.** Callback call-counts, log
-output and similar implementation details move between AI SDK releases,
-including within a single major through patch bumps. Assert the property that
-matters to this SDK (a stream is consumed, a message lands, ordering holds) and
-let their bookkeeping vary. A test that pins an exact count is testing their
-code and will break on an upgrade that changed nothing here.
+- A codec suite round-trips through `helper/wire.ts`, which reproduces what a subscriber receives from a real channel. A client adapter's suites build their channel's contents with its `channelWireOf` / `channelWireAcross`, so serials sort as Ably's do.
+- A decoder test hands the decoder fixture messages; it needs no channel.
+- A client adapter is also tested through its framework's own client, so the framework's reducer, stop and resume run against it: `AbstractChat` stands in for `useChat`, and the AG-UI agent runs through AG-UI's own `runAgent()`, `abortRun()` and `connectAgent()`, extended by a subclass as applications extend it.
+- Replace a backend at `fetch`: `vi.stubGlobal` for the `useChat` transport, `HttpAgent`'s `fetch` option for the AG-UI agent.
+- Don't assert the AI SDK's internal accounting (callback counts, logs); it moves between patch releases. Assert what matters here. A test of a behaviour some supported `ai` releases lack detects it and skips.

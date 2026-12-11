@@ -40,7 +40,7 @@ import type * as AI from 'ai';
 
 import { isContinuityLost, watchOnceAttached } from '../../core/client/continuity.js';
 import type { Logger } from '../../logger.js';
-import { errorMessage, wrapReadError } from '../../utils.js';
+import { errorMessage, settled, wrapReadError } from '../../utils.js';
 import { VERCEL_MESSAGE_NAME } from '../events.js';
 import { ChunkReader } from './chunk-reader.js';
 import { CLOSED, stoppedError } from './stopped.js';
@@ -174,9 +174,7 @@ export class TurnReader {
     // had already fired, must not leave a failed open as an unhandled
     // rejection. The same promise still rejects for a caller that awaits it,
     // and `_start` has logged a failure.
-    this.ready.catch(() => {
-      /* rejects for a caller that awaits it; logged in _start */
-    });
+    void settled(this.ready);
   }
 
   /**

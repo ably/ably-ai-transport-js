@@ -1,10 +1,12 @@
 'use client';
 
-import type { Delivery } from '@ably/ai-transport';
-import { type VercelEvent, vercelAdapter, vercelDecoder } from '@ably/ai-transport/vercel';
+import { vercelAdapter } from '@ably/ai-transport/vercel';
+import type { InboundMessage } from '@ably/pubsub-device';
 import { useChannelStateListener, usePubSubClient } from '@ably/pubsub-device/react';
 import { readUIMessageStream, type UIMessage, type UIMessageChunk } from 'ai';
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import { createChunkReader, type Delivery } from './chunks';
 
 /** What `/api/messages` returns: the stored conversation, and the serial the channel rewinds to. */
 export interface StoredConversation {
@@ -17,8 +19,6 @@ const textOf = (message: UIMessage): string =>
     .filter((part) => part.type === 'text')
     .map((part) => part.text)
     .join('');
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
 /**
  * Call `enqueue` or `close` on a reply's stream. The AI SDK's reducer cancels
@@ -35,20 +35,6 @@ const callReply = (call: () => void): void => {
   }
 };
 
-/**
- * The `requestId` header the publishing call attached, read off the raw Ably
- * message. The client stamps it on its prompt and the route on the reply and
- * any abort, so every message of a turn carries the prompt's id.
- * @param message - The delivered Ably message.
- * @returns The request id, or `undefined` for a message without one.
- */
-const requestIdOf = (message: Delivery<VercelEvent>['message']): string | undefined => {
-  const extras: unknown = message.extras;
-  if (!isRecord(extras) || !isRecord(extras.headers)) return undefined;
-  const { requestId } = extras.headers;
-  return typeof requestId === 'string' ? requestId : undefined;
-};
-
 /** What the page passes to {@link Chat}. */
 interface ChatProps {
   channelName: string;
@@ -60,7 +46,7 @@ interface ChatProps {
 
 export function Chat({ channelName, stored, onDiscontinuity }: ChatProps) {
   const [messages, setMessages] = useState<UIMessage[]>(stored);
-  const [deliveries, setDeliveries] = useState<Delivery<VercelEvent>[]>([]);
+  const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const [tab, setTab] = useState<'chat' | 'wire'>('chat');
   const [input, setInput] = useState('');
   // Why the last send did not go through, shown in the header until the next send.
@@ -140,10 +126,11 @@ export function Chat({ channelName, stored, onDiscontinuity }: ChatProps) {
 
 
   const apply = useCallback(
-    (delivery: Delivery<VercelEvent>) => {
-      // The second tab shows every delivery as the pair the handler received.
+    (delivery: Delivery) => {
+      // The second tab shows every delivery: the Ably message, and the event
+      // and request id the page read from it.
       setDeliveries((prev) => [...prev, delivery]);
-      const { event, message } = delivery;
+      const { event, requestId } = delivery;
       if (event === undefined) return;
       // The user's own message comes back as an ordinary channel delivery, so
       // every tab, this one included, shows it from the same source.
@@ -151,7 +138,7 @@ export function Chat({ channelName, stored, onDiscontinuity }: ChatProps) {
         upsert(event.message);
         return;
       }
-      const from = requestIdOf(message) ?? '';
+      const from = requestId ?? '';
       if (event.type === 'start') {
         // Reserve the reply's place in the list now. The reducer yields its
         // first state asynchronously, and a replayed batch would otherwise
@@ -181,26 +168,30 @@ export function Chat({ channelName, stored, onDiscontinuity }: ChatProps) {
 
   // The page mounted the channel to rewind to the stored serial, so this one
   // subscription delivers, in channel order, everything after the turns the
-  // server stored, then live messages. One decoder sees all of it, so a
-  // message is decoded once and a stream's first delivery, a full-content
-  // update, reduces the appends after it to their new text. A decoder is
-  // built per run: a run that is torn down and started again (a Strict Mode
-  // remount, Fast Refresh) must not reuse one that has already seen the
-  // messages. Rewind applies only when the channel attaches, so a re-run on a
+  // server stored, then live messages. One chunk reader sees all of it, so a
+  // stream's first delivery, whole or already patched, is followed by the
+  // patches after it, each read as its new text. A reader is built per run:
+  // a run that is torn down and started again (a Strict Mode remount, Fast
+  // Refresh) must not reuse one that already holds the messages. Rewind
+  // applies only when the channel attaches, so a re-run on a
   // channel that is still attached replays nothing and misses what arrived
   // while it was unsubscribed. Teardown closes the reply streams still open
   // and clears the wire tab, so a re-run starts from what it receives.
   useEffect(() => {
-    const decoder = vercelDecoder();
-    decoder.onEvent(apply);
-    decoder.onError((error) => {
-      console.error('decode failed', error);
-    });
+    const read = createChunkReader();
+    const listener = (message: InboundMessage): void => {
+      try {
+        apply(read(message));
+      } catch (error) {
+        // A patch that does not apply to the message the page holds.
+        console.error('read failed', error);
+      }
+    };
     // ChannelProvider turns off the Pub/Sub SDK's attach on subscribe, so the effect
     // attaches the channel itself. The listener goes on first, so the
     // messages the rewind delivers on attach reach it.
     const start = async (): Promise<void> => {
-      await channel.subscribe(decoder.receive);
+      await channel.subscribe(listener);
       await channel.attach();
     };
     start().catch((error: unknown) => {
@@ -210,7 +201,7 @@ export function Chat({ channelName, stored, onDiscontinuity }: ChatProps) {
     });
     const open = replies.current;
     return () => {
-      channel.unsubscribe(decoder.receive);
+      channel.unsubscribe(listener);
       for (const controller of open.values()) callReply(() => controller.close());
       open.clear();
       setStreaming(false);
@@ -320,7 +311,7 @@ export function Chat({ channelName, stored, onDiscontinuity }: ChatProps) {
       ) : (
         <>
           <div className="toolbar">
-            <span>Every delivery the decoder gave the page, as its decoded event and the Ably message it came from.</span>
+            <span>Every message the channel delivered, with the event and request id the page read from it.</span>
             <button
               type="button"
               onClick={copyAll}

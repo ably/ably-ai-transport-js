@@ -5,7 +5,7 @@
 
 import type * as AI from 'ai';
 
-import { createVercelCodec } from '../../../src/vercel/codec/index.js';
+import { vercelAdapter } from '../../../src/vercel/adapter.js';
 import type { VercelEvent } from '../../../src/vercel/index.js';
 import { type ChannelWire, channelWireAcross, channelWireOf } from '../../helper/wire.js';
 
@@ -49,12 +49,13 @@ export const failedTurn = (id: string, delta: string): AI.UIMessageChunk[] => [
 export const failedToStart: AI.UIMessageChunk = { type: 'error', errorText: 'the agent failed to start' };
 
 /**
- * The wire for a run of events written with `pipe` or `send`, encoded with
- * the Vercel codec, with serials that sort in publish order.
+ * The wire for a run of events written through the Vercel
+ * adapter, with serials that sort in publish order.
  * @param events - The events, in order: an agent's chunks, or a prompt.
  * @returns What history stores and what live delivery carries.
  */
-export const wireOf = (events: VercelEvent[]): ChannelWire => channelWireOf(createVercelCodec(), events);
+export const wireOf = async (events: VercelEvent[]): Promise<ChannelWire> =>
+  channelWireOf((channel) => vercelAdapter(channel), events);
 
 /**
  * The wire for events written before and after a subscriber attached: what
@@ -64,5 +65,5 @@ export const wireOf = (events: VercelEvent[]): ChannelWire => channelWireOf(crea
  * @param after - The events written once the subscriber is live.
  * @returns History for `before`, live delivery for `after`.
  */
-export const wireAcross = (before: VercelEvent[], after: VercelEvent[]): ChannelWire =>
-  channelWireAcross(createVercelCodec(), before, after);
+export const wireAcross = async (before: VercelEvent[], after: VercelEvent[]): Promise<ChannelWire> =>
+  channelWireAcross((channel) => vercelAdapter(channel), before, after);

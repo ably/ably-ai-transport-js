@@ -1,65 +1,86 @@
 /**
- * A small codec for adapter and decoder tests: one streamed type, a discrete type, a
- * type that does not publish and does not decode to an event, and one that
- * replaces a stream's content. It belongs to no provider, so what a test
+ * A small provider for adapter tests: one streamed type with the events that
+ * start and end it, a discrete type, a type published ephemeral and a type
+ * kept off the channel. It belongs to no real provider, so what a test
  * asserts is the adapter's behaviour and nothing else.
  */
 
-import type { Codec } from '../../src/core/codec/index.js';
-import { defineCodec } from '../../src/core/codec/index.js';
+import { createProviderAdapter } from '../../src/core/adapter/agent-adapter.js';
+import type { AgentAdapter, AgentAdapterOptions, ChannelWriter } from '../../src/core/adapter/index.js';
+import type { EventWrites } from '../../src/core/adapter/message-streams.js';
 
-/** The test codec's events. */
+/** The test events. */
 export type TestEvent =
   | { type: 'text-start'; id: string }
   | { type: 'text-delta'; id: string; delta: string }
   | { type: 'text-end'; id: string }
-  | { type: 'text-replace'; id: string; text: string }
   | { type: 'note'; text: string }
+  | { type: 'progress'; done: number }
   | { type: 'ping' };
 
-const asString = (value: unknown): string => (typeof value === 'string' ? value : '');
+/** The name of every message the test adapter publishes. */
+export const TEST_MESSAGE_NAME = 'test-events';
 
-const idOf = (fields: Record<string, unknown> = {}): string => asString(fields.id);
+/** What a test adapter takes beside an adapter's options. */
+export interface TestAdapterOptions extends AgentAdapterOptions {
+  /** The name of every message it publishes, the test message name by default. */
+  name?: string;
+}
+
+const writeEvent = (out: EventWrites, event: TestEvent): Promise<string | undefined> | undefined => {
+  const type: string = event.type;
+  switch (event.type) {
+    case 'text-start': {
+      return out.publish(event, { starts: event.id });
+    }
+    case 'text-delta': {
+      return out.append(event.id, event, '/delta', event.delta);
+    }
+    case 'text-end': {
+      return out.publish(event, { ends: event.id });
+    }
+    case 'progress': {
+      return out.publish(event, { ephemeral: true });
+    }
+    case 'ping': {
+      return out.skip(type);
+    }
+    case 'note': {
+      return out.publish(event);
+    }
+    default: {
+      event satisfies never;
+      return undefined;
+    }
+  }
+};
 
 /**
- * Build the test codec.
- * @param id - The codec's id, for a test that needs a second codec on one channel.
- * @returns The codec.
+ * An adapter over the test events, written as each provider writes its own:
+ * `text-start` starts its id's stream afresh, `text-delta` streams under the
+ * id at `/delta`, `text-end` ends it, `progress` is ephemeral, `ping` stays
+ * off the channel.
+ * @param channel - The channel to write to.
+ * @param options - The adapter's options, and optionally its message name.
+ * @returns The adapter.
  */
-export const createTestCodec = (id = 'test-codec'): Codec<TestEvent> =>
-  defineCodec({
-    id,
-    typeOf: (e: TestEvent) => e.type,
-    events: {
-      'text-start': {
-        encode: (e) => ({ fields: { id: e.id }, starts: e.id }),
-        decode: ({ fields }) => ({ type: 'text-start', id: idOf(fields) }),
-      },
-      'text-delta': {
-        // The first delta of a stream publishes the message the rest append to.
-        encode: (e) => ({ data: e.delta, fields: { id: e.id }, append: e.id }),
-        decode: ({ data, fields }) => ({ type: 'text-delta', id: idOf(fields), delta: asString(data) }),
-      },
-      'text-end': {
-        encode: (e) => ({ fields: { id: e.id }, ends: e.id }),
-        decode: ({ fields }) => ({ type: 'text-end', id: idOf(fields) }),
-      },
-      'text-replace': {
-        encode: (e) => ({ data: e.text, fields: { id: e.id }, update: e.id }),
-        decode: ({ data, fields }) => ({ type: 'text-replace', id: idOf(fields), text: asString(data) }),
-      },
-      note: {
-        encode: (e) => ({ data: e.text }),
-        decode: ({ data }) => ({ type: 'note', text: asString(data) }),
-      },
-      ping: {
-        // eslint-disable-next-line unicorn/no-useless-undefined -- a row that does not publish returns undefined
-        encode: () => undefined,
-        // eslint-disable-next-line unicorn/no-useless-undefined -- a row that does not decode to an event returns undefined
-        decode: () => undefined,
-      },
-    },
-  });
+export const testAdapter = (channel: ChannelWriter, options: TestAdapterOptions = {}): AgentAdapter<TestEvent> =>
+  createProviderAdapter(channel, options.name ?? TEST_MESSAGE_NAME, 'ai-transport-test', writeEvent, options);
+
+/**
+ * The stream a test delta belongs to, as a client adapter tells an event reader.
+ * @param event - The event.
+ * @returns The stream and the field of its text, or `undefined`.
+ */
+export const testStreamOf = (event: TestEvent): { key: string; field: string } | undefined =>
+  event.type === 'text-delta' ? { key: event.id, field: 'delta' } : undefined;
+
+/**
+ * The stream a test event ends, as a client adapter tells an event reader.
+ * @param event - The event.
+ * @returns The stream's key, or `undefined`.
+ */
+export const testEndOf = (event: TestEvent): string | undefined => (event.type === 'text-end' ? event.id : undefined);
 
 /**
  * The events of one streamed text: a start, one delta per fragment, an end.
@@ -147,3 +168,28 @@ export const erroringIterableOf = <E>(events: E[], error: Error): AsyncIterable<
     };
   },
 });
+
+/**
+ * A source that yields `events`, then fires `controller` and never settles, so
+ * a pipe reads everything before the cancel reaches it.
+ * @param controller - The controller to abort once the events are read.
+ * @param events - The events to yield first.
+ * @returns The source.
+ */
+export const abortingAfter = <E>(controller: AbortController, ...events: E[]): AsyncIterable<E> => {
+  let seen = 0;
+  return {
+    [Symbol.asyncIterator]: () => ({
+      next: async () => {
+        if (seen < events.length) {
+          const value = events[seen];
+          seen += 1;
+          // CAST: the index is bounded by the length check above.
+          return { done: false, value: value as E };
+        }
+        controller.abort();
+        return neverSettles();
+      },
+    }),
+  };
+};

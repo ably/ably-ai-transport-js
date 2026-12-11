@@ -9,53 +9,45 @@
 
 import type * as Ably from '@ably/pubsub-core';
 
-import type { Decoder, Delivery } from '../../src/index.js';
-
-/**
- * A buffered, predicate-awaitable view of a decoder's deliveries.
- * @template E - The codec's event union.
- */
-export interface DeliveryRecorder<E> {
-  /** Every delivery recorded so far, in delivery order. */
-  readonly deliveries: Delivery<E>[];
-  /** The decoded events, in delivery order, with undefined ones left out. */
-  events: () => E[];
-  /** Record one delivery, settling any predicate it satisfies. Pass to `decoder.onEvent`. */
-  record: (delivery: Delivery<E>) => void;
+/** A buffered, predicate-awaitable view of the messages a subscriber receives. */
+export interface MessageRecorder {
+  /** Every message recorded so far, in delivery order. */
+  readonly messages: Ably.InboundMessage[];
+  /** Record one message, settling any predicate it satisfies. Pass to `channel.subscribe`. */
+  record: (message: Ably.InboundMessage) => void;
   /**
-   * Resolve once `predicate` holds over the recorded deliveries. Checked
+   * Resolve once `predicate` holds over the recorded messages. Checked
    * immediately, then again on each delivery, so one that already arrived
    * resolves without waiting.
    * @param predicate - The condition to wait for.
    * @returns Resolves when the predicate holds.
    */
-  waitFor: (predicate: (deliveries: Delivery<E>[]) => boolean) => Promise<void>;
+  waitFor: (predicate: (messages: Ably.InboundMessage[]) => boolean) => Promise<void>;
 }
 
 /**
- * Create a {@link DeliveryRecorder}.
- * @returns A recorder to hand to `decoder.onEvent`.
+ * Create a {@link MessageRecorder}.
+ * @returns A recorder whose `record` is a subscribe listener.
  */
-export const createDeliveryRecorder = <E>(): DeliveryRecorder<E> => {
-  const deliveries: Delivery<E>[] = [];
-  const waiters: { predicate: (deliveries: Delivery<E>[]) => boolean; resolve: () => void }[] = [];
+export const createMessageRecorder = (): MessageRecorder => {
+  const messages: Ably.InboundMessage[] = [];
+  const waiters: { predicate: (messages: Ably.InboundMessage[]) => boolean; resolve: () => void }[] = [];
 
   return {
-    deliveries,
-    events: () => deliveries.map((d) => d.event).filter((e): e is E => e !== undefined),
-    record: (delivery) => {
-      deliveries.push(delivery);
+    messages,
+    record: (message) => {
+      messages.push(message);
       // Settle back-to-front so removing a satisfied waiter cannot skip one.
       for (let i = waiters.length - 1; i >= 0; i--) {
         const waiter = waiters[i];
-        if (waiter?.predicate(deliveries)) {
+        if (waiter?.predicate(messages)) {
           waiters.splice(i, 1);
           waiter.resolve();
         }
       }
     },
     waitFor: async (predicate) => {
-      if (predicate(deliveries)) return;
+      if (predicate(messages)) return;
       await new Promise<void>((resolve) => {
         waiters.push({ predicate, resolve });
       });
@@ -83,20 +75,14 @@ export const controlledStream = <E>(): { source: ReadableStream<E>; push: (event
 };
 
 /**
- * Every message on the channel up to its attach point, decoded through
- * `decoder`, oldest first. History pages arrive newest first, and the decoder
- * takes them in that order, which is the order it is built for; the
- * deliveries are reversed into channel order afterwards. Attaches the channel.
+ * Every message on the channel up to its attach point, oldest first. History
+ * pages arrive newest first and are reversed into channel order. Attaches the
+ * channel.
  * @param channel - The channel to read.
- * @param decoder - The decoder, one per channel.
  * @param limit - Messages per page.
- * @returns The deliveries, oldest first.
+ * @returns The messages, oldest first.
  */
-export const drainHistory = async <E>(
-  channel: Ably.RealtimeChannel,
-  decoder: Decoder<E>,
-  limit = 50,
-): Promise<Delivery<E>[]> => {
+export const drainHistory = async (channel: Ably.RealtimeChannel, limit = 50): Promise<Ably.InboundMessage[]> => {
   await channel.attach();
   const newestFirst: Ably.InboundMessage[] = [];
   let page = await channel.history({ untilAttach: true, limit });
@@ -107,56 +93,33 @@ export const drainHistory = async <E>(
     page = next;
     newestFirst.push(...page.items);
   }
-  return newestFirst
-    .map((message) => decoder.decode(message))
-    .toReversed()
-    .flat();
+  return newestFirst.toReversed();
 };
 
-/**
- * Wrap one of the target's members, binding every other one so the real
- * object keeps its `this`.
- * @param target - The object being proxied.
- * @param property - The member being read.
- * @param receiver - The proxy.
- * @returns The bound member.
- */
-const boundMember = (target: object, property: string | symbol, receiver: unknown): unknown => {
-  // CAST: the target's own members, bound so ably-js internals keep `this`.
-  const value = Reflect.get(target, property, receiver) as unknown;
-  return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
-};
+/** The channel method every Pub/Sub message stream sends its writes through, an ably-js internal. */
+interface StreamWrites {
+  sendUpdate: (message: Ably.Message, action: string, ...rest: unknown[]) => Promise<unknown>;
+}
 
 /**
- * A client whose channels' first `appendMessage` rejects, for the
- * append-repair scenario. Every other call goes to the real client and its
- * real channel.
- * @param client - The real client.
+ * Make the first patch a message stream on `channel` sends fail, so the
+ * stream repairs its message with one update. A message stream writes through
+ * the channel's internal `sendUpdate`, which is the narrowest point that fails
+ * one patch while leaving the stream's own handling of the failure real.
+ * Every other write goes to the real channel.
+ * @param channel - The real channel, which the adapter then writes to.
  * @param error - The rejection to inject.
- * @returns The wrapped client.
  */
-export const failingFirstAppend = (client: Ably.PubSubRealtimeClient, error: Error): Ably.PubSubRealtimeClient => {
+export const failFirstPatch = (channel: Ably.RealtimeChannel, error: Error): void => {
+  // CAST: `sendUpdate` is an ably-js internal that the public channel type does not name.
+  const internal = channel as unknown as StreamWrites;
+  const real = internal.sendUpdate.bind(channel);
   let injected = false;
-  const wrapChannel = (channel: Ably.RealtimeChannel): Ably.RealtimeChannel =>
-    new Proxy(channel, {
-      get: (target, property, receiver) => {
-        if (property === 'appendMessage' && !injected) {
-          injected = true;
-          // eslint-disable-next-line @typescript-eslint/promise-function-async -- a rejected promise stands in for the real call
-          return (): Promise<never> => Promise.reject(error);
-        }
-        return boundMember(target, property, receiver);
-      },
-    });
-  return new Proxy(client, {
-    get: (target, property, receiver) => {
-      if (property === 'channels') {
-        return {
-          get: (name: string, options?: Ably.ChannelOptions): Ably.RealtimeChannel =>
-            wrapChannel(target.channels.get(name, options)),
-        };
-      }
-      return boundMember(target, property, receiver);
-    },
-  });
+  internal.sendUpdate = async (message, action, ...rest) => {
+    if (action === 'message.patch' && !injected) {
+      injected = true;
+      throw error;
+    }
+    return real(message, action, ...rest);
+  };
 };

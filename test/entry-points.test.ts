@@ -11,9 +11,11 @@
  * export fails the typecheck. The runtime assertions keep the cases live under
  * `pnpm test`.
  *
- * The codec assertion is an exact key set rather than a deny-list. A codec
- * exposes encode, decode, its id and its name and nothing else; anything more
- * means message assembly moved back inside the SDK, which is the boundary this
+ * Each entry point's values are asserted as an exact key set rather than a
+ * deny-list. No entry point exports a value that reads the channel: an
+ * application reads each message's `data` and applies patches with its
+ * Pub/Sub client, so a decoder or a projection exported here would mean
+ * message assembly moved back inside the SDK, which is the boundary this
  * design exists to hold.
  *
  * These import the source barrel, not the package specifier, so they run
@@ -24,29 +26,27 @@
 import type * as Ably from '@ably/pubsub-core';
 import * as AGUIClient from '@ag-ui/client';
 import type * as AGUI from '@ag-ui/core';
+import { EventType } from '@ag-ui/core';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import type { AblyAgentOptions } from '../src/ag-ui/client/index.js';
 import { AblyAgent } from '../src/ag-ui/client/index.js';
-import { agUiAdapter, agUiAdaptor, agUiDecoder } from '../src/ag-ui/index.js';
-import type { AnthropicEvent, AnthropicInput, AnthropicStreamEvent } from '../src/anthropic/index.js';
-import { anthropicAdapter, anthropicAdaptor, anthropicDecoder } from '../src/anthropic/index.js';
+import * as AgUi from '../src/ag-ui/index.js';
+import { agUiAdapter, agUiAdaptor } from '../src/ag-ui/index.js';
+import type {
+  AnthropicErrorEvent,
+  AnthropicEvent,
+  AnthropicInput,
+  AnthropicStreamEvent,
+} from '../src/anthropic/index.js';
+import * as Anthropic from '../src/anthropic/index.js';
+import { anthropicAdapter, anthropicAdaptor } from '../src/anthropic/index.js';
 import type {
   AgentAdapter,
   AgentAdapterOptions,
   AgentAdaptor,
   AgentAdaptorOptions,
   ChannelWriter,
-  Codec,
-  DecodedRow,
-  Decoder,
-  DecoderOptions,
-  DefineCodecConfig,
-  Delivery,
-  EncodedMessage,
-  EncodedRow,
-  EventRow,
-  EventRows,
   EventWriter,
   EventWriterResult,
   HeaderPrimitive,
@@ -58,38 +58,23 @@ import type {
   PipeOptions,
   PipeResult,
   PipeSource,
-  Published,
   RelayAdapter,
   RelayAdapterFactory,
+  RelayAdapterOptions,
   RelayAdapterResult,
   RelayEvent,
   RelayJsonValue,
-  RowEvent,
-  RowEventType,
-  RowMessage,
   SendOptions,
   SendResult,
-  Stripped,
   WriterHandoff,
   WriterOptions,
   WrittenEvent,
 } from '../src/index.js';
-import {
-  consoleLogger,
-  createAgentAdapter,
-  createAgentAdaptor,
-  createDecoder,
-  createRelayAdapter,
-  defineCodec,
-  ErrorCode,
-  errorInfoIs,
-  EventEmitter,
-  LogLevel,
-  makeLogger,
-  stripUndefined,
-} from '../src/index.js';
+import * as Root from '../src/index.js';
+import { consoleLogger, ErrorCode, errorInfoIs, LogLevel, makeLogger } from '../src/index.js';
 import type { OpenAIEvent, OpenAIInput, OpenAIStreamEvent } from '../src/openai/index.js';
-import { openaiAdapter, openaiAdaptor, openaiDecoder } from '../src/openai/index.js';
+import * as OpenAI from '../src/openai/index.js';
+import { openaiAdapter, openaiAdaptor } from '../src/openai/index.js';
 import type {
   AblyChatTransport,
   ChatTransportOptions,
@@ -97,63 +82,60 @@ import type {
   VercelEvent,
   VercelUserMessage,
 } from '../src/vercel/index.js';
-import {
-  createChatTransport,
-  vercelAdapter,
-  vercelAdaptor,
-  vercelDecoder,
-  vercelTemporalRelayAdapter,
-} from '../src/vercel/index.js';
+import * as Vercel from '../src/vercel/index.js';
+import { createChatTransport, vercelAdapter, vercelAdaptor, vercelTemporalRelayAdapter } from '../src/vercel/index.js';
 import { createMockChannel } from './helper/mock-channel.js';
-import { createTestCodec, type TestEvent } from './helper/test-codec.js';
-
-/** The only keys a built codec may carry. */
-const CODEC_KEYS = ['decode', 'encode', 'id', 'name'];
+import type { TestEvent } from './helper/test-codec.js';
 
 describe('@ably/ai-transport', () => {
-  it('exports the agent adapter factory', () => {
-    expect(typeof createAgentAdapter).toBe('function');
-    expectTypeOf<AgentAdapter<TestEvent>>().toHaveProperty('pipeEach');
-    expectTypeOf<AgentAdapter<TestEvent>>().toHaveProperty('newWriter');
-    expectTypeOf<AgentAdapter<TestEvent>>().toHaveProperty('adoptWriter');
-    expectTypeOf<EventWriter<TestEvent>>().toHaveProperty('close');
+  it('exports the agent adapter’s contract, with the factories left to the provider entry points', () => {
+    expectTypeOf<AgentAdapter<TestEvent>['send']>().toEqualTypeOf<
+      (event: TestEvent, options?: SendOptions) => Promise<SendResult>
+    >();
+    expectTypeOf<AgentAdapter<TestEvent>>().toHaveProperty('pipe');
+    expectTypeOf<AgentAdapter<TestEvent>['pipeEach']>().returns.toEqualTypeOf<AsyncIterable<WrittenEvent<TestEvent>>>();
+    expectTypeOf<AgentAdapter<TestEvent>['newWriter']>().toEqualTypeOf<
+      (options?: WriterOptions) => EventWriter<TestEvent>
+    >();
+    expectTypeOf<AgentAdapter<TestEvent>['adoptWriter']>().toEqualTypeOf<
+      (handoff: WriterHandoff, options?: WriterOptions) => EventWriter<TestEvent>
+    >();
+    expectTypeOf<EventWriter<TestEvent>['write']>().toEqualTypeOf<(event: TestEvent) => void>();
     expectTypeOf<EventWriter<TestEvent>>().toHaveProperty('flush');
+    expectTypeOf<EventWriter<TestEvent>>().toHaveProperty('close');
+    expectTypeOf<EventWriter<TestEvent>>().toHaveProperty('abort');
+    expectTypeOf<EventWriter<TestEvent>>().toExtend<AsyncDisposable>();
     expectTypeOf<EventWriterResult>().toHaveProperty('serial');
     expectTypeOf<EventWriterResult>().toHaveProperty('handoff');
     expectTypeOf<WriterHandoff>().toHaveProperty('streams');
-    expectTypeOf<WriterOptions>().toHaveProperty('headers');
     expectTypeOf<AgentAdapterOptions>().toHaveProperty('headers');
-    expectTypeOf<WrittenEvent<TestEvent>>().toHaveProperty('serial');
-    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the test is that the deprecated name is still exported, as the same type
-    expectTypeOf<Published<TestEvent>>().toEqualTypeOf<WrittenEvent<TestEvent>>();
   });
 
-  it('exports the relay adapter factory and its types', () => {
-    // eslint-disable-next-line unicorn/no-null -- the relay passes null when a route starts
-    const adapter = createRelayAdapter(createTestCodec())(createMockChannel(), null);
-    expect(typeof adapter.write).toBe('function');
-    expect(typeof adapter.flush).toBe('function');
-    expect(typeof adapter.close).toBe('function');
-    expect(typeof adapter.abort).toBe('function');
-    expectTypeOf(createRelayAdapter<TestEvent>).returns.toEqualTypeOf<RelayAdapterFactory<TestEvent>>();
+  it('exports the relay adapter’s contract, with the factories left to the provider entry points', () => {
     expectTypeOf<RelayAdapterFactory<TestEvent>>().returns.toEqualTypeOf<RelayAdapter<TestEvent>>();
+    expectTypeOf<RelayAdapterFactory<TestEvent>>().parameters.toEqualTypeOf<
+      [channel: ChannelWriter, handoff: RelayJsonValue | null]
+    >();
+    expectTypeOf<RelayAdapter<TestEvent>['write']>().toEqualTypeOf<(event: RelayEvent<TestEvent>) => void>();
+    expectTypeOf<RelayAdapter<TestEvent>['flush']>().returns.resolves.toEqualTypeOf<RelayAdapterResult>();
+    expectTypeOf<RelayAdapter<TestEvent>['close']>().returns.resolves.toEqualTypeOf<RelayAdapterResult>();
+    expectTypeOf<RelayAdapter<TestEvent>['abort']>().toEqualTypeOf<() => void>();
     expectTypeOf<RelayEvent<TestEvent>>().toHaveProperty('data');
     expectTypeOf<RelayAdapterResult['handoff']>().toEqualTypeOf<RelayJsonValue | null>();
+    expectTypeOf<RelayAdapterOptions>().toEqualTypeOf<Omit<AgentAdapterOptions, 'handoff'>>();
   });
 
-  it('exports the codec builder and the decoder', () => {
-    expect(typeof defineCodec).toBe('function');
-    expect(typeof createDecoder).toBe('function');
+  it('exports the errors and logger as its only values', () => {
+    expect(Object.keys(Root).toSorted()).toEqual([
+      'ErrorCode',
+      'LogLevel',
+      'consoleLogger',
+      'errorInfoIs',
+      'makeLogger',
+    ]);
   });
 
-  it('builds a codec that carries encode, decode, its id and its name and nothing else', () => {
-    const codec = createTestCodec();
-    expect(Object.keys(codec).toSorted()).toEqual(CODEC_KEYS);
-  });
-
-  it('exports the utilities, emitter, errors and logger', () => {
-    expect(typeof stripUndefined).toBe('function');
-    expect(typeof EventEmitter).toBe('function');
+  it('exports the errors and logger', () => {
     expect(typeof ErrorCode.InvalidArgument).toBe('number');
     expect(typeof errorInfoIs).toBe('function');
     expect(typeof makeLogger).toBe('function');
@@ -162,32 +144,17 @@ describe('@ably/ai-transport', () => {
   });
 
   it('exports the public types', () => {
-    expectTypeOf<SendResult>().toHaveProperty('serial');
-    expectTypeOf<SendOptions>().toHaveProperty('headers');
     expectTypeOf<MessageHeaders>().not.toBeNever();
     expectTypeOf<PipeOptions>().toHaveProperty('signal');
+    expectTypeOf<PipeOptions>().toHaveProperty('headers');
+    expectTypeOf<SendOptions>().toHaveProperty('headers');
+    expectTypeOf<WriterOptions>().toHaveProperty('headers');
     expectTypeOf<PipeResult>().toHaveProperty('lastPublishSerial');
     expectTypeOf<PipeSource<TestEvent>>().not.toBeNever();
-    expectTypeOf<ChannelWriter>().toHaveProperty('appendMessage');
-    expectTypeOf<Codec<TestEvent>>().toHaveProperty('decode');
-    expectTypeOf<Codec<TestEvent>['encode']>().returns.toEqualTypeOf<EncodedMessage[]>();
-    expectTypeOf<Codec<TestEvent>['decode']>().returns.toEqualTypeOf<TestEvent[]>();
-    expectTypeOf<EncodedMessage>().toHaveProperty('message');
-    expectTypeOf<Delivery<TestEvent>>().toHaveProperty('message');
-    expectTypeOf<Decoder<TestEvent>>().toHaveProperty('receive');
-    expectTypeOf<Decoder<TestEvent>['decode']>().returns.toEqualTypeOf<Delivery<TestEvent>[]>();
-    expectTypeOf<DecoderOptions>().toHaveProperty('logger');
-    expectTypeOf<DefineCodecConfig<TestEvent, TestEvent['type']>>().toHaveProperty('events');
-    expectTypeOf<EventRows<TestEvent, TestEvent['type']>>().toHaveProperty('note');
-    expectTypeOf<EventRow<TestEvent, 'note'>>().toHaveProperty('encode');
-    expectTypeOf<RowEvent<TestEvent, 'note'>>().toEqualTypeOf<{ type: 'note'; text: string }>();
-    expectTypeOf<RowEventType<'data-*'>>().toEqualTypeOf<`data-${string}`>();
-    expectTypeOf<RowMessage>().toHaveProperty('fields');
-    expectTypeOf<RowMessage>().toHaveProperty('headers');
+    expectTypeOf<ChannelWriter>().toHaveProperty('publish');
+    expectTypeOf<ChannelWriter>().toHaveProperty('newMessageStream');
+    expectTypeOf<ChannelWriter>().toHaveProperty('adoptMessageStream');
     expectTypeOf<HeaderPrimitive>().toEqualTypeOf<string | number | boolean | null>();
-    expectTypeOf<EncodedRow>().toHaveProperty('publish');
-    expectTypeOf<DecodedRow>().toHaveProperty('type');
-    expectTypeOf<Stripped<{ a: string | undefined }>>().not.toBeNever();
     expectTypeOf<Logger>().toHaveProperty('withContext');
     expectTypeOf<LoggerOptions>().toHaveProperty('logLevel');
     expectTypeOf<LogHandler>().toBeFunction();
@@ -208,13 +175,20 @@ describe('@ably/ai-transport/vercel', () => {
 
   it("exports the relay adapter factory for Temporal's AI SDK plugin", () => {
     expectTypeOf(vercelTemporalRelayAdapter).returns.toEqualTypeOf<RelayAdapterFactory<VercelEvent | Uint8Array>>();
+    expectTypeOf(vercelTemporalRelayAdapter).parameter(0).toEqualTypeOf<RelayAdapterOptions | undefined>();
     // eslint-disable-next-line unicorn/no-null -- the relay passes null when a route starts
-    expect(typeof vercelTemporalRelayAdapter()(createMockChannel(), null).write).toBe('function');
+    const adapter = vercelTemporalRelayAdapter()(createMockChannel(), null);
+    expect(Object.keys(adapter).toSorted()).toEqual(['abort', 'close', 'flush', 'write']);
   });
 
-  it('exports a decoder factory', () => {
-    expect(typeof vercelDecoder().receive).toBe('function');
-    expect(typeof vercelDecoder().decode).toBe('function');
+  it('exports its message name, an agent adapter factory, the Temporal relay adapter factory and the useChat transport', () => {
+    expect(Object.keys(Vercel).toSorted()).toEqual([
+      'VERCEL_MESSAGE_NAME',
+      'createChatTransport',
+      'vercelAdapter',
+      'vercelAdaptor',
+      'vercelTemporalRelayAdapter',
+    ]);
   });
 
   it('exports its event types', () => {
@@ -244,9 +218,8 @@ describe('@ably/ai-transport/openai', () => {
     expect(typeof adapter.adoptWriter).toBe('function');
   });
 
-  it('exports a decoder factory', () => {
-    expect(typeof openaiDecoder().receive).toBe('function');
-    expect(typeof openaiDecoder().decode).toBe('function');
+  it('exports its message name and an agent adapter factory', () => {
+    expect(Object.keys(OpenAI).toSorted()).toEqual(['OPENAI_MESSAGE_NAME', 'openaiAdapter', 'openaiAdaptor']);
   });
 
   it('exports its event types', () => {
@@ -266,14 +239,12 @@ describe('@ably/ai-transport/ag-ui', () => {
     expect(typeof adapter.adoptWriter).toBe('function');
   });
 
-  it('exports a decoder factory', () => {
-    expect(typeof agUiDecoder().receive).toBe('function');
-    expect(typeof agUiDecoder().decode).toBe('function');
+  it('exports its message name and an agent adapter factory', () => {
+    expect(Object.keys(AgUi).toSorted()).toEqual(['AG_UI_MESSAGE_NAME', 'agUiAdapter', 'agUiAdaptor']);
   });
 
   it('carries AG-UI’s event union', () => {
     expectTypeOf(agUiAdapter(createMockChannel())).toEqualTypeOf<AgentAdapter<AGUI.Event>>();
-    expectTypeOf(agUiDecoder()).toEqualTypeOf<Decoder<AGUI.Event>>();
   });
 });
 
@@ -298,22 +269,25 @@ describe('@ably/ai-transport/anthropic', () => {
     expect(typeof adapter.adoptWriter).toBe('function');
   });
 
-  it('exports a decoder factory', () => {
-    expect(typeof anthropicDecoder().receive).toBe('function');
-    expect(typeof anthropicDecoder().decode).toBe('function');
+  it('exports its message name and an agent adapter factory', () => {
+    expect(Object.keys(Anthropic).toSorted()).toEqual([
+      'ANTHROPIC_MESSAGE_NAME',
+      'anthropicAdapter',
+      'anthropicAdaptor',
+    ]);
   });
 
   it('exports its event types', () => {
     expectTypeOf<AnthropicEvent>().toHaveProperty('type');
     expectTypeOf<AnthropicInput>().toHaveProperty('messages');
     expectTypeOf<AnthropicStreamEvent>().toHaveProperty('type');
+    expectTypeOf<AnthropicErrorEvent>().toHaveProperty('error');
   });
 });
 
 /* eslint-disable @typescript-eslint/no-deprecated -- these cases check that the deprecated Adaptor names are still exported */
 describe('the deprecated Adaptor names', () => {
   it('are the same values as the Adapter names', () => {
-    expect(createAgentAdaptor).toBe(createAgentAdapter);
     expect(vercelAdaptor).toBe(vercelAdapter);
     expect(openaiAdaptor).toBe(openaiAdapter);
     expect(agUiAdaptor).toBe(agUiAdapter);
@@ -321,7 +295,6 @@ describe('the deprecated Adaptor names', () => {
   });
 
   it('have the same types as the Adapter names', () => {
-    expectTypeOf(createAgentAdaptor).toEqualTypeOf(createAgentAdapter);
     expectTypeOf(vercelAdaptor).toEqualTypeOf(vercelAdapter);
     expectTypeOf(openaiAdaptor).toEqualTypeOf(openaiAdapter);
     expectTypeOf(agUiAdaptor).toEqualTypeOf(agUiAdapter);
@@ -333,8 +306,8 @@ describe('the deprecated Adaptor names', () => {
   it('create an adapter that publishes', async () => {
     const channel = createMockChannel();
     const options: AgentAdaptorOptions = { headers: { source: 'test' } };
-    const adapter: AgentAdaptor<TestEvent> = createAgentAdaptor(channel, createTestCodec(), options);
-    await adapter.send({ type: 'note', text: 'hello' });
+    const adapter: AgentAdaptor<AGUI.Event> = agUiAdaptor(channel, options);
+    await adapter.send({ type: EventType.CUSTOM, name: 'note', value: 'hello' });
     expect(channel.publishCalls).toHaveLength(1);
   });
 });

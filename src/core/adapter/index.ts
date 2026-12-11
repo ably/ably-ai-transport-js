@@ -1,24 +1,26 @@
 export type {
   AgentAdapter,
   AgentAdapterOptions,
+  EventWriter,
+  EventWriterResult,
   PipeOptions,
+  PipeResult,
+  PipeSource,
   SendOptions,
   SendResult,
+  WriterHandoff,
   WriterOptions,
+  WrittenEvent,
 } from './agent-adapter.js';
-export { createAgentAdapter } from './agent-adapter.js';
-// eslint-disable-next-line @typescript-eslint/no-deprecated -- the Adaptor names stay exported as deprecated aliases of the Adapter names, so code that names them still compiles and runs
-export { type AgentAdaptor, type AgentAdaptorOptions, createAgentAdaptor } from './agent-adapter.js';
-// eslint-disable-next-line @typescript-eslint/no-deprecated -- Published stays exported as a deprecated alias of WrittenEvent, so code that names it still compiles
-export type { EventWriter, EventWriterResult, Published, WriterHandoff, WrittenEvent } from './event-writer.js';
-export type { MessageHeaders } from './headers.js';
-export type { ChannelWriter } from './message-stream.js';
-export type { PipeResult, PipeSource } from './pipe-stream.js';
+// eslint-disable-next-line @typescript-eslint/no-deprecated -- the Adaptor names and Published stay exported as deprecated aliases, so code that names them still compiles
+export type { AgentAdaptor, AgentAdaptorOptions, Published } from './agent-adapter.js';
+export type { ChannelWriter } from './channel-writer.js';
+export type { HeaderPrimitive, MessageHeaders } from './headers.js';
 export type {
   RelayAdapter,
   RelayAdapterFactory,
+  RelayAdapterOptions,
   RelayAdapterResult,
   RelayEvent,
   RelayJsonValue,
 } from './relay-adapter.js';
-export { createRelayAdapter } from './relay-adapter.js';

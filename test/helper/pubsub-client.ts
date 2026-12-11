@@ -12,9 +12,10 @@ const baseOptions = (options?: Ably.ClientOptions): Ably.ClientOptions => {
   merged.endpoint = merged.endpoint ?? testEndpoint();
   merged.key = merged.key ?? ablyApiKey();
   merged.useBinaryProtocol = merged.useBinaryProtocol ?? false;
-  // Ably rolls appends published within a window (40ms by default) into one
-  // delivery. The suites assert one delivery per append, so publishers here
-  // turn the rollup off.
+  // Ably rolls the appends and patches a connection publishes to one message
+  // within a window (40ms by default) into one delivery, with their appended
+  // text joined. The suites assert one `message.patch` per delta, so
+  // publishers here turn the rollup off.
   merged.transportParams = merged.transportParams ?? { appendRollupWindow: 0 };
   merged.logHandler =
     merged.logHandler ??

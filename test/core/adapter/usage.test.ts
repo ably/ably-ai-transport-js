@@ -4,16 +4,15 @@ import { describe, expect, it, type Mock, vi } from 'vitest';
 
 import { agUiAdapter } from '../../../src/ag-ui/index.js';
 import { anthropicAdapter } from '../../../src/anthropic/index.js';
-import { type ChannelWriter, createAgentAdapter } from '../../../src/core/adapter/index.js';
-import { withUsageReport } from '../../../src/core/adapter/usage.js';
+import type { ChannelWriter } from '../../../src/core/adapter/index.js';
 import { LogLevel } from '../../../src/logger.js';
 import { openaiAdapter } from '../../../src/openai/index.js';
 import { vercelAdapter } from '../../../src/vercel/index.js';
 import { VERSION } from '../../../src/version.js';
-import { recordingLogger, silentLogger } from '../../helper/logger.js';
+import { recordingLogger } from '../../helper/logger.js';
 import { createMockChannel, type MockChannel } from '../../helper/mock-channel.js';
 import { flushMicrotasks } from '../../helper/streams.js';
-import { createTestCodec, streamOf, textEvents } from '../../helper/test-codec.js';
+import { streamOf, testAdapter, type TestEvent, textEvents } from '../../helper/test-codec.js';
 
 /** The fields of a `request()` response the usage report reads. */
 type TimeResponse = Pick<Ably.HttpPaginatedResponse, 'success' | 'statusCode' | 'errorCode' | 'errorMessage'>;
@@ -42,12 +41,11 @@ const channelWithClient = (
 describe('usage report', () => {
   it('adds the agents to the client and sends one time request on the first write', async () => {
     const { channel, client } = channelWithClient();
-    const adapter = createAgentAdapter(channel, createTestCodec());
 
-    await adapter.pipe(streamOf(...textEvents('a', 'x', 'y')));
-    await adapter.send({ type: 'note', text: 'n' });
+    await testAdapter(channel).pipe(streamOf(...textEvents('a', 'x', 'y')));
+    await testAdapter(channel).send({ type: 'note', text: 'n' });
 
-    expect(client.options.agents).toEqual({ 'ai-transport-js': VERSION, 'ai-transport-custom': undefined });
+    expect(client.options.agents).toEqual({ 'ai-transport-js': VERSION, 'ai-transport-test': undefined });
     expect(client.request).toHaveBeenCalledTimes(1);
   });
 
@@ -56,7 +54,7 @@ describe('usage report', () => {
     const time = vi.fn();
     Object.assign(client, { time });
 
-    await createAgentAdapter(channel, createTestCodec()).send({ type: 'note', text: 'n' });
+    await testAdapter(channel).send({ type: 'note', text: 'n' });
 
     expect(client.request).toHaveBeenCalledWith('get', '/time', expect.any(Number));
     expect(time).not.toHaveBeenCalled();
@@ -64,9 +62,7 @@ describe('usage report', () => {
 
   it('sends nothing before the first write', () => {
     const { channel, client } = channelWithClient();
-    const adapter = createAgentAdapter(channel, createTestCodec());
-
-    adapter.newWriter();
+    testAdapter(channel);
 
     expect(client.request).not.toHaveBeenCalled();
     expect(client.options.agents).toBeUndefined();
@@ -75,21 +71,21 @@ describe('usage report', () => {
   it('keeps the agents the client already has', async () => {
     const { channel, client } = channelWithClient({ 'ably-pubsub-server': undefined, 'my-app': '2.0.0' });
 
-    await createAgentAdapter(channel, createTestCodec()).send({ type: 'note', text: 'n' });
+    await testAdapter(channel).send({ type: 'note', text: 'n' });
 
     expect(client.options.agents).toEqual({
       'ably-pubsub-server': undefined,
       'my-app': '2.0.0',
       'ai-transport-js': VERSION,
-      'ai-transport-custom': undefined,
+      'ai-transport-test': undefined,
     });
   });
 
   it('sends no second time request for a client that already carries the agents', async () => {
     const { channel, client } = channelWithClient();
 
-    await createAgentAdapter(channel, createTestCodec()).send({ type: 'note', text: 'n' });
-    await createAgentAdapter(channel, createTestCodec()).send({ type: 'note', text: 'n' });
+    await testAdapter(channel).send({ type: 'note', text: 'n' });
+    await testAdapter(channel).send({ type: 'note', text: 'n' });
 
     expect(client.request).toHaveBeenCalledTimes(1);
   });
@@ -97,56 +93,67 @@ describe('usage report', () => {
   it('reports again when another adapter writes through the same client', async () => {
     const { channel, client } = channelWithClient();
 
-    await createAgentAdapter(channel, createTestCodec()).send({ type: 'note', text: 'n' });
-    await withUsageReport(channel, 'ai-transport-other', silentLogger).publish({ name: 'x' });
+    await testAdapter(channel).send({ type: 'note', text: 'n' });
+    await vercelAdapter(channel).send({ type: 'start' });
 
     expect(client.options.agents).toEqual({
       'ai-transport-js': VERSION,
-      'ai-transport-custom': undefined,
-      'ai-transport-other': undefined,
+      'ai-transport-test': undefined,
+      'ai-transport-vercel': undefined,
     });
     expect(client.request).toHaveBeenCalledTimes(2);
   });
 
   it('reports when the client carries an older release of the SDK', async () => {
-    const { channel, client } = channelWithClient({ 'ai-transport-js': '0.0.1', 'ai-transport-custom': undefined });
+    const { channel, client } = channelWithClient({ 'ai-transport-js': '0.0.1', 'ai-transport-test': undefined });
 
-    await createAgentAdapter(channel, createTestCodec()).send({ type: 'note', text: 'n' });
+    await testAdapter(channel).send({ type: 'note', text: 'n' });
 
-    expect(client.options.agents).toEqual({ 'ai-transport-js': VERSION, 'ai-transport-custom': undefined });
+    expect(client.options.agents).toEqual({ 'ai-transport-js': VERSION, 'ai-transport-test': undefined });
     expect(client.request).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['appendMessage', 'updateMessage'] as const)('reports when the first write is %s', async (method) => {
+  it('reports when the first write opens a stream', async () => {
     const { channel, client } = channelWithClient();
-    const wrapped = withUsageReport(channel, 'ai-transport-custom', silentLogger);
 
-    await wrapped[method]({ serial: 'serial-1', data: 'x' });
+    await testAdapter(channel).pipe(streamOf<TestEvent>({ type: 'text-delta', id: 'a', delta: 'x' }));
 
-    expect(channel[method]).toHaveBeenCalledWith({ serial: 'serial-1', data: 'x' });
     expect(client.request).toHaveBeenCalledTimes(1);
   });
 
-  it('does not report on a read', async () => {
+  it('reports when the first write carries on a stream from a handoff', async () => {
     const { channel, client } = channelWithClient();
-    await channel.publish({ name: 'x', data: 'a' });
-    const wrapped = withUsageReport(channel, 'ai-transport-custom', silentLogger);
+    await channel.newMessageStream({ name: 'x', data: { type: 'text-delta', id: 'a', delta: 'x' } });
+    const handoff = { streams: [{ key: 'a', serial: 'serial-1' }] };
 
-    await wrapped.getMessage?.('serial-1');
+    const writer = testAdapter(channel).adoptWriter(handoff);
+    writer.write({ type: 'text-delta', id: 'a', delta: 'y' });
+    await writer.close();
 
-    expect(channel.getMessage).toHaveBeenCalledWith('serial-1');
+    expect(channel.streams[1]?.message.data).toEqual({ type: 'text-delta', id: 'a', delta: 'xy' });
+    expect(client.request).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports once across every kind of write', async () => {
+    const { channel, client } = channelWithClient();
+    const adapter = testAdapter(channel);
+
+    await adapter.pipe(streamOf(...textEvents('a', 'x', 'y')));
+    await adapter.send({ type: 'note', text: 'n' });
+    const writer = adapter.newWriter();
+    writer.write({ type: 'note', text: 'n' });
+    await writer.close();
+
+    expect(client.request).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports nothing for an event the adapter keeps off the channel', async () => {
+    const { channel, client } = channelWithClient();
+
+    await testAdapter(channel).send({ type: 'ping' });
+
     expect(client.request).not.toHaveBeenCalled();
-  });
-
-  it('keeps a channel without getMessage without one', () => {
-    const mock = createMockChannel();
-    const channel: ChannelWriter = {
-      publish: mock.publish,
-      appendMessage: mock.appendMessage,
-      updateMessage: mock.updateMessage,
-    };
-
-    expect('getMessage' in withUsageReport(channel, 'ai-transport-custom', silentLogger)).toBe(false);
+    expect(client.options.agents).toBeUndefined();
   });
 
   it.each([
@@ -166,10 +173,10 @@ describe('usage report', () => {
     fail(client);
     const { logger, messages } = recordingLogger(LogLevel.Warn);
 
-    const result = await createAgentAdapter(channel, createTestCodec(), { logger }).send({ type: 'note', text: 'n' });
+    const { serial } = await testAdapter(channel, { logger }).send({ type: 'note', text: 'n' });
     await flushMicrotasks();
 
-    expect(result.serial).toBe('serial-1');
+    expect(serial).toBe('serial-1');
     expect(client.request).toHaveBeenCalledTimes(1);
     expect(messages).toEqual(['reportUsage(); time request failed']);
   });
@@ -177,16 +184,16 @@ describe('usage report', () => {
   it('writes as usual on a channel without a client', async () => {
     const channel = createMockChannel();
 
-    const result = await createAgentAdapter(channel, createTestCodec()).send({ type: 'note', text: 'n' });
+    const { serial } = await testAdapter(channel).send({ type: 'note', text: 'n' });
 
-    expect(result.serial).toBe('serial-1');
+    expect(serial).toBe('serial-1');
   });
 
   it('writes as usual on a channel whose client is not shaped like ably-js', async () => {
     const client = { options: { agents: 'not-an-object' }, request: vi.fn() };
     const channel = Object.assign(createMockChannel(), { client });
 
-    await createAgentAdapter(channel, createTestCodec()).send({ type: 'note', text: 'n' });
+    await testAdapter(channel).send({ type: 'note', text: 'n' });
 
     expect(client.request).not.toHaveBeenCalled();
     expect(client.options.agents).toBe('not-an-object');

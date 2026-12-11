@@ -3,7 +3,7 @@
  * agent runs, through the Ably-Agent string that Ably's analytics already
  * count.
  *
- * An adapter only publishes, appends and updates, and a publish does not
+ * An adapter only publishes and writes to message streams, and a publish does not
  * attach the channel, so an agent sends no attach that could carry the
  * string. Instead, on its first write the adapter adds its agents to the
  * channel's client options and sends one `/time` request through the
@@ -23,7 +23,7 @@ import type * as Ably from '@ably/pubsub-core';
 import { type Logger } from '../../logger.js';
 import { errorMessage } from '../../utils.js';
 import { VERSION } from '../../version.js';
-import type { ChannelWriter } from './message-stream.js';
+import type { ChannelWriter } from './channel-writer.js';
 
 /** The Ably-Agent identifier of this SDK, as registered in ably-common's `agents.json`. */
 export const SDK_AGENT = 'ai-transport-js';
@@ -113,32 +113,18 @@ const reportUsage = (channel: ChannelWriter, adapterAgent: string, logger: Logge
 };
 
 /**
- * Wrap a channel so the first write through it reports usage once.
+ * The usage report of one adapter, for it to call before each write: the
+ * first call reports, and a later one does nothing.
  * @param channel - The channel the adapter writes to.
  * @param adapterAgent - The adapter's Ably-Agent identifier.
  * @param logger - The adapter's logger.
- * @returns A channel that writes through to `channel`.
+ * @returns The function to call before a write.
  */
-export const withUsageReport = (channel: ChannelWriter, adapterAgent: string, logger: Logger): ChannelWriter => {
+export const usageReporter = (channel: ChannelWriter, adapterAgent: string, logger: Logger): (() => void) => {
   let reported = false;
-  const reportOnce = (): void => {
+  return () => {
     if (reported) return;
     reported = true;
     reportUsage(channel, adapterAgent, logger);
-  };
-  return {
-    publish: async (message) => {
-      reportOnce();
-      return channel.publish(message);
-    },
-    appendMessage: async (message) => {
-      reportOnce();
-      return channel.appendMessage(message);
-    },
-    updateMessage: async (message) => {
-      reportOnce();
-      return channel.updateMessage(message);
-    },
-    ...(channel.getMessage === undefined ? {} : { getMessage: channel.getMessage.bind(channel) }),
   };
 };

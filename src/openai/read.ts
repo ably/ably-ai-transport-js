@@ -1,6 +1,6 @@
 import type { MessageDelivery } from '../core/format.js';
 import { eventOf, readDelta } from '../core/format-read.js';
-import type { OpenAIEvent } from './codec/events.js';
+import type { OpenAIEvent } from './events.js';
 
 /**
  * Read one delivery of an OpenAI adapter's message as the event it carries:

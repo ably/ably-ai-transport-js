@@ -1,6 +1,6 @@
 import type { EventFormat } from '../core/format.js';
-import { writeEvent } from './adapter.js';
-import { OPENAI_MESSAGE_NAME, type OpenAIEvent } from './codec/events.js';
+import { writeEvent } from './agent/adapter.js';
+import { OPENAI_MESSAGE_NAME, type OpenAIEvent } from './events.js';
 import { readEvent } from './read.js';
 
 /**

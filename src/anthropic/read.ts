@@ -2,7 +2,7 @@ import type * as Anthropic from '@anthropic-ai/sdk/resources/messages';
 
 import type { MessageDelivery } from '../core/format.js';
 import { eventOf, readDelta } from '../core/format-read.js';
-import type { AnthropicEvent } from './codec/events.js';
+import type { AnthropicEvent } from './events.js';
 
 const blockDelta = (
   delivery: MessageDelivery,

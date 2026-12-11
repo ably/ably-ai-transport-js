@@ -2,7 +2,7 @@ import type * as AI from 'ai';
 
 import type { MessageDelivery } from '../core/format.js';
 import { eventOf, readDelta } from '../core/format-read.js';
-import type { VercelEvent } from './codec/events.js';
+import type { VercelEvent } from './events.js';
 
 /**
  * Read one delivery of a Vercel adapter's message as the chunk it carries:

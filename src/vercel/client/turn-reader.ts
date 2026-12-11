@@ -419,10 +419,9 @@ export class TurnReader {
   private _failRunningReplies(error: Ably.ErrorInfo): void {
     if (this._latest?.ended !== false) return;
     // `_take` has logged the failure; this only ends the replies.
-    this._logger.debug(
-      'TurnReader._failRunningReplies(); ending the replies reading the turn: one of its messages could not be decoded',
-      { turn: this._latest.startSerial },
-    );
+    this._logger.debug('TurnReader._failRunningReplies(); ending the replies reading the turn', {
+      turn: this._latest.startSerial,
+    });
     for (const stream of this._followers) if (stream.reading) stream.fail(error);
   }
 

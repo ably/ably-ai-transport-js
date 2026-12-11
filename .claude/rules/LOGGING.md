@@ -49,7 +49,7 @@ The logger delegates to a `LogHandler` function. A default `consoleLogger` is pr
 type LogHandler = (message: string, level: LogLevel, context?: LogContext) => void;
 ```
 
-`src/core/adapter/pipe-writer.ts` is the reference implementation to copy
+`src/core/agent/message-streams.ts` is the reference implementation to copy
 from. The examples below are deliberately generic (`DefaultFoo.bar()`) so they
 cannot drift against a rename: read the real strings off the code, not from
 here.
@@ -66,7 +66,8 @@ Log messages follow the pattern `ClassName.methodName(); <description>`.
 Prefix with the component a reader would name: the class where one backs the
 component (`DefaultFoo.`), the public component name where a factory composes
 an object literal (`Foo.`), and the bare function name for a standalone helper
-(`fooBar`).
+(`fooBar`). An internal part that a public component is put together from logs
+under the public method it serves, so one operation reads as one in the log.
 
 ```ts
 // Method entry (trace)
@@ -102,7 +103,9 @@ this._logger.error('DefaultFoo(); subscribe failed');
 - **Warn**: not yet an error, but something that could cascade.
 - **Error**: immediately before throwing or rejecting, and when a
   developer-provided callback throws (e.g. `callback threw`, with the error in
-  context).
+  context). A failure is logged once, where it is detected and with its
+  detail. Code that wraps it and rethrows, or that rejects again with an error
+  already reported, does not log it a second time.
 
 ## Context Objects
 

@@ -3,7 +3,7 @@
 import type * as Ably from '@ably/pubsub-core';
 import { type Mock, vi } from 'vitest';
 
-import type { ChannelWriter } from '../../src/core/adapter/index.js';
+import type { ChannelWriter } from '../../src/core/agent/index.js';
 
 /** One write the mock channel received, in the order the adapter made it. */
 export type MockWrite =

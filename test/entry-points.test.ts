@@ -103,7 +103,7 @@ import type {
 import * as Vercel from '../src/vercel/index.js';
 import { createChatTransport, vercelAdapter, vercelAdaptor, vercelTemporalRelayAdapter } from '../src/vercel/index.js';
 import { createMockChannel } from './helper/mock-channel.js';
-import { type TestEvent, testFormat } from './helper/test-codec.js';
+import { type TestEvent, testFormat } from './helper/test-events.js';
 
 describe('@ably/ai-transport', () => {
   it('exports the agent adapter’s contract', () => {

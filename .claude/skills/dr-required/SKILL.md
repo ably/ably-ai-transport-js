@@ -109,8 +109,8 @@ These are YES:
 
 - A new, renamed, or removed wire header, event, or message name — a
   compatibility contract with every deployed client.
-- A new entry point or codec: a new public surface with its own peer
-  dependencies.
+- A new entry point or provider adapter: a new public surface with its own
+  peer dependencies.
 - A new public abstraction others will build on, or the removal of one.
 - Moving responsibility between the layers, or adding a layer.
 - A convention written into `.claude/rules/` or an `AGENTS.md` that every future change is held

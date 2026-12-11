@@ -45,5 +45,5 @@ jobs:
       - uses: ably/cdn-deploy-action@dc178d76905313bf41c220d8e324791ad822a3f6 # v1.0.2
         with:
           source-dir: dist/cdn
-          file-regex: '^ably-ai-transport\.umd\.cjs$'
+          file-regex: '^ably-ai-transport-(vercel|ag-ui-client)\.umd\.cjs$'
           tag: ${{ github.event.release.tag_name || inputs.tag }}

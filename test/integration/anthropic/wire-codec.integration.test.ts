@@ -18,8 +18,8 @@ import type { AgentAdapter } from '../../../src/index.js';
 import { searchTurn, toolResult, toolTurn } from '../../anthropic/codec/fixtures.js';
 import { foldWithMessageStream } from '../../helper/anthropic-fold.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
+import { streamOf } from '../../helper/legacy-test-codec.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
-import { streamOf } from '../../helper/test-codec.js';
 import { createDeliveryRecorder, drainHistory } from '../helpers.js';
 
 const adapterOn = (name: string): AgentAdapter<AnthropicEvent> => anthropicAdapter(pubsubClient().channels.get(name));

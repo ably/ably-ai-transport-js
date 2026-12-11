@@ -3,7 +3,7 @@
 import type * as Ably from '@ably/pubsub-core';
 import { type Mock, vi } from 'vitest';
 
-import type { ChannelWriter } from '../../src/core/adapter/index.js';
+import type { ChannelWriter } from '../../src/core/legacy-adapter/index.js';
 
 /** The mock channel a test drives and asserts on. It satisfies {@link ChannelWriter}. */
 export interface MockChannel extends ChannelWriter {

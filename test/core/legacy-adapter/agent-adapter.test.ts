@@ -1,13 +1,19 @@
 import * as Ably from '@ably/pubsub-core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import type { AgentAdapter, MessageHeaders, WrittenEvent } from '../../../src/core/adapter/index.js';
-import { createAgentAdapter } from '../../../src/core/adapter/index.js';
 import { type Codec, defineCodec } from '../../../src/core/codec/index.js';
+import type { AgentAdapter, MessageHeaders, WrittenEvent } from '../../../src/core/legacy-adapter/index.js';
+import { createAgentAdapter } from '../../../src/core/legacy-adapter/index.js';
 import { ErrorCode } from '../../../src/errors.js';
+import {
+  asyncIterableOf,
+  createTestCodec,
+  streamOf,
+  type TestEvent,
+  textEvents,
+} from '../../helper/legacy-test-codec.js';
 import { createMockChannel, type MockChannel } from '../../helper/mock-channel.js';
 import { createSplitCodec } from '../../helper/split-codec.js';
-import { asyncIterableOf, createTestCodec, streamOf, type TestEvent, textEvents } from '../../helper/test-codec.js';
 
 /** A headers map the type would refuse, for the runtime check a cast or a JavaScript caller reaches. */
 // CAST: deliberately outside MessageHeaders to exercise the runtime check.

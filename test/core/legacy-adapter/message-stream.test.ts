@@ -1,7 +1,7 @@
 import * as Ably from '@ably/pubsub-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { openMessageStream, publishMessage } from '../../../src/core/adapter/message-stream.js';
+import { openMessageStream, publishMessage } from '../../../src/core/legacy-adapter/message-stream.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { LogLevel, makeLogger } from '../../../src/logger.js';
 import { createMockChannel, type MockChannel } from '../../helper/mock-channel.js';

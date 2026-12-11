@@ -21,6 +21,7 @@ Every error should either be handled internally with a clear recovery strategy, 
   - Synchronous method, caller can handle it → throw
   - Async method, caller is awaiting → reject the promise
   - Background failure, no active caller → event emitter (`on('error', ...)`)
+  - Work the caller handed over without awaiting it → the object stops, and its next call throws or rejects with the failure
   - Per-operation optional notification → callback option (`onError`)
 - **Never use more than one mechanism for the same error**: If you emit it, don't also throw it.
 

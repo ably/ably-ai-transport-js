@@ -28,12 +28,12 @@ export type {
   WriterHandoff,
   WriterOptions,
   WrittenEvent,
-} from './core/adapter/index.js';
-export { createAgentAdapter, createRelayAdapter } from './core/adapter/index.js';
+} from './core/agent/index.js';
+export { createAgentAdapter, createRelayAdapter } from './core/agent/index.js';
 // eslint-disable-next-line @typescript-eslint/no-deprecated -- the Adaptor names and Published stay exported as deprecated aliases, so code that names them still compiles
-export type { AgentAdaptor, AgentAdaptorOptions, Published } from './core/adapter/index.js';
+export type { AgentAdaptor, AgentAdaptorOptions, Published } from './core/agent/index.js';
 // eslint-disable-next-line @typescript-eslint/no-deprecated -- createAgentAdaptor stays exported as a deprecated alias of createAgentAdapter, so code that names it still compiles
-export { createAgentAdaptor } from './core/adapter/index.js';
+export { createAgentAdaptor } from './core/agent/index.js';
 
 // The reader of what an agent adapter wrote, for an application that reads
 // the channel itself.

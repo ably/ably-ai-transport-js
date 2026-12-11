@@ -12,7 +12,7 @@ import type { MessageDelivery } from '../../../src/core/format.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { LogLevel } from '../../../src/logger.js';
 import { recordingLogger } from '../../helper/logger.js';
-import { TEST_MESSAGE_NAME, testAdapter, type TestEvent, testFormat, textEvents } from '../../helper/test-codec.js';
+import { TEST_MESSAGE_NAME, testAdapter, type TestEvent, testFormat, textEvents } from '../../helper/test-events.js';
 import { asWholeUpdates, channelWireOf } from '../../helper/wire.js';
 
 const readerWith = (options?: EventReaderOptions): EventReader<TestEvent> => createEventReader(testFormat, options);

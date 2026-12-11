@@ -11,7 +11,7 @@
 
 import type * as Ably from '@ably/pubsub-core';
 
-import type { WriteEvent } from './adapter/message-streams.js';
+import type { WriteEvent } from './agent/message-streams.js';
 
 /** One delivery of a message, as a format's `read` sees it. */
 export interface MessageDelivery {

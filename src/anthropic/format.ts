@@ -1,6 +1,6 @@
 import type { EventFormat } from '../core/format.js';
-import { writeEvent } from './adapter.js';
-import { ANTHROPIC_MESSAGE_NAME, type AnthropicEvent } from './codec/events.js';
+import { writeEvent } from './agent/adapter.js';
+import { ANTHROPIC_MESSAGE_NAME, type AnthropicEvent } from './events.js';
 import { readEvent } from './read.js';
 
 /**

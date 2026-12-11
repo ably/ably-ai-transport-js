@@ -1,23 +1,20 @@
 import * as Ably from '@ably/pubsub-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createCodecSink } from '../../../src/core/adapter/codec-sink.js';
-import { createEventWriter, type WrittenEvent } from '../../../src/core/adapter/event-writer.js';
-import type { MessageHeaders } from '../../../src/core/adapter/headers.js';
+import type { Codec } from '../../../src/core/codec/index.js';
+import { createCodecSink } from '../../../src/core/legacy-adapter/codec-sink.js';
+import { createEventWriter, type WrittenEvent } from '../../../src/core/legacy-adapter/event-writer.js';
+import type { MessageHeaders } from '../../../src/core/legacy-adapter/headers.js';
 import {
   pipeEach as pipeEachDriver,
   type PipeResult,
   type PipeSource,
   pipeStream as pipeStreamDriver,
-} from '../../../src/core/adapter/pipe-stream.js';
-import type { PipeWriter } from '../../../src/core/adapter/pipe-writer.js';
-import { createPipeWriter } from '../../../src/core/adapter/pipe-writer.js';
-import type { Codec } from '../../../src/core/codec/index.js';
+} from '../../../src/core/legacy-adapter/pipe-stream.js';
+import type { PipeWriter } from '../../../src/core/legacy-adapter/pipe-writer.js';
+import { createPipeWriter } from '../../../src/core/legacy-adapter/pipe-writer.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { type Logger, LogLevel, makeLogger } from '../../../src/logger.js';
-import { createMockChannel, type MockChannel } from '../../helper/mock-channel.js';
-import { createSplitCodec, type SplitEvent } from '../../helper/split-codec.js';
-import { flushMicrotasks } from '../../helper/streams.js';
 import {
   asyncIterableOf,
   createTestCodec,
@@ -27,7 +24,10 @@ import {
   streamOf,
   type TestEvent,
   textEvents,
-} from '../../helper/test-codec.js';
+} from '../../helper/legacy-test-codec.js';
+import { createMockChannel, type MockChannel } from '../../helper/mock-channel.js';
+import { createSplitCodec, type SplitEvent } from '../../helper/split-codec.js';
+import { flushMicrotasks } from '../../helper/streams.js';
 
 /** What a test gives a pipe: the driver's options, and the headers of the event writer the pipe is handed. */
 interface PipeTestOptions {

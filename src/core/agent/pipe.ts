@@ -1,19 +1,18 @@
 /**
- * The pipe drivers: read a source of events and write each one through the message streams they are handed,
- * which they close when they stop. A pipe is
- * therefore a loop over one writer's writes: `pipeEach` hands each event back as
- * it is written, and `pipeStream` is `pipeEach` run to its end. What a driver
- * adds is the source (pulling it, racing each pull against the
- * signal, releasing it) and how a pipe ends.
+ * The pipe drivers: read a source of events and write each one through the
+ * message streams they are handed, which they close when they stop. A pipe is
+ * therefore a loop over one writer's writes: `pipeEach` hands each event back
+ * as it is written, and `pipeStream` is `pipeEach` run to its end. What a
+ * driver adds is the source (pulling it, racing each pull against the signal,
+ * releasing it) and how a pipe ends.
  *
  * `pipeStream` resolves when its source ends, with the serial of its last
- * publish, and rejects otherwise: `OperationCancelled` when the signal fires, and
- * `PipeFailed` when the source throws, a
- * write fails, or a repair fails. A failed append does not end the
- * pipe: the message stream repairs it when the stream ends, and a failed repair is what
- * rejects. On every exit, cancel included, the source is released and the
- * message streams closed before the pipe settles, so a provider's generator can clean
- * up.
+ * publish, and rejects otherwise: `OperationCancelled` when the signal fires,
+ * and `PipeFailed` when the source throws, a write fails, or a repair fails. A
+ * failed append does not end the pipe: the message stream repairs it when the
+ * stream ends, and a failed repair is what rejects. On every exit, cancel
+ * included, the source is released and the message streams closed before the
+ * pipe settles, so a provider's generator can clean up.
  */
 
 import * as Ably from '@ably/pubsub-core';
@@ -146,30 +145,30 @@ const pullNext = async <E>(
 };
 
 /**
- * Pipe a source of events through message streams of its own, handing each event back
- * once it is written. The source is read only when the consumer asks for the
- * next event, so the loop body sets the pace, and
- * the signal is read again before each event.
+ * Pipe a source of events through message streams of its own, handing each
+ * event back once it is written. The source is read only when the consumer
+ * asks for the next event, so the loop body sets the pace, and the signal is
+ * read again before each event.
  *
  * A publish is yielded once acked; an append to an open stream is yielded at
  * once, before its ack. A failed append is not reported where it was
- * yielded: the message stream repairs it before the event that ends its stream, and
- * a failed repair throws from that event, which is never yielded.
+ * yielded: the message stream repairs it before the event that ends its
+ * stream, and a failed repair throws from that event, which is never yielded.
  *
- * Every exit releases the source and then closes the message streams, which waits until what was written is on the channel and repairs
- * it: the source ending, the pipe failing (the
- * source throws, a write fails), the signal, and
- * a `break`, a `return` or a throw in the loop body. A stop writes nothing
- * more and ends no open stream, so a subscriber sees those streams stay open. The pipe logs a source that fails, and the message streams log a write or a repair that does.
- * A failure stays the pipe's error, whatever the close after it does.
- * Otherwise a failed repair is thrown, cancelled or not: the caller
- * that cancelled knows it did, and what it does not know is that the channel
- * is missing text. The signal throws `OperationCancelled` once the close is
- * done. After a `break` or a `return` a failed repair is thrown from the
- * loop's exit; after a throw in the loop body JavaScript keeps the body's
- * error. A `ReadableStream` is
- * released, not cancelled: its producer keeps running until the caller stops
- * it.
+ * Every exit releases the source and then closes the message streams, which
+ * waits until what was written is on the channel and repairs it: the source
+ * ending, the pipe failing (the source throws, a write fails), the signal,
+ * and a `break`, a `return` or a throw in the loop body. A stop writes nothing
+ * more and ends no open stream, so a subscriber sees those streams stay open.
+ * The pipe logs a source that fails, and the message streams log a write or a
+ * repair that does. A failure stays the pipe's error, whatever the close
+ * after it does. Otherwise a failed repair is thrown, cancelled or not: the
+ * caller that cancelled knows it did, and what it does not know is that the
+ * channel is missing text. The signal throws `OperationCancelled` once the
+ * close is done. After a `break` or a `return` a failed repair is thrown from
+ * the loop's exit; after a throw in the loop body JavaScript keeps the body's
+ * error. A `ReadableStream` is released, not cancelled: its producer keeps
+ * running until the caller stops it.
  * @param source - The events to pipe.
  * @param write - The provider's own code for one event.
  * @param streams - This pipe's message streams, which the pipe closes.

@@ -85,15 +85,13 @@ export const writeChunk = (out: EventWrites, chunk: VercelEvent): Promise<string
  * delta of a stream opens a message under the stream id or tool call id, and
  * each later one appends its text to that message's `delta` or
  * `inputTextDelta`. The start chunk before them and the end chunk after them
- * are messages of their own, and the end chunk ends the stream. The start
- * chunk starts its stream afresh: providers reuse part ids across responses,
- * so when a stream under the same id was cut off before its end chunk, the
- * deltas after the start open a new message, and the cut-off message is left
- * without an end.
- * `tool-input-available` and `tool-input-error` each end a tool input
- * stream; the SDK emits `tool-input-available` straight from a `tool-call`
- * when a provider does not stream tool input, so it ends the stream when
- * there is one.
+ * are messages of their own, and the end chunk ends the stream. The start chunk
+ * starts its stream afresh: providers reuse part ids across responses, so when
+ * a stream under the same id was cut off before its end chunk, the deltas after
+ * the start open a new message, and the cut-off message is left without an end.
+ * `tool-input-available` and `tool-input-error` each end a tool input stream;
+ * the SDK emits `tool-input-available` straight from a `tool-call` when a
+ * provider does not stream tool input, so it ends the stream when there is one.
  *
  * History holds a stream's message as one delta chunk carrying all of the
  * text, with the first delta's other fields, so a subscriber that reads

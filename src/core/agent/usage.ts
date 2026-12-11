@@ -3,15 +3,15 @@
  * agent runs, through the Ably-Agent string that Ably's analytics already
  * count.
  *
- * An adapter only publishes and writes to message streams, and a publish does not
- * attach the channel, so an agent sends no attach that could carry the
+ * An adapter only publishes and writes to message streams, and a publish does
+ * not attach the channel, so an agent sends no attach that could carry the
  * string. Instead, on its first write the adapter adds its agents to the
- * channel's client options and sends one `/time` request through the
- * client's `request()`, which signs it with the client's key or token, so the
- * Ably-Agent header it carries counts against the client's app. (The client's
- * own `time()` sends no credentials.) The agents stay on the client, so its later
- * requests and connections carry them too, and a client that already carries
- * them sends no second request.
+ * channel's client options and sends one `/time` request through the client's
+ * `request()`, which signs it with the client's key or token, so the Ably-Agent
+ * header it carries counts against the client's app. (The client's own `time()`
+ * sends no credentials.) The agents stay on the client, so its later requests
+ * and connections carry them too, and a client that already carries them sends
+ * no second request.
  *
  * This reads `client`, an ably-js internal, off the channel. A channel
  * without a client that looks like ably-js's (a test double, a wrapper) is

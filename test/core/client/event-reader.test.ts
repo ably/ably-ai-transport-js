@@ -12,7 +12,7 @@ import {
   type TestEvent,
   testStreamOf,
   textEvents,
-} from '../../helper/test-codec.js';
+} from '../../helper/test-events.js';
 import { channelWireOf } from '../../helper/wire.js';
 
 const readerWith = (logger = silentLogger): EventReader<TestEvent> =>

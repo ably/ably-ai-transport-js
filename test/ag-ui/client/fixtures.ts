@@ -8,7 +8,7 @@ import type * as Ably from '@ably/pubsub-core';
 import type * as AGUI from '@ag-ui/core';
 import { EventType } from '@ag-ui/core';
 
-import { agUiAdapter } from '../../../src/ag-ui/adapter.js';
+import { agUiAdapter } from '../../../src/ag-ui/agent/adapter.js';
 import { type ChannelWire, channelWireOf } from '../../helper/wire.js';
 
 /** The thread every fixture run belongs to. */

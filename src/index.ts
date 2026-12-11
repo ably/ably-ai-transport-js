@@ -21,9 +21,9 @@ export type {
   WriterHandoff,
   WriterOptions,
   WrittenEvent,
-} from './core/adapter/index.js';
+} from './core/agent/index.js';
 // eslint-disable-next-line @typescript-eslint/no-deprecated -- the Adaptor names and Published stay exported as deprecated aliases, so code that names them still compiles
-export type { AgentAdaptor, AgentAdaptorOptions, Published } from './core/adapter/index.js';
+export type { AgentAdaptor, AgentAdaptorOptions, Published } from './core/agent/index.js';
 
 // Errors
 export { ErrorCode, errorInfoIs } from './errors.js';

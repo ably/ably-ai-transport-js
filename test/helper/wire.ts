@@ -8,7 +8,7 @@
 
 import type * as Ably from '@ably/pubsub-core';
 
-import type { AgentAdapter, ChannelWriter } from '../../src/core/adapter/index.js';
+import type { AgentAdapter, ChannelWriter } from '../../src/core/agent/index.js';
 import { createMockChannel, type MockChannel, type MockWrite } from './mock-channel.js';
 
 /** An agent adapter's factory, as the wire helpers call it: the adapter over a channel. */

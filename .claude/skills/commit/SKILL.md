@@ -22,12 +22,12 @@ general guidance in the shared skill when writing the commit message:
   lowercase, imperative description. For example,
   `adapter: drain pending appends before a publish or update`. The prefix
   names the area, not the file path.
-  - Primary areas: `codec:`, `adapter:`, `decoder:`, `vercel:`, `openai:`, `ag-ui:`,
+  - Primary areas: `adapter:`, `vercel:`, `openai:`, `ag-ui:`,
     `anthropic:`, `demo:`, `docs:`, `project:`.
   - For a change scoped to a single sub-component, name it directly instead
-    of the broad area — e.g. `pipeWriter:`, `decoderCore:`.
+    of the broad area — e.g. `messageStreams:`, `eventReader:`.
   - Compose when a change is specific to one layer of an area:
-    `vercel codec:`.
+    `vercel client:`.
   - Repository tooling uses a path-style prefix: `claude/skills:`,
     `claude/rules:`.
 

@@ -1,6 +1,6 @@
 /**
- * The relay adapter's contract: the shape of the adapter that the
- * Pub/Sub SDK's Temporal Workflow Streams relay (`AblyRelayPlugin` in
+ * The relay adapter's contract: the shape of the adapter that the Pub/Sub SDK's
+ * Temporal Workflow Streams relay (`AblyRelayPlugin` in
  * `@ably/pubsub-server/temporal`) writes a route's events to.
  *
  * The relay creates one adapter per activity attempt, from the handoff of the
@@ -97,18 +97,18 @@ export interface RelayAdapter<E> {
   flush(): Promise<RelayAdapterResult>;
   /**
    * Wait until every event written is on the channel and stop the adapter, as
-   * an agent adapter's `close` does. It ends no stream: the handoff names a stream
-   * the route's events never ended, and an adapter the factory creates from
-   * that handoff carries it on in the same message.
+   * an agent adapter's `close` does. It ends no stream: the handoff names a
+   * stream the route's events never ended, and an adapter the factory creates
+   * from that handoff carries it on in the same message.
    * @returns The handoff for this point.
    * @throws {Ably.ErrorInfo} As an agent adapter's `close`, which includes the error that stopped the adapter.
    */
   close(): Promise<RelayAdapterResult>;
   /**
-   * Stop the adapter at once, as an agent adapter's `abort` does: drop the events not
-   * yet written, wait for no ack, repair nothing and end no stream, so the
-   * retry that adopts the last checkpoint's handoff is the only writer on
-   * those messages. Never throws, and a second call does nothing.
+   * Stop the adapter at once, as an agent adapter's `abort` does: drop the
+   * events not yet written, wait for no ack, repair nothing and end no stream,
+   * so the retry that adopts the last checkpoint's handoff is the only writer
+   * on those messages. Never throws, and a second call does nothing.
    */
   abort(): void;
 }

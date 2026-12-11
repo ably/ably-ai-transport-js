@@ -38,8 +38,9 @@
 import * as Ably from '@ably/pubsub-core';
 import type * as AI from 'ai';
 
+import { isContinuityLost, watchOnceAttached } from '../../core/client/continuity.js';
 import type { Logger } from '../../logger.js';
-import { errorMessage, wrapReadError } from '../../utils.js';
+import { errorMessage, settled, wrapReadError } from '../../utils.js';
 import { VERCEL_MESSAGE_NAME } from '../events.js';
 import { ChunkReader } from './chunk-reader.js';
 import { CLOSED, stoppedError } from './stopped.js';
@@ -139,20 +140,6 @@ const isStart = (message: Ably.InboundMessage): boolean => {
   return typeof data === 'object' && data !== null && 'type' in data && data.type === 'start';
 };
 
-/**
- * Whether a channel state change means the reader may have missed messages:
- * FAILED, SUSPENDED or DETACHED, where no more arrive, or ATTACHED with
- * `resumed: false`, an UPDATE included, where some were lost.
- * @param stateChange - The state change.
- * @returns True when continuity was lost.
- */
-const isContinuityLost = (stateChange: Ably.ChannelStateChange): boolean => {
-  const { current, resumed } = stateChange;
-  return (
-    current === 'failed' || current === 'suspended' || current === 'detached' || (current === 'attached' && !resumed)
-  );
-};
-
 /** Reads one channel for a chat transport, from when it is created until it is closed. */
 export class TurnReader {
   /** Resolves once history has been read and the reader is live. Rejects when the channel could not be read, or the reader closed first. */
@@ -168,8 +155,8 @@ export class TurnReader {
   private _stale = false;
   /** Whether this reader's own read attached the channel, so closing it detaches the channel again. */
   private _attachedChannel = false;
-  /** Whether the channel has reached ATTACHED since the reader began watching it. */
-  private _attachedSinceWatching = false;
+  /** Stops the watch on the channel's continuity, once the reader has begun it. */
+  private _stopWatching: (() => void) | undefined;
 
   /**
    * Subscribe once the channel's previous reader has closed, reading history
@@ -187,9 +174,7 @@ export class TurnReader {
     // had already fired, must not leave a failed open as an unhandled
     // rejection. The same promise still rejects for a caller that awaits it,
     // and `_start` has logged a failure.
-    this.ready.catch(() => {
-      /* rejects for a caller that awaits it; logged in _start */
-    });
+    void settled(this.ready);
   }
 
   /**
@@ -301,8 +286,7 @@ export class TurnReader {
     // FAILED after an attach, is the application's: ably-js re-attaches a
     // SUSPENDED channel by itself once the connection is back.
     this._attachedChannel = state === 'initialized' || state === 'detaching' || state === 'detached';
-    this._attachedSinceWatching = state === 'attached';
-    channel.on(this._onStateChange);
+    this._stopWatching = watchOnceAttached(channel, this._onStateChange);
     try {
       await channel.subscribe(this._listener);
       // A close during the subscribe has already let the channel go, so
@@ -369,18 +353,13 @@ export class TurnReader {
   };
 
   /**
-   * Mark the reader stale once the channel loses continuity after it attached.
-   * State changes before that are the channel coming up. Bound once, so
-   * `close()` removes the same listener.
-   * @param stateChange - The channel's state change.
+   * Mark the reader stale once the channel loses continuity after it attached,
+   * or becomes DETACHED, where no more messages arrive.
+   * @param stateChange - A state change of the channel since it attached.
    */
   private readonly _onStateChange = (stateChange: Ably.ChannelStateChange): void => {
-    if (this._closed) return;
-    if (!this._attachedSinceWatching) {
-      if (stateChange.current === 'attached') this._attachedSinceWatching = true;
-      return;
-    }
-    if (this._stale || !isContinuityLost(stateChange)) return;
+    if (this._closed || this._stale) return;
+    if (stateChange.current !== 'detached' && !isContinuityLost(stateChange)) return;
     this._stale = true;
     this._logger.warn('TurnReader._onStateChange(); the channel lost continuity, so the next call reads it again', {
       current: stateChange.current,
@@ -394,7 +373,7 @@ export class TurnReader {
    * retry, so a detach that fails is only logged.
    */
   private async _release(): Promise<void> {
-    this._channel.off(this._onStateChange);
+    this._stopWatching?.();
     this._channel.unsubscribe(this._listener);
     if (!this._attachedChannel) return;
     try {
@@ -440,10 +419,9 @@ export class TurnReader {
   private _failRunningReplies(error: Ably.ErrorInfo): void {
     if (this._latest?.ended !== false) return;
     // `_take` has logged the failure; this only ends the replies.
-    this._logger.debug(
-      'TurnReader._failRunningReplies(); ending the replies reading the turn: one of its messages could not be decoded',
-      { turn: this._latest.startSerial },
-    );
+    this._logger.debug('TurnReader._failRunningReplies(); ending the replies reading the turn', {
+      turn: this._latest.startSerial,
+    });
     for (const stream of this._followers) if (stream.reading) stream.fail(error);
   }
 

@@ -2,11 +2,11 @@
  * The useChat transport over a real Ably channel.
  *
  * An agent pipes a turn through `vercelAdapter`, a stubbed `fetch` stands in
- * for the application's backend, and the chat transport hands `useChat` what
- * it reads off the channel the application gave it. The platform is what makes these worth running: history only
- * reaches back from where a channel attached, the first patch after an
- * attach arrives as the whole message so far, and a turn that starts after the
- * transport attached is only ever seen live.
+ * for the application's backend, and the chat transport hands `useChat` what it
+ * reads off the channel the application gave it. The platform is what makes
+ * these worth running: history only reaches back from where a channel attached,
+ * the first patch after an attach arrives as the whole message so far, and a
+ * turn that starts after the transport attached is only ever seen live.
  */
 
 import type * as Ably from '@ably/pubsub-core';

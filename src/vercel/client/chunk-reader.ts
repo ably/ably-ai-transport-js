@@ -5,9 +5,9 @@
  * `useChat` reads deltas, and a stream of deltas reaches a subscriber as one
  * message that patches grow, so the reader follows each stream through the
  * event reader the client adapters share (`src/core/client/event-reader.ts`),
- * telling it which chunks stream and which end a stream. What is the Vercel adapter's own is here: a message of the
- * adapter's must hold a chunk, and a `user-message` is not one `useChat`
- * reads.
+ * telling it which chunks stream and which end a stream. What is the Vercel
+ * adapter's own is here: a message of the adapter's must hold a chunk, and a
+ * `user-message` is not one `useChat` reads.
  */
 
 import * as Ably from '@ably/pubsub-core';

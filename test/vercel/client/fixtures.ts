@@ -49,8 +49,8 @@ export const failedTurn = (id: string, delta: string): AI.UIMessageChunk[] => [
 export const failedToStart: AI.UIMessageChunk = { type: 'error', errorText: 'the agent failed to start' };
 
 /**
- * The wire for a run of events written through the Vercel
- * adapter, with serials that sort in publish order.
+ * The wire for a run of events written through the Vercel adapter, with serials
+ * that sort in publish order.
  * @param events - The events, in order: an agent's chunks, or a prompt.
  * @returns What history stores and what live delivery carries.
  */

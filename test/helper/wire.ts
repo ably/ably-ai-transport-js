@@ -207,8 +207,8 @@ export interface ChannelWire {
 }
 
 /**
- * The wire for events written through an adapter, with
- * serials that sort in publish order.
+ * The wire for events written through an adapter, with serials that sort in
+ * publish order.
  * @param adapterOn - The adapter's factory.
  * @param events - The events, in order.
  * @returns What history stores and what live delivery carries.

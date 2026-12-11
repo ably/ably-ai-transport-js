@@ -2,12 +2,11 @@
  * The headers a `send` or `pipe` call, or an event writer, attaches to every
  * message it publishes, over the defaults an agent adapter was created with.
  *
- * They ride under `extras.headers`, the key Ably provides for a publisher's
- * own fields.
- * Ably admits only a flat map of string, number, boolean and null values under
- * that key, so the type admits the same, and `prepareHeaders` checks it once
- * per call, before anything is published, for a caller outside TypeScript or
- * behind a cast.
+ * They ride under `extras.headers`, the key Ably provides for a publisher's own
+ * fields. Ably admits only a flat map of string, number, boolean and null
+ * values under that key, so the type admits the same, and `prepareHeaders`
+ * checks it once per call, before anything is published, for a caller outside
+ * TypeScript or behind a cast.
  */
 
 import * as Ably from '@ably/pubsub-core';
@@ -22,15 +21,15 @@ const isHeaderPrimitive = (value: unknown): value is HeaderPrimitive =>
 
 /**
  * The headers a `send` or `pipe` call, or an event writer, attaches to every
- * message it publishes:
- * a flat map of the values Ably stores under `extras.headers`.
+ * message it publishes: a flat map of the values Ably stores under
+ * `extras.headers`.
  */
 export type MessageHeaders = Record<string, HeaderPrimitive>;
 
 /**
- * Check a call's headers before anything is published. An `undefined` value is
- * dropped; any other value
- * outside string, number, boolean and null is rejected.
+ * Check a call's headers before anything is published. An `undefined` value
+ * is dropped; any other value outside string, number, boolean and null is
+ * rejected.
  * @param headers - The call's headers, or `undefined` for none.
  * @param operation - The call, for the error message.
  * @returns The headers to publish, or `undefined` when there are none.

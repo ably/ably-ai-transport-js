@@ -9,10 +9,10 @@
  * with the stored message that keeps it, and the form a patch's operations
  * are delivered in.
  *
- * The adapter is built with the test helper's `testAdapter`, composed from
- * the SDK's internals as each provider composes its own: every public adapter factory belongs to a
- * provider, and this suite writes the test events so that nothing on screen
- * does.
+ * The adapter is built with the test helper's `testAdapter`, composed from the
+ * SDK's internals as each provider composes its own: every public adapter
+ * factory belongs to a provider, and this suite writes the test events so that
+ * nothing on screen does.
  */
 
 import type * as Ably from '@ably/pubsub-core';

@@ -49,8 +49,8 @@ export const withPrompt = (run: AGUI.Event[], prompt: AGUI.Message): AGUI.Event[
   );
 
 /**
- * The wire for events written through the AG-UI adapter,
- * with serials that sort in publish order.
+ * The wire for events written through the AG-UI adapter, with serials that sort
+ * in publish order.
  * @param events - The events, in order.
  * @returns What history stores and what live delivery carries.
  */

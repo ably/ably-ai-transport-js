@@ -14,11 +14,11 @@ import type * as AI from 'ai';
 export const VERCEL_MESSAGE_NAME = 'vercel-ai-sdk-ui-message';
 
 /**
- * Chunk types some supported AI SDK releases lack, declared structurally so
- * the adapter's `switch` names the same types on every one of them: the three v7 adds,
- * and `reset-step` and `steering-message`, added within v7. On a release that has them they coincide
- * with the SDK's own members; on one that does not, they are members nothing
- * produces.
+ * Chunk types some supported AI SDK releases lack, declared structurally so the
+ * adapter's `switch` names the same types on every one of them: the three v7
+ * adds, and `reset-step` and `steering-message`, added within v7. On a release
+ * that has them they coincide with the SDK's own members; on one that does not,
+ * they are members nothing produces.
  */
 export type VercelCrossMajorChunk =
   | { type: 'custom'; kind: `${string}.${string}`; providerMetadata?: AI.ProviderMetadata }
@@ -54,9 +54,9 @@ export interface VercelUserMessage<
 }
 
 /**
- * Every event the Vercel adapter publishes: the AI SDK's
- * `UIMessageChunk` for the consumer's `UIMessage` type, the chunk types one
- * supported major lacks, and {@link VercelUserMessage}.
+ * Every event the Vercel adapter publishes: the AI SDK's `UIMessageChunk` for
+ * the consumer's `UIMessage` type, the chunk types one supported major lacks,
+ * and {@link VercelUserMessage}.
  * @template TMetadata - Per-message metadata type on lifecycle chunks and the user message.
  * @template TDataParts - Custom data-part types on `data-*` chunks and the user message.
  * @template TTools - Tool set typing the user message's tool parts.

@@ -55,8 +55,8 @@ export interface VercelUserMessage<
 
 /**
  * Every event the Vercel adapter publishes: the AI SDK's `UIMessageChunk` for
- * the consumer's `UIMessage` type, the chunk types one supported major lacks,
- * and {@link VercelUserMessage}.
+ * the consumer's `UIMessage` type, the chunk types some supported releases
+ * lack, and {@link VercelUserMessage}.
  * @template TMetadata - Per-message metadata type on lifecycle chunks and the user message.
  * @template TDataParts - Custom data-part types on `data-*` chunks and the user message.
  * @template TTools - Tool set typing the user message's tool parts.

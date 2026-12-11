@@ -22,12 +22,12 @@
  * the same. A test compares this conversion with `toUIMessageStream`'s for
  * one model call, to catch a field the AI SDK starts passing on.
  *
- * The parts are read from the wire, so each is checked rather than trusted,
- * and the shapes below are declared here rather than imported from
- * `@ai-sdk/provider`. A part the AI SDK gives no chunk for, `tool-input-end`,
- * `response-metadata`, `raw` and `ping`, and `source` by default, gives none
- * here either. Any other part type without a mapping throws the relay's
- * unsupported event, so the relay skips it, logs it and counts it.
+ * The parts are read from the wire, so each is checked field by field rather
+ * than typed from `@ai-sdk/provider`. A part the AI SDK gives no chunk for,
+ * `tool-input-end`, `response-metadata`, `raw` and `ping`, and `source` by
+ * default, gives none here either. Any other part type without a mapping
+ * throws the relay's unsupported event, so the relay skips it, logs it and
+ * counts it.
  */
 
 import * as Ably from '@ably/pubsub-core';
@@ -181,7 +181,7 @@ const toolResultChunk = (part: Record<string, unknown>): AI.UIMessageChunk => {
  * The chunk for a part that has one.
  * @param part - The part, checked to have a string `type`.
  * @returns The chunk, or `undefined` for a part the AI SDK gives no chunk for.
- * @throws {Ably.ErrorInfo} `InvalidArgument` when a field the chunk needs is missing, or, as the relay's unsupported event, for a part type with no mapping here.
+ * @throws {Ably.ErrorInfo} `InvalidArgument` when a field the chunk needs is missing or a `custom` part's `kind` has no provider prefix, or, as the relay's unsupported event, for a part type with no mapping here.
  */
 const chunkOfPart = (
   part: Record<string, unknown> & { type: string },
@@ -263,7 +263,7 @@ const chunkOfPart = (
  * The `UIMessageChunk` for one model stream part, as the plugin publishes it.
  * @param bytes - The part, JSON encoded to bytes.
  * @returns The chunk, or `undefined` for a part the AI SDK gives no chunk for.
- * @throws {Ably.ErrorInfo} `InvalidArgument` when the bytes are not JSON of an object with a string `type`, or a part lacks a field its chunk needs; the relay's unsupported event for a part type with no mapping here.
+ * @throws {Ably.ErrorInfo} `InvalidArgument` when the bytes are not JSON of an object with a string `type`, a part lacks a field its chunk needs, or a `custom` part's `kind` has no provider prefix; the relay's unsupported event for a part type with no mapping here.
  */
 export const chunkOfModelStreamPart = (bytes: Uint8Array): AI.UIMessageChunk | VercelCrossMajorChunk | undefined => {
   let part: unknown;

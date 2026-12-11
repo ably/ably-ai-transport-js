@@ -1,12 +1,12 @@
 import * as Ably from '@ably/pubsub-core';
 import { describe, expect, it } from 'vitest';
 
-import type { MessageHeaders, RelayEvent } from '../../../src/core/adapter/index.js';
-import { createRelayAdapter } from '../../../src/core/adapter/index.js';
+import type { MessageHeaders, RelayEvent } from '../../../src/core/legacy-adapter/index.js';
+import { createRelayAdapter } from '../../../src/core/legacy-adapter/index.js';
 import { ENDS_FIELD } from '../../../src/core/wire.js';
 import { ErrorCode } from '../../../src/errors.js';
+import { createTestCodec, type TestEvent } from '../../helper/legacy-test-codec.js';
 import { createMockChannel } from '../../helper/mock-channel.js';
-import { createTestCodec, type TestEvent } from '../../helper/test-codec.js';
 
 /** The handoff the relay passes when a route starts, and the one a checkpoint with no open stream carries. */
 // eslint-disable-next-line unicorn/no-null -- the relay's contract names null for both

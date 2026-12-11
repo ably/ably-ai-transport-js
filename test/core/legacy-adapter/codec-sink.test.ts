@@ -1,12 +1,12 @@
 import * as Ably from '@ably/pubsub-core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { createCodecSink } from '../../../src/core/adapter/codec-sink.js';
-import { createPipeWriter } from '../../../src/core/adapter/pipe-writer.js';
 import type { Codec } from '../../../src/core/codec/index.js';
+import { createCodecSink } from '../../../src/core/legacy-adapter/codec-sink.js';
+import { createPipeWriter } from '../../../src/core/legacy-adapter/pipe-writer.js';
 import { ErrorCode } from '../../../src/errors.js';
+import { createTestCodec, type TestEvent } from '../../helper/legacy-test-codec.js';
 import { createMockChannel, type MockChannel } from '../../helper/mock-channel.js';
-import { createTestCodec, type TestEvent } from '../../helper/test-codec.js';
 
 const delta = (text: string): TestEvent => ({ type: 'text-delta', id: 't1', delta: text });
 

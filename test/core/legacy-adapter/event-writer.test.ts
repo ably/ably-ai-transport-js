@@ -1,14 +1,14 @@
 import * as Ably from '@ably/pubsub-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { AgentAdapter, MessageHeaders, WriterHandoff } from '../../../src/core/adapter/index.js';
-import { createAgentAdapter } from '../../../src/core/adapter/index.js';
 import type { Codec } from '../../../src/core/codec/index.js';
+import type { AgentAdapter, MessageHeaders, WriterHandoff } from '../../../src/core/legacy-adapter/index.js';
+import { createAgentAdapter } from '../../../src/core/legacy-adapter/index.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { LogLevel, makeLogger } from '../../../src/logger.js';
+import { createTestCodec, streamOf, type TestEvent, textEvents } from '../../helper/legacy-test-codec.js';
 import { createMockChannel, type MockChannel } from '../../helper/mock-channel.js';
 import { flushMicrotasks, nextMacrotask } from '../../helper/streams.js';
-import { createTestCodec, streamOf, type TestEvent, textEvents } from '../../helper/test-codec.js';
 
 // CAST: the pipe writer reads nothing off an append's or an update's ack.
 const ack = {} as Ably.UpdateDeleteResult;

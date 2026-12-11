@@ -1,5 +1,5 @@
-import { createProviderAdapter } from '../core/adapter/agent-adapter.js';
-import { type AgentAdapter, type AgentAdapterOptions, type ChannelWriter } from '../core/adapter/index.js';
+import { createProviderAdapter } from '../core/legacy-adapter/agent-adapter.js';
+import { type AgentAdapter, type AgentAdapterOptions, type ChannelWriter } from '../core/legacy-adapter/index.js';
 import type { AnthropicEvent } from './codec/events.js';
 import { anthropic } from './codec/index.js';
 

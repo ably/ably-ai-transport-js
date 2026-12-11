@@ -14,8 +14,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { AgentAdapter } from '../../../src/index.js';
 import { openaiAdapter, openaiDecoder, type OpenAIEvent } from '../../../src/openai/index.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
+import { streamOf } from '../../helper/legacy-test-codec.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
-import { streamOf } from '../../helper/test-codec.js';
 import { at, decodedOf, textResponse, toolCallResponse } from '../../openai/codec/fixtures.js';
 import { createDeliveryRecorder, drainHistory } from '../helpers.js';
 

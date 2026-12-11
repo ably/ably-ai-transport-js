@@ -21,10 +21,10 @@ export type {
   WriterHandoff,
   WriterOptions,
   WrittenEvent,
-} from './core/adapter/index.js';
-export { createAgentAdapter, createRelayAdapter } from './core/adapter/index.js';
+} from './core/legacy-adapter/index.js';
+export { createAgentAdapter, createRelayAdapter } from './core/legacy-adapter/index.js';
 // eslint-disable-next-line @typescript-eslint/no-deprecated -- the Adaptor names stay exported as deprecated aliases of the Adapter names, so code that names them still compiles and runs
-export { type AgentAdaptor, type AgentAdaptorOptions, createAgentAdaptor } from './core/adapter/index.js';
+export { type AgentAdaptor, type AgentAdaptorOptions, createAgentAdaptor } from './core/legacy-adapter/index.js';
 
 // Codec contract and builder
 export type {

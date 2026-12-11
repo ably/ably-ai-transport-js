@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Codec, Delivery } from '../../../src/core/codec/index.js';
 import { createDecoder, type Decoder } from '../../../src/core/decoder/index.js';
 import { ErrorCode } from '../../../src/errors.js';
-import { createTestCodec, type TestEvent, textEvents } from '../../helper/test-codec.js';
+import { createTestCodec, type TestEvent, textEvents } from '../../helper/legacy-test-codec.js';
 import { deliveriesOf, encodeAll, historyOf } from '../../helper/wire.js';
 
 /**

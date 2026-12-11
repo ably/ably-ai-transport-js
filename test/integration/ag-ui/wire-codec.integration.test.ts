@@ -29,8 +29,8 @@ import {
 } from '../../ag-ui/codec/fixtures.js';
 import { foldWithAGUIReducer } from '../../helper/ag-ui-fold.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
+import { streamOf } from '../../helper/legacy-test-codec.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
-import { streamOf } from '../../helper/test-codec.js';
 import { createDeliveryRecorder, drainHistory } from '../helpers.js';
 
 const adapterOn = (name: string): AgentAdapter<AGUI.Event> => agUiAdapter(pubsubClient().channels.get(name));

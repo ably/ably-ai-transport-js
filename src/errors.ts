@@ -14,24 +14,24 @@ export enum ErrorCode {
 
   /**
    * The operation was cancelled (Ably 40033): a caller-supplied `AbortSignal`
-   * fired during a history load or a history page wait, a pipe's signal
-   * fired, or an agent adapter was aborted. A cancelled pipe has flushed and repaired what
-   * it wrote before it rejects with this. The useChat transport ends a reply
-   * with this when `useChat` stops it, when `close()` is called, or when a
-   * later call reads the channel again after the channel lost continuity. It
-   * rejects a call with this when `useChat`'s abort signal fires, or
-   * `close()` ends a `sendMessages`, while the call is still waiting. It names
-   * the error `AbortError`, so `useChat` reads it as a stop.
+   * fired during a history load or a history page wait, a pipe's signal fired,
+   * or an agent adapter was aborted. A cancelled pipe has flushed and repaired
+   * what it wrote before it rejects with this. The useChat transport ends a
+   * reply with this when `useChat` stops it, when `close()` is called, or when
+   * a later call reads the channel again after the channel lost continuity. It
+   * rejects a call with this when `useChat`'s abort signal fires, or `close()`
+   * ends a `sendMessages`, while the call is still waiting. It names the error
+   * `AbortError`, so `useChat` reads it as a stop.
    */
   OperationCancelled = 40033,
 
   /**
-   * A write was made to a stream or an agent adapter after it was closed (Ably 40036,
-   * `stream_closed`): here, an agent adapter's `write` after its `close`.
-   * Nothing is published for the event, and a closed adapter does not reopen:
-   * create a new one and write the event through it. The code is in Ably's shared range
-   * rather than this SDK's, so the Pub/Sub SDK's `MessageStream` can report a
-   * write after its `close` with the same code.
+   * A write was made to a stream or an agent adapter after it was closed (Ably
+   * 40036, `stream_closed`): here, an agent adapter's `write` after its
+   * `close`. Nothing is published for the event, and a closed adapter does not
+   * reopen: create a new one and write the event through it. The code is in
+   * Ably's shared range rather than this SDK's, so the Pub/Sub SDK's
+   * `MessageStream` can report a write after its `close` with the same code.
    */
   StreamClosed = 40036,
 
@@ -53,10 +53,10 @@ export enum ErrorCode {
   // 104000 - 104999 are reserved for AI Transport SDK errors
 
   /**
-   * Completing a streamed message failed — one of its appends was
-   * not published, and the update the Pub/Sub message stream sends to repair it
-   * by re-sending the accumulated content also failed. The partial is left on
-   * the channel. The message stream's error is the `cause`. It stops an agent
+   * Completing a streamed message failed — one of its appends was not
+   * published, and the update the Pub/Sub message stream sends to repair it by
+   * re-sending the accumulated content also failed. The partial is left on the
+   * channel. The message stream's error is the `cause`. It stops an agent
    * adapter, whose `write`, `flush` and `close` then reject with it; a pipe
    * rejects with `PipeFailed` and this as the `cause`.
    */
@@ -102,15 +102,13 @@ export enum ErrorCode {
   SessionMessageProcessingFailed = 104009,
 
   /**
-   * A channel message could not be read (Ably 104009,
-   * `message_decode_failed`): a message of an adapter's whose `data` is not
-   * one of its events, or a patch that does anything but append to a stream's
-   * text. The useChat
-   * transport ends a reply that is reading a turn with this when a message
-   * arrives live during that turn and cannot be read, and the AG-UI agent
-   * ends the run it reads the same way. A message the useChat transport reads
-   * from history that cannot be read is only logged, and the reply goes on
-   * without it.
+   * A channel message could not be read (Ably 104009, `message_decode_failed`):
+   * a message of an adapter's whose `data` is not one of its events, or a patch
+   * that does anything but append to a stream's text. The useChat transport
+   * ends a reply that is reading a turn with this when a message arrives live
+   * during that turn and cannot be read, and the AG-UI agent ends the run it
+   * reads the same way. A message the useChat transport reads from history that
+   * cannot be read is only logged, and the reply goes on without it.
    */
   // eslint-disable-next-line @typescript-eslint/no-duplicate-enum-values -- replaces the deprecated SessionMessageProcessingFailed, which keeps the code so code naming it still compiles
   MessageDecodeFailed = 104009,

@@ -4,12 +4,17 @@
  * conversation the store holds for the channel, and streams the model's reply
  * back over the same channel. Once the reply has landed, the route records
  * the reply and the pipe's last serial in the store.
+ *
+ * The reply runs to its end whether or not the browser is still waiting for
+ * the response: the request only wakes the agent, and the channel carries the
+ * reply. A page that is refreshed or closed mid-reply aborts its request, and
+ * the page that loads next rewinds the channel and catches up on the reply
+ * still streaming.
  */
 
-import { ErrorCode } from '@ably/ai-transport';
 import { vercelAdapter } from '@ably/ai-transport/vercel';
 import { convertToModelMessages, streamText, toUIMessageStream, type UIMessage } from 'ai';
-import { createRealtimeClient, ErrorInfo } from '@ably/pubsub-server';
+import { createRealtimeClient } from '@ably/pubsub-server';
 
 import { loadConversation, recordMessages } from '../store';
 import { createModel } from './model';
@@ -27,7 +32,7 @@ export async function POST(req: Request) {
   // Record the message and an empty placeholder for its reply now, under the
   // id the reply will carry. That fixes the conversation's order before the
   // reply lands: a second turn sent meanwhile goes after the placeholder,
-  // and a reply cancelled part-way keeps its place, which the page fills
+  // and a reply that fails part-way keeps its place, which the page fills
   // when it rewinds the channel. The prompt's serial is recorded with them,
   // so a page that loads while the reply streams rewinds to just after the
   // prompt and receives the whole reply. The model gets the conversation without the
@@ -55,12 +60,11 @@ export async function POST(req: Request) {
     const result = streamText({
       model: createModel(),
       messages: await convertToModelMessages(messages),
-      abortSignal: req.signal,
     });
     // One Ably operation per chunk: the text streams as appends to one
-    // message, and everything else is a publish. A closed browser tab aborts
-    // the pipe through the request's signal, and the pipe then rejects
-    // OperationCancelled once it has flushed what it wrote.
+    // message, and everything else is a publish. Neither the model call nor
+    // the pipe takes the request's signal, so a refreshed or closed tab does
+    // not cut the reply short.
     // Each reply needs its own message id on its `start` chunk, or every
     // reply merges into the same message on the page; the AI SDK stamps one
     // only when asked.
@@ -78,7 +82,7 @@ export async function POST(req: Request) {
             reply = responseMessage;
           },
         }),
-        { signal: req.signal, headers },
+        { headers },
       );
       // The reply replaces its placeholder. `lastPublishSerial` is undefined
       // only when the pipe published nothing, and then there is no reply to
@@ -87,7 +91,7 @@ export async function POST(req: Request) {
         recordMessages(channelName, [reply], lastPublishSerial);
       }
     } catch (error) {
-      // A cancelled or failed pipe leaves the placeholder empty: a browser
+      // A failed pipe leaves the placeholder empty: a browser
       // that comes back fills it from what did land on the channel. It
       // published no `finish`, so tell every tab the reply has ended; a reply
       // left open would hold every tab's composer, now and after a reload.
@@ -96,9 +100,6 @@ export async function POST(req: Request) {
         await adapter.send({ type: 'abort' }, { headers });
       } catch (sendError) {
         console.error('abort publish failed', sendError);
-      }
-      if (error instanceof ErrorInfo && error.code === ErrorCode.OperationCancelled) {
-        return new Response(null, { status: 204 });
       }
       console.error('pipe failed', error);
       return new Response(error instanceof Error ? error.message : 'pipe failed', { status: 500 });

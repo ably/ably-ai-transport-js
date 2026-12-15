@@ -75,8 +75,7 @@ The following code streams a model response from a Next.js route handler onto an
 ```typescript
 import { streamText, convertToModelMessages, toUIMessageStream, type UIMessage } from 'ai';
 import { openai } from '@ai-sdk/openai';
-import { createRealtimeClient, ErrorInfo } from '@ably/pubsub-server';
-import { ErrorCode } from '@ably/ai-transport';
+import { createRealtimeClient, type InboundMessage } from '@ably/pubsub-server';
 import { vercelAdapter } from '@ably/ai-transport/vercel';
 
 const pubsubClient = createRealtimeClient({ key: process.env.ABLY_API_KEY });
@@ -92,24 +91,39 @@ export async function POST(req: Request) {
   const messages: UIMessage[] = await loadConversation(channelName);
 
   // You get the channel from your own client; the adapter publishes on it.
-  const adapter = vercelAdapter(pubsubClient.channels.get(channelName));
+  const channel = pubsubClient.channels.get(channelName);
+  const adapter = vercelAdapter(channel);
+
+  // The reply runs to its end however long the request lives, so neither the
+  // model call nor the pipe takes `req.signal`: a client that reloads or
+  // closes mid-reply catches up from the channel when it comes back. The
+  // reply stops early only when a client asks, here with a `cancel` message
+  // on the channel that carries the turn's `requestId` header. Subscribe
+  // before the reply starts, so a cancel sent once the client sees the reply
+  // reaches the listener.
+  const headers = { requestId: message.id };
+  const stop = new AbortController();
+  const onCancel = (cancel: InboundMessage) => {
+    if (cancel.extras?.headers?.requestId === headers.requestId) stop.abort();
+  };
+  await channel.subscribe('cancel', onCancel);
 
   const result = streamText({
     model: openai('gpt-4o-mini'),
     messages: await convertToModelMessages(messages),
-    abortSignal: req.signal,
+    abortSignal: stop.signal,
   });
 
   // One Ably operation per chunk: a text or tool-input stream's deltas share
   // one message that grows by appends, and every other chunk, the stream's
   // start and end included, is a publish. The pipe resolves with the serial of
-  // its last publish as `lastPublishSerial`, and rejects with an ErrorInfo whose code says whether
-  // the signal cancelled it (OperationCancelled) or it failed (PipeFailed).
+  // its last publish as `lastPublishSerial`, and rejects with PipeFailed when
+  // it cannot write. An aborted model call ends the stream with an `abort`
+  // chunk, which the pipe publishes like any other, so the pipe takes no signal.
   // The headers ride on every message of the reply, so the client can tell
   // which prompt it answers. The AI SDK puts a message id on the reply's
   // `start` chunk only when it has the conversation and an id generator;
   // without one, every reply reaches the client with the same empty id.
-  const headers = { requestId: message.id };
   try {
     await adapter.pipe(
       toUIMessageStream({
@@ -117,7 +131,7 @@ export async function POST(req: Request) {
         originalMessages: messages,
         generateMessageId: () => crypto.randomUUID(),
       }),
-      { signal: req.signal, headers },
+      { headers },
     );
     return new Response(null, { status: 204 });
   } catch (error) {
@@ -128,8 +142,10 @@ export async function POST(req: Request) {
     } catch (sendError) {
       console.error('abort publish failed', sendError);
     }
-    const cancelled = error instanceof ErrorInfo && error.code === ErrorCode.OperationCancelled;
-    return new Response(null, { status: cancelled ? 204 : 500 });
+    console.error('pipe failed', error);
+    return new Response(null, { status: 500 });
+  } finally {
+    channel.unsubscribe('cancel', onCancel);
   }
 }
 ```
@@ -237,8 +253,9 @@ const channel = pubsubClient.channels.get(channelName);
 // is not the codec's, such as your application's own messages on the channel.
 // Nothing here assembles a message list, that is yours. Here the AI SDK's own
 // reducer merges one reply: `start` opens a stream, and every chunk until
-// `finish` or `abort` goes into it. The agent publishes `abort` when its pipe
-// ends early, and then no `finish` comes.
+// `finish` or `abort` goes into it. `abort` ends a reply that will not
+// finish: the AI SDK writes it when the agent aborts the model call, and the
+// agent publishes it when its pipe fails.
 const decoder = vercelDecoder();
 let reply: ReadableStreamDefaultController<UIMessageChunk> | undefined;
 decoder.onEvent(({ event }) => {
@@ -270,6 +287,10 @@ await fetch('/api/chat', {
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify({ channelName, message }),
 });
+
+// A Stop button asks the agent to end the reply early. The cancel carries the
+// turn's `requestId`, which the agent matches against its own.
+const stop = () => channel.publish({ name: 'cancel', extras: { headers: { requestId: message.id } } });
 ```
 
 `channel.unsubscribe(decoder.receive)` stops the subscription, since `receive` is bound to the decoder.

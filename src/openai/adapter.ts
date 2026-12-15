@@ -1,6 +1,6 @@
 import { createProviderAdapter } from '../core/adapter/agent-adapter.js';
 import { type AgentAdapter, type AgentAdapterOptions, type ChannelWriter } from '../core/adapter/index.js';
-import { type EventWrites } from '../core/adapter/message-streams.js';
+import { type MessageWriter } from '../core/adapter/message-streams.js';
 import { isRecord } from '../utils.js';
 import { OPENAI_MESSAGE_NAME, type OpenAIEvent } from './codec/events.js';
 
@@ -54,7 +54,7 @@ const contentSlot = (e: { item_id: string; content_index: number }): string =>
 const summarySlot = (e: { item_id: string; summary_index: number }): string =>
   `${e.item_id}:summary:${String(e.summary_index)}`;
 
-const writeEvent = (out: EventWrites, e: OpenAIEvent): Promise<string | undefined> | undefined => {
+const writeEvent = (out: MessageWriter, e: OpenAIEvent): Promise<string | undefined> | undefined => {
   const type: string = e.type;
   switch (e.type) {
     case 'response.created':

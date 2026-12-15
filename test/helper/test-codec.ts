@@ -7,7 +7,7 @@
 
 import { createProviderAdapter } from '../../src/core/adapter/agent-adapter.js';
 import type { AgentAdapter, AgentAdapterOptions, ChannelWriter, EventFormat } from '../../src/core/adapter/index.js';
-import type { EventWrites } from '../../src/core/adapter/message-streams.js';
+import type { MessageWriter } from '../../src/core/adapter/message-streams.js';
 
 /** The test events. */
 export type TestEvent =
@@ -27,7 +27,7 @@ export interface TestAdapterOptions extends AgentAdapterOptions {
   name?: string;
 }
 
-const writeEvent = (out: EventWrites, event: TestEvent): Promise<string | undefined> | undefined => {
+const writeEvent = (out: MessageWriter, event: TestEvent): Promise<string | undefined> | undefined => {
   const type: string = event.type;
   switch (event.type) {
     case 'text-start': {

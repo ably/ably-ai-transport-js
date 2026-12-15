@@ -2,7 +2,7 @@ import type * as AI from 'ai';
 
 import { createProviderAdapter } from '../core/adapter/agent-adapter.js';
 import { type AgentAdapter, type AgentAdapterOptions, type ChannelWriter } from '../core/adapter/index.js';
-import { type EventWrites } from '../core/adapter/message-streams.js';
+import { type MessageWriter } from '../core/adapter/message-streams.js';
 import { VERCEL_MESSAGE_NAME, type VercelEvent } from './codec/events.js';
 
 const isDataChunk = (chunk: { type: string }): chunk is { type: `data-${string}`; transient?: boolean } =>
@@ -16,7 +16,7 @@ const isDataChunk = (chunk: { type: string }): chunk is { type: `data-${string}`
  * @param chunk - The chunk.
  * @returns The write, which resolves with the serial of the message the chunk landed on and rejects as the message streams' `publish` and `append` do. `undefined`, with nothing written, for a chunk of a type the adapter does not know.
  */
-export const writeChunk = (out: EventWrites, chunk: VercelEvent): Promise<string> | undefined => {
+export const writeChunk = (out: MessageWriter, chunk: VercelEvent): Promise<string> | undefined => {
   switch (chunk.type) {
     case 'text-start':
     case 'reasoning-start': {

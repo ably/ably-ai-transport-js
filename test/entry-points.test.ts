@@ -47,7 +47,10 @@ import type {
   AgentAdaptor,
   AgentAdaptorOptions,
   ChannelWriter,
+  EventDelivery,
   EventFormat,
+  EventReader,
+  EventReaderOptions,
   EventWriter,
   EventWriterResult,
   EventWrites,
@@ -79,6 +82,7 @@ import {
   consoleLogger,
   createAgentAdapter,
   createAgentAdaptor,
+  createEventReader,
   createRelayAdapter,
   ErrorCode,
   errorInfoIs,
@@ -157,13 +161,23 @@ describe('@ably/ai-transport', () => {
     expect(Object.keys(adapter).toSorted()).toEqual(['abort', 'close', 'flush', 'write']);
   });
 
-  it('exports the factories for an application’s own format, the errors and the logger as its only values', () => {
+  it('exports the event reader and its types', () => {
+    expectTypeOf(createEventReader<TestEvent>).returns.toEqualTypeOf<EventReader<TestEvent>>();
+    expectTypeOf(createEventReader<TestEvent>)
+      .parameter(1)
+      .toEqualTypeOf<EventReaderOptions | undefined>();
+    expectTypeOf<EventReader<TestEvent>['read']>().returns.toEqualTypeOf<EventDelivery<TestEvent> | undefined>();
+    expect(typeof createEventReader('a-name').read).toBe('function');
+  });
+
+  it('exports the factories for an application’s own format, the event reader, the errors and the logger as its only values', () => {
     expect(Object.keys(Root).toSorted()).toEqual([
       'ErrorCode',
       'LogLevel',
       'consoleLogger',
       'createAgentAdapter',
       'createAgentAdaptor',
+      'createEventReader',
       'createRelayAdapter',
       'errorInfoIs',
       'makeLogger',

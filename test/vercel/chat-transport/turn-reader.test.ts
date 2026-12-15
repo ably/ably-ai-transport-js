@@ -301,7 +301,7 @@ describe('TurnReader', () => {
 
       await expect(drain(reading.stream.readable)).rejects.toBeErrorInfo({
         code: ErrorCode.MessageDecodeFailed,
-        message: `unable to read message; a patch to stream ${String(appended.serial)} does not append to its text`,
+        message: `unable to read message; a patch to message ${String(appended.serial)} does not append to a string it holds`,
       });
       expect(errors).toEqual(['TurnReader._take(); unable to read a message']);
     });

@@ -71,21 +71,6 @@ export const testAdapter = (channel: ChannelWriter, options: TestAdapterOptions 
   createProviderAdapter(channel, options.name ?? TEST_MESSAGE_NAME, 'ai-transport-test', writeEvent, options);
 
 /**
- * The stream a test delta belongs to, as a client adapter tells an event reader.
- * @param event - The event.
- * @returns The stream and the field of its text, or `undefined`.
- */
-export const testStreamOf = (event: TestEvent): { key: string; field: string } | undefined =>
-  event.type === 'text-delta' ? { key: event.id, field: 'delta' } : undefined;
-
-/**
- * The stream a test event ends, as a client adapter tells an event reader.
- * @param event - The event.
- * @returns The stream's key, or `undefined`.
- */
-export const testEndOf = (event: TestEvent): string | undefined => (event.type === 'text-end' ? event.id : undefined);
-
-/**
  * The events of one streamed text: a start, one delta per fragment, an end.
  * @param id - The stream's id.
  * @param deltas - The fragments.

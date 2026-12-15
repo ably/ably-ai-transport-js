@@ -9,6 +9,7 @@
 import type * as Ably from '@ably/pubsub-core';
 
 import type { AgentAdapter, ChannelWriter } from '../../src/core/adapter/index.js';
+import { createEventReader } from '../../src/core/client/event-reader.js';
 import { createMockChannel, type MockChannel, type MockWrite } from './mock-channel.js';
 
 /** An agent adapter's factory, as the wire helpers call it: the adapter over a channel. */
@@ -75,30 +76,16 @@ export const writesNamed = (name: string) => ({
 });
 
 /**
- * The events a subscriber reads off deliveries: a create's or an update's
- * `data`, and for a patch, the event its message opened with, given the
- * patch's appended text by `appended`.
+ * The events a subscriber reads off deliveries with an event reader.
  * @param deliveries - The deliveries, in order.
- * @param appended - The provider's own reading of a patch: the opening event with `text` set at `path`.
- * @returns One event per delivery.
+ * @param name - The adapter's message name.
+ * @returns The events, leaving out the deliveries that carry none.
  */
-export const eventsRead = <E>(
-  deliveries: Ably.InboundMessage[],
-  appended: (opener: E, path: string, text: string) => E,
-): E[] => {
-  const opened = new Map<string, E>();
-  return deliveries.map((delivery) => {
-    const serial = delivery.serial ?? '';
-    if (delivery.action !== 'message.patch') {
-      // CAST: the adapter publishes each event as the message data.
-      const event = delivery.data as E;
-      opened.set(serial, event);
-      return event;
-    }
-    const opener = opened.get(serial);
-    const [append] = delivery.patches?.data ?? [];
-    if (opener === undefined || append === undefined) throw new Error('fixture');
-    return appended(opener, append.path ?? '', String(append.data));
+export const eventsRead = <E>(deliveries: Ably.InboundMessage[], name: string): E[] => {
+  const reader = createEventReader<E>(name);
+  return deliveries.flatMap((delivery) => {
+    const read = reader.read(delivery);
+    return read === undefined ? [] : [read.event];
   });
 };
 

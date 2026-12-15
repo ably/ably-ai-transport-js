@@ -1,6 +1,6 @@
 /**
  * Event reader: turns what a channel delivers into the events an adapter
- * wrote, for a client adapter whose framework reads deltas.
+ * wrote.
  *
  * An adapter publishes each event as a message's `data`, and a stream of
  * deltas as one message: the first delta whole, then patches that append to
@@ -11,45 +11,79 @@
  * read from history. The reader hands on, for each delivery, a delta event
  * carrying the text it has not handed on yet.
  *
- * Which events stream, where their text is and which event ends a stream are
- * the client adapter's to say, for its provider's events: it gives the reader
- * two functions, and the reader holds no list of its own.
+ * It needs no account of the provider's events to do that. A patch names the
+ * path of the text it appends to, and an update is compared with the message
+ * as the reader holds it: a string the update extends has been appended to.
+ * So the one thing the reader relies on is that a stream only appends to
+ * strings, which is all an adapter's writes can do.
  *
- * To do that it keeps, per stream message, the text it has handed on and the
+ * The reader holds each message it reads by its serial, with the
  * `version.serial` it has read up to, which drops a delivery it has already
- * read, so history can overlap live delivery. It forgets a stream when the
- * event that ends it arrives. Every other event is handed on as it is and
- * never remembered.
+ * read, so history can overlap live delivery. A delivery does not say whether
+ * its message will be patched, so every message is held, up to a cap, and the
+ * one read longest ago is let go first.
  *
  * The Pub/Sub message stream numbers its writes, so the server applies none
  * after one that failed, and the text a repair carries always begins with the
  * text delivered before it. An update that does not is logged, and the reader
- * carries on from its text.
- *
- * The reader is internal. An application reads the channel with the Pub/Sub
- * SDK alone, and the package exports no reader.
+ * carries on from what the update holds.
  */
 
 import * as Ably from '@ably/pubsub-core';
 
 import { ErrorCode } from '../../errors.js';
-import type { Logger } from '../../logger.js';
+import { type Logger, LogLevel, makeLogger } from '../../logger.js';
 import { isRecord } from '../../utils.js';
 
-/** What the reader keeps for one stream's message. */
-interface StreamState {
-  /** The stream's delta event, as its first delivery carried it. */
-  event: Record<string, unknown>;
-  /** The adapter's key for the stream, which the event that ends it names. */
-  key: string;
-  /** The JSON Pointer path of the event's text, as a patch names it. */
-  path: string;
-  /** The field of the event that holds its text. */
-  field: string;
-  /** The text handed on so far. */
-  text: string;
+/** The number of messages a reader holds unless told otherwise. */
+const DEFAULT_MAX_HELD = 1000;
+
+/** Options for {@link createEventReader}. */
+export interface EventReaderOptions {
+  /** Logger for diagnostic output. Defaults to a silent logger. */
+  logger?: Logger;
+  /**
+   * The most messages the reader holds at once. A patch to a message it has
+   * let go is passed over, so the cap must cover the messages that can still
+   * be growing at one time. Defaults to 1000.
+   */
+  maxHeld?: number;
+}
+
+/** What an {@link EventReader} hands on for one delivery. */
+export interface EventDelivery<E> {
+  /**
+   * The event. For a stream's delta it carries, where the stream's text is,
+   * only the text this delivery added.
+   */
+  event: E;
+  /**
+   * The event's message as it now stands: the delivery, and for a patch, the
+   * message it patches with its headers and all its text so far.
+   */
+  message: Ably.InboundMessage;
+}
+
+/** Reads one channel's messages into an adapter's events, for live delivery and history together. */
+export interface EventReader<E> {
+  /**
+   * Read one message the channel delivered, live or from history. Pass every
+   * message in the order the channel delivers it.
+   * @param message - The message.
+   * @returns The event it carries with its message, or `undefined` when it carries none: a message the adapter did not publish, a delivery already read, one that adds no text, a patch to a message the reader does not hold, or a delete.
+   * @throws {Ably.ErrorInfo} `MessageDecodeFailed` when a message of the adapter's does not hold an object, or a patch does anything but append to a string the message holds.
+   */
+  read(message: Ably.InboundMessage): EventDelivery<E> | undefined;
+}
+
+/** What the reader keeps for one message. */
+interface Held {
+  /** The message as it stands, its `data` with every append applied. */
+  message: Ably.InboundMessage;
   /** The `version.serial` read up to. A message never changed has its own serial as its version. */
   version: string;
+  /** The JSON Pointer paths appended to so far: where the stream's text is. */
+  grown: Set<string>;
 }
 
 /**
@@ -60,62 +94,91 @@ interface StreamState {
 const unreadable = (reason: string): Ably.ErrorInfo =>
   new Ably.ErrorInfo(`unable to read message; ${reason}`, ErrorCode.MessageDecodeFailed, 500);
 
-/** A delta event's stream, as a client adapter tells it from the event. */
-export interface DeltaStream {
-  /** A key for the stream, the same one the event that ends it gives. */
-  key: string;
-  /** The top-level field of the event that holds its text. */
-  field: string;
-}
+/**
+ * The keys a JSON Pointer names, in order.
+ * @param path - The pointer.
+ * @returns Its keys, unescaped.
+ */
+const keysOf = (path: string): string[] =>
+  path
+    .split('/')
+    .slice(1)
+    .map((key) => key.replaceAll('~1', '/').replaceAll('~0', '~'));
 
-/** Options for {@link EventReader}. */
-export interface EventReaderOptions<E> {
-  /** The name of every message the adapter publishes; any other message is passed over. */
-  messageName: string;
-  /**
-   * Says whether an event is a delta of a stream.
-   * @param event - An event read off the channel.
-   * @returns The stream it belongs to and the field of its text, or `undefined` for any other event.
-   */
-  streamOf: (event: E) => DeltaStream | undefined;
-  /**
-   * Says whether an event ends a stream.
-   * @param event - An event read off the channel.
-   * @returns The key of the stream it ends, or `undefined` when it ends none.
-   */
-  endOf: (event: E) => string | undefined;
-  /** The client adapter's logger. */
-  logger: Logger;
-}
+/**
+ * A copy of a value with the string at a path replaced. Only the objects and
+ * arrays on the way to the string are copied.
+ * @param value - The value.
+ * @param keys - The keys to the string, from the value.
+ * @param replace - Called with the string to return its replacement.
+ * @returns The copy, or `undefined` when the path does not lead to a string.
+ */
+const withStringAt = (value: unknown, keys: string[], replace: (text: string) => string): unknown => {
+  const [key, ...rest] = keys;
+  if (key === undefined) return typeof value === 'string' ? replace(value) : undefined;
+  if (Array.isArray(value)) {
+    // CAST: `Array.isArray` narrows to `any[]`; the items are read as unknown.
+    const items = [...(value as unknown[])];
+    const item = withStringAt(items[Number(key)], rest, replace);
+    if (item === undefined) return undefined;
+    items[Number(key)] = item;
+    return items;
+  }
+  if (!isRecord(value)) return undefined;
+  const child = withStringAt(value[key], rest, replace);
+  return child === undefined ? undefined : { ...value, [key]: child };
+};
 
-/** Reads one channel's messages into an adapter's events, for live delivery and history together. */
-export class EventReader<E> {
-  /** The streams in flight, by the serial of their message. */
-  private readonly _streams = new Map<string, StreamState>();
-  /** The serial of each stream in flight, by the adapter's key for it. */
-  private readonly _serials = new Map<string, string>();
+/**
+ * Compare a message's data as held with a later whole delivery of it.
+ * @param held - The data held.
+ * @param next - The data delivered.
+ * @param path - The JSON Pointer path of the two values.
+ * @param appended - Receives the text each string gained, by its path.
+ * @returns Whether the delivery only appends: every string it changes it extends, and nothing else differs.
+ */
+const onlyAppends = (held: unknown, next: unknown, path: string, appended: Map<string, string>): boolean => {
+  if (typeof held === 'string' && typeof next === 'string') {
+    if (!next.startsWith(held)) return false;
+    if (next.length > held.length) appended.set(path, next.slice(held.length));
+    return true;
+  }
+  if (Array.isArray(held) || Array.isArray(next)) {
+    if (!Array.isArray(held) || !Array.isArray(next) || held.length !== next.length) return false;
+    // CAST: `Array.isArray` narrows to `any[]`; the items are read as unknown.
+    const items = next as unknown[];
+    return held.every((item: unknown, index) => onlyAppends(item, items[index], `${path}/${String(index)}`, appended));
+  }
+  if (isRecord(held) && isRecord(next)) {
+    const keys = Object.keys(held);
+    return (
+      keys.length === Object.keys(next).length &&
+      keys.every(
+        (key) =>
+          key in next &&
+          onlyAppends(held[key], next[key], `${path}/${key.replaceAll('~', '~0').replaceAll('/', '~1')}`, appended),
+      )
+    );
+  }
+  return held === next;
+};
+
+class DefaultEventReader<E> implements EventReader<E> {
+  /** The messages held, by serial, the one read longest ago first. */
+  private readonly _held = new Map<string, Held>();
   private readonly _messageName: string;
-  private readonly _streamOf: (event: E) => DeltaStream | undefined;
-  private readonly _endOf: (event: E) => string | undefined;
+  private readonly _maxHeld: number;
   private readonly _logger: Logger;
 
-  /**
-   * @param options - See {@link EventReaderOptions}.
-   */
-  constructor(options: EventReaderOptions<E>) {
-    this._messageName = options.messageName;
-    this._streamOf = options.streamOf;
-    this._endOf = options.endOf;
-    this._logger = options.logger.withContext({ component: 'EventReader' });
+  constructor(messageName: string, options: EventReaderOptions) {
+    this._messageName = messageName;
+    this._maxHeld = options.maxHeld ?? DEFAULT_MAX_HELD;
+    this._logger = (options.logger ?? makeLogger({ logLevel: LogLevel.Silent })).withContext({
+      component: 'EventReader',
+    });
   }
 
-  /**
-   * Read one message the channel delivered, live or from history.
-   * @param message - The message.
-   * @returns The event it carries, or `undefined` when it carries none: a message the adapter did not publish, a delivery already read, one that adds no text, or a delete.
-   * @throws {Ably.ErrorInfo} `MessageDecodeFailed` when a message of the adapter's does not hold an object, or patches a stream in a way the adapter does not write.
-   */
-  read(message: Ably.InboundMessage): E | undefined {
+  read(message: Ably.InboundMessage): EventDelivery<E> | undefined {
     if (message.name !== this._messageName) return undefined;
     switch (message.action) {
       case 'message.create':
@@ -134,70 +197,44 @@ export class EventReader<E> {
   /**
    * Read a delivery that carries a whole message.
    * @param message - The message.
-   * @returns The event, or `undefined`.
+   * @returns The event and its message, or `undefined`.
    * @throws {Ably.ErrorInfo} `MessageDecodeFailed` when its `data` is not an object.
    */
-  private _readWhole(message: Ably.InboundMessage): E | undefined {
+  private _readWhole(message: Ably.InboundMessage): EventDelivery<E> | undefined {
     const data: unknown = message.data;
     if (!isRecord(data)) throw unreadable('its data is not an object');
-    const event = this._asEvent(data);
-    const ended = this._endOf(event);
-    if (ended !== undefined) this._forget(ended);
-    const stream = this._streamOf(event);
     const { serial } = message;
-    // Without a serial there is nothing to follow a delta's message by, so
-    // its text is handed on as it stands.
-    if (stream === undefined || serial === undefined) return event;
-    return this._readDelta(data, stream, serial, message.version.serial ?? serial);
-  }
-
-  /**
-   * Read a whole delivery of a stream's message: the first sight of it, or an
-   * update that carries all its text so far.
-   * @param data - The delta event the message holds.
-   * @param stream - The event's stream: its key, and the field of its text.
-   * @param serial - The message's serial.
-   * @param version - The delivery's version.
-   * @returns The event with the text not handed on yet, or `undefined` when there is none.
-   */
-  private _readDelta(
-    data: Record<string, unknown>,
-    stream: DeltaStream,
-    serial: string,
-    version: string,
-  ): E | undefined {
-    const { key, field } = stream;
-    const path = `/${field}`;
-    const held = data[field];
-    const text = typeof held === 'string' ? held : '';
-    const state = this._streams.get(serial);
-    if (state === undefined) {
-      this._streams.set(serial, { event: data, key, path, field, text, version });
-      this._serials.set(key, serial);
-      return this._asEvent(data);
+    // Without a serial there is nothing to follow the message by, so it is
+    // handed on as it stands.
+    if (serial === undefined) return { event: this._asEvent(data), message };
+    const version = message.version.serial ?? serial;
+    const held = this._held.get(serial);
+    if (held === undefined) {
+      this._hold(serial, { message, version, grown: new Set() });
+      return { event: this._asEvent(data), message };
     }
-    if (version <= state.version) return undefined;
-    state.version = version;
-    if (!text.startsWith(state.text)) {
-      this._logger.warn('EventReader.read(); an update replaced text already handed on', { serial });
-      state.text = text;
+    if (version <= held.version) return undefined;
+    const appended = new Map<string, string>();
+    if (!onlyAppends(held.message.data, data, '', appended)) {
+      this._logger.warn('EventReader.read(); an update changed more than the text a stream appends', { serial });
+      this._hold(serial, { message, version, grown: held.grown });
       return undefined;
     }
-    const tail = text.slice(state.text.length);
-    state.text = text;
-    return tail === '' ? undefined : this._asEvent({ ...data, [field]: tail });
+    for (const path of appended.keys()) held.grown.add(path);
+    this._hold(serial, { message, version, grown: held.grown });
+    return this._delta(message, held.grown, appended);
   }
 
   /**
-   * Read a patch to a stream's message.
+   * Read a patch to a message.
    * @param message - The `message.patch`.
-   * @returns A delta event carrying the text the patch appends, or `undefined` when it appends none or patches a message the reader does not hold.
-   * @throws {Ably.ErrorInfo} `MessageDecodeFailed` when the patch does anything but append to the stream's text.
+   * @returns A delta event carrying the text the patch appends, with the message it patches, or `undefined` when it appends none or patches a message the reader does not hold.
+   * @throws {Ably.ErrorInfo} `MessageDecodeFailed` when the patch does anything but append to a string the message holds.
    */
-  private _readPatch(message: Ably.InboundMessage): E | undefined {
+  private _readPatch(message: Ably.InboundMessage): EventDelivery<E> | undefined {
     const { serial } = message;
-    const state = serial === undefined ? undefined : this._streams.get(serial);
-    if (state === undefined) {
+    const held = serial === undefined ? undefined : this._held.get(serial);
+    if (serial === undefined || held === undefined) {
       this._logger.debug('EventReader.read(); passing over a patch to a message the reader does not hold', { serial });
       return undefined;
     }
@@ -206,30 +243,61 @@ export class EventReader<E> {
       this._logger.warn('EventReader.read(); passing over a patch with no version', { serial });
       return undefined;
     }
-    if (version <= state.version) return undefined;
-    let tail = '';
+    if (version <= held.version) return undefined;
+    const appended = new Map<string, string>();
+    let data: unknown = held.message.data;
     for (const operation of message.patches?.data ?? []) {
       // CAST: Ably types an operation's `data` as `any`; the check narrows it.
-      const appended = operation.data as unknown;
-      if (operation.op !== 'append' || operation.path !== state.path || typeof appended !== 'string') {
-        throw unreadable(`a patch to stream ${String(serial)} does not append to its text`);
+      const text = operation.data as unknown;
+      const { path } = operation;
+      const next =
+        operation.op === 'append' && path !== undefined && typeof text === 'string'
+          ? withStringAt(data, keysOf(path), (before) => before + text)
+          : undefined;
+      if (path === undefined || typeof text !== 'string' || next === undefined) {
+        throw unreadable(`a patch to message ${serial} does not append to a string it holds`);
       }
-      tail += appended;
+      data = next;
+      appended.set(path, (appended.get(path) ?? '') + text);
+      held.grown.add(path);
     }
-    state.version = version;
-    state.text += tail;
-    return tail === '' ? undefined : this._asEvent({ ...state.event, [state.field]: tail });
+    const patched: Ably.InboundMessage = { ...held.message, data, version: message.version };
+    this._hold(serial, { message: patched, version, grown: held.grown });
+    return this._delta(patched, held.grown, appended);
   }
 
   /**
-   * Forget the stream under a key, which the event that ends it named.
-   * @param key - The adapter's key for the stream.
+   * Hold a message as the one read most recently, letting go of the one read
+   * longest ago when that takes the reader over its cap.
+   * @param serial - The message's serial.
+   * @param held - What to keep for it.
    */
-  private _forget(key: string): void {
-    const serial = this._serials.get(key);
-    if (serial === undefined) return;
-    this._serials.delete(key);
-    this._streams.delete(serial);
+  private _hold(serial: string, held: Held): void {
+    this._held.delete(serial);
+    this._held.set(serial, held);
+    if (this._held.size <= this._maxHeld) return;
+    const [oldest] = this._held.keys();
+    if (oldest !== undefined) this._held.delete(oldest);
+  }
+
+  /**
+   * The delta event for a delivery that appended to a message.
+   * @param message - The message as it now stands.
+   * @param grown - Every path the message's stream has appended to.
+   * @param appended - The text this delivery added, by path.
+   * @returns The message's event with each path the stream appends to holding only the text added, or `undefined` when none was.
+   */
+  private _delta(
+    message: Ably.InboundMessage,
+    grown: Set<string>,
+    appended: Map<string, string>,
+  ): EventDelivery<E> | undefined {
+    if ([...appended.values()].join('') === '') return undefined;
+    let event: unknown = message.data;
+    for (const path of grown) event = withStringAt(event, keysOf(path), () => appended.get(path) ?? '');
+    // Every path appended to leads to a string, so the event is still the
+    // object the message holds.
+    return isRecord(event) ? { event: this._asEvent(event), message } : undefined;
   }
 
   /**
@@ -239,8 +307,25 @@ export class EventReader<E> {
    */
   private _asEvent(data: Record<string, unknown>): E {
     // CAST: wire trust boundary. The adapter publishes its events under this
-    // message name, and the reader checks what it reads of one: for a delta,
-    // the text its client adapter says it has.
+    // message name, and the reader checks only that a message holds an
+    // object: whoever reads the event decides what to make of its fields.
     return data as unknown as E;
   }
 }
+
+/**
+ * Create a reader of the events an agent adapter wrote to a channel. Give it
+ * every message the channel delivers, from a subscription and from history,
+ * and it gives back the adapter's events: each event published whole as it
+ * was, and a stream's deltas as delta events, however the channel delivered
+ * their text.
+ *
+ * A reader follows one channel. It keeps the messages it has read, so use one
+ * reader for as long as the channel is read, and a new one to read it again
+ * from the start.
+ * @param messageName - The name of the adapter's messages, such as a provider entry point's message name constant or an `EventFormat`'s `name`. Any other message is passed over.
+ * @param options - See {@link EventReaderOptions}.
+ * @returns The reader.
+ */
+export const createEventReader = <E>(messageName: string, options: EventReaderOptions = {}): EventReader<E> =>
+  new DefaultEventReader<E>(messageName, options);

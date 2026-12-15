@@ -53,21 +53,7 @@ const patch = (serial: string, text: string) => writes.patch(serial, '/delta', t
  */
 const publishedWhole = (events: AGUI.Event[]) => events.map((e, i) => publish(`serial-${String(i + 1)}`, e));
 
-/**
- * A later content event as a subscriber reads it: the event its stream opened
- * with, its `delta` set to the appended text.
- * @param opener - The event the stream's message opened with.
- * @param path - The patch's path.
- * @param text - The appended text.
- * @returns The event.
- */
-const appended = (opener: AGUI.Event, path: string, text: string): AGUI.Event => {
-  if (path !== '/delta') throw new Error('fixture');
-  // CAST: only a content event opens a message that is patched, and it carries `delta`.
-  return { ...opener, delta: text } as AGUI.Event;
-};
-
-const eventsOf = (deliveries: Ably.InboundMessage[]): AGUI.Event[] => eventsRead(deliveries, appended);
+const eventsOf = (deliveries: Ably.InboundMessage[]): AGUI.Event[] => eventsRead(deliveries, AG_UI_MESSAGE_NAME);
 
 /**
  * What a live subscriber reads for `events`.

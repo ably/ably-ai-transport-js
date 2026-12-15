@@ -33,6 +33,11 @@ export type { AgentAdaptor, AgentAdaptorOptions, Published } from './core/adapte
 // eslint-disable-next-line @typescript-eslint/no-deprecated -- createAgentAdaptor stays exported as a deprecated alias of createAgentAdapter, so code that names it still compiles
 export { createAgentAdaptor } from './core/adapter/index.js';
 
+// The reader of what an agent adapter wrote, for an application that reads
+// the channel itself.
+export type { EventDelivery, EventReader, EventReaderOptions } from './core/client/event-reader.js';
+export { createEventReader } from './core/client/event-reader.js';
+
 // Errors
 export { ErrorCode, errorInfoIs } from './errors.js';
 

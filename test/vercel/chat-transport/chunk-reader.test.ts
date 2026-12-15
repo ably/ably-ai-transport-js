@@ -90,11 +90,11 @@ describe('ChunkReader', () => {
       expect(reader.read(whole('message.create', 's1', chunk))).toEqual(chunk);
     });
 
-    it('hands on the same chunk again from another delivery of its message, as it remembers none', () => {
+    it('gives nothing for another delivery of a message it has read', () => {
       const reader = new ChunkReader(silentLogger);
       const message = whole('message.create', 's1', { type: 'finish' });
 
-      expect(readAll(reader, [message, message])).toEqual([{ type: 'finish' }, { type: 'finish' }]);
+      expect(readAll(reader, [message, message])).toEqual([{ type: 'finish' }]);
     });
 
     it('gives nothing for a user-message', () => {
@@ -204,16 +204,6 @@ describe('ChunkReader', () => {
       expect(reader.read(patch('s1', 's1:v1', [append('delta', 'b')]))).toEqual(delta('b', 't1'));
     });
 
-    it('takes a first delta with no text as an empty one, and appends to it', () => {
-      const reader = new ChunkReader(silentLogger);
-      // CAST: a delta chunk missing its text, as a malformed publish could carry.
-      const bare = { type: 'text-delta', id: 't1' } as AI.UIMessageChunk;
-
-      expect(reader.read(whole('message.create', 's1', bare))).toEqual(bare);
-      expect(reader.read(patch('s1', 's1:v1', [append('delta', 'Hi')]))).toEqual({ ...bare, delta: 'Hi' });
-      expect(reader.read(whole('message.update', 's1', delta('Hi there'), 's1:v2'))).toEqual(delta(' there'));
-    });
-
     it('gives nothing for a patch that appends no text, and drops a replay of it', () => {
       const reader = new ChunkReader(silentLogger);
       reader.read(whole('message.create', 's1', delta('Hel')));
@@ -257,7 +247,7 @@ describe('ChunkReader', () => {
 
     it.each<[string, { op: string; path: string; data: unknown }]>([
       ['an operation that is not an append', { op: 'replace', path: '/delta', data: 'lo' }],
-      ['an append to another field', append('id', 'x')],
+      ['an append where the chunk holds no string', append('missing', 'x')],
       ['an append of what is not text', { op: 'append', path: '/delta', data: 7 }],
     ])('throws MessageDecodeFailed for %s, and reads nothing of the patch', (_name, operation) => {
       const reader = new ChunkReader(silentLogger);
@@ -266,18 +256,9 @@ describe('ChunkReader', () => {
       expect(() => reader.read(patch('s1', 's1:v1', [append('delta', 'lo'), operation]))).toThrowErrorInfo({
         code: ErrorCode.MessageDecodeFailed,
         statusCode: 500,
-        message: 'unable to read message; a patch to stream s1 does not append to its text',
+        message: 'unable to read message; a patch to message s1 does not append to a string it holds',
       });
       expect(reader.read(whole('message.update', 's1', delta('Hello'), 's1:v1'))).toEqual(delta('lo'));
-    });
-
-    it('throws for an append to a tool input stream’s delta field, which it does not stream through', () => {
-      const reader = new ChunkReader(silentLogger);
-      reader.read(whole('message.create', 's1', { type: 'tool-input-delta', toolCallId: 'c1', inputTextDelta: '{' }));
-
-      expect(() => reader.read(patch('s1', 's1:v1', [append('delta', 'x')]))).toThrowErrorInfoWithCode(
-        ErrorCode.MessageDecodeFailed,
-      );
     });
   });
 
@@ -340,7 +321,7 @@ describe('ChunkReader', () => {
       reader.read(whole('message.create', 's1', delta('Hello')));
 
       expect(reader.read(whole('message.update', 's1', delta('Howdy'), 's1:v1'))).toBeUndefined();
-      expect(warnings).toEqual(['EventReader.read(); an update replaced text already handed on']);
+      expect(warnings).toEqual(['EventReader.read(); an update changed more than the text a stream appends']);
       expect(reader.read(whole('message.update', 's1', delta('Howdy there'), 's1:v2'))).toEqual(delta(' there'));
     });
 
@@ -388,48 +369,6 @@ describe('ChunkReader', () => {
 
       expect(reader.read({ ...whole('message.update', 's1', delta('Hello')), version: {} })).toBeUndefined();
       expect(reader.read(patch('s1', 's1:v1', [append('delta', 'lo')]))).toEqual(delta('lo'));
-    });
-  });
-
-  describe('the chunk that ends a stream', () => {
-    it.each<[string, AI.UIMessageChunk, AI.UIMessageChunk]>([
-      ['text-end', delta('Hel'), { type: 'text-end', id: 't1' }],
-      ['reasoning-end', { type: 'reasoning-delta', id: 't1', delta: 'Hel' }, { type: 'reasoning-end', id: 't1' }],
-      [
-        'tool-input-available',
-        { type: 'tool-input-delta', toolCallId: 't1', inputTextDelta: 'Hel' },
-        { type: 'tool-input-available', toolCallId: 't1', toolName: 'search', input: {} },
-      ],
-      [
-        'tool-input-error',
-        { type: 'tool-input-delta', toolCallId: 't1', inputTextDelta: 'Hel' },
-        { type: 'tool-input-error', toolCallId: 't1', toolName: 'search', input: {}, errorText: 'bad input' },
-      ],
-    ])('%s forgets the stream, so a later copy of its message reads whole again', (_name, opener, closer) => {
-      const reader = new ChunkReader(silentLogger);
-      const message = whole('message.create', 's1', opener);
-      reader.read(message);
-
-      expect(reader.read(whole('message.create', 's2', closer))).toEqual(closer);
-      expect(reader.read(patch('s1', 's1:v1', [append('delta', 'lo')]))).toBeUndefined();
-      expect(reader.read(message)).toEqual(opener);
-    });
-
-    it('forgets only the stream of its own kind and id', () => {
-      const reader = new ChunkReader(silentLogger);
-      reader.read(whole('message.create', 's1', delta('a', 't1')));
-      reader.read(whole('message.create', 's2', delta('x', 't2')));
-      reader.read(whole('message.create', 's3', { type: 'reasoning-delta', id: 't1', delta: 'r' }));
-
-      reader.read(whole('message.create', 's4', { type: 'text-end', id: 't2' }));
-
-      expect(reader.read(patch('s1', 's1:v1', [append('delta', 'b')]))).toEqual(delta('b', 't1'));
-      expect(reader.read(patch('s3', 's3:v1', [append('delta', 's')]))).toEqual({
-        type: 'reasoning-delta',
-        id: 't1',
-        delta: 's',
-      });
-      expect(reader.read(patch('s2', 's2:v1', [append('delta', 'y')]))).toBeUndefined();
     });
   });
 });

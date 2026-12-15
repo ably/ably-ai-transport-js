@@ -17,7 +17,7 @@ import type * as Ably from '@ably/pubsub-core';
 import { Message } from '@ably/pubsub-server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ErrorCode } from '../../../src/index.js';
+import { createEventReader, ErrorCode } from '../../../src/index.js';
 import { VERSION } from '../../../src/version.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
@@ -145,6 +145,51 @@ describe('agent adapter over Ably', () => {
       delta: 'The weather is mild.',
     });
     expect(eventOf(end)).toEqual({ type: 'text-end', id: 'm1' });
+  });
+
+  it('reads the events the agent wrote with an event reader: live, from mid-stream, and from history', async () => {
+    const name = uniqueChannelName();
+    const adapter = testAdapter(pubsubClient().channels.get(name));
+    const { source, push, finish } = controlledStream<TestEvent>();
+    const piping = adapter.pipe(source);
+    const reading = async () => {
+      const reader = createEventReader<TestEvent>(TEST_MESSAGE_NAME);
+      const events: TestEvent[] = [];
+      const recorder = createMessageRecorder();
+      await pubsubClient()
+        .channels.get(name)
+        .subscribe((message) => {
+          const read = reader.read(message);
+          if (read !== undefined) events.push(read.event);
+          recorder.record(message);
+        });
+      return { events, recorder };
+    };
+
+    const early = await reading();
+    push({ type: 'text-start', id: 'm1' });
+    push({ type: 'text-delta', id: 'm1', delta: 'The' });
+    push({ type: 'text-delta', id: 'm1', delta: ' weather' });
+    await early.recorder.waitFor((messages) => messages.length === 3);
+    const late = await reading();
+    push({ type: 'text-delta', id: 'm1', delta: ' is mild.' });
+    push({ type: 'text-end', id: 'm1' });
+    finish();
+    await piping;
+    await Promise.all([early.recorder.waitFor(isTextEnd), late.recorder.waitFor(isTextEnd)]);
+
+    expect(early.events).toEqual(textEvents('m1', 'The', ' weather', ' is mild.'));
+    // The late subscriber's first delivery of the stream's message is the
+    // whole message so far, so its deltas split the text where the platform
+    // chose and join to all of it.
+    expect(late.events.map((event) => (event.type === 'text-delta' ? event.delta : '')).join('')).toBe(
+      'The weather is mild.',
+    );
+    expect(late.events.at(-1)).toEqual({ type: 'text-end', id: 'm1' });
+
+    const history = createEventReader<TestEvent>(TEST_MESSAGE_NAME);
+    const stored = await drainHistory(pubsubClient().channels.get(name));
+    expect(stored.map((message) => history.read(message)?.event)).toEqual(textEvents('m1', 'The weather is mild.'));
   });
 
   it('reads history paged back from the attach point as what the agent produced, with the deltas joined', async () => {

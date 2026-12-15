@@ -10,6 +10,10 @@
  * reply. A page that is refreshed or closed mid-reply aborts its request, and
  * the page that loads next rewinds the channel and catches up on the reply
  * still streaming.
+ *
+ * The reply stops early only when a page asks: its Stop button publishes a
+ * `cancel` message on the channel, and the route, subscribed to the channel
+ * for the life of the reply, aborts the model call.
  */
 
 import { vercelAdapter } from '@ably/ai-transport/vercel';
@@ -26,6 +30,20 @@ interface ChatRequest {
   /** The serial the message's publish returned, where a page that loads mid-reply rewinds to. */
   serial?: string;
 }
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+/**
+ * The `requestId` header on a delivered message: the id of the prompt whose
+ * turn the message belongs to.
+ * @param extras - The message's `extras`, which the Ably SDK types as `any`.
+ * @returns The request id, or `undefined` for a message without one.
+ */
+const requestIdOf = (extras: unknown): string | undefined => {
+  if (!isRecord(extras) || !isRecord(extras.headers)) return undefined;
+  const { requestId } = extras.headers;
+  return typeof requestId === 'string' ? requestId : undefined;
+};
 
 export async function POST(req: Request) {
   const { channelName, message, serial: promptSerial } = (await req.json()) as ChatRequest;
@@ -54,17 +72,35 @@ export async function POST(req: Request) {
   // Ably rolls the appends a connection publishes within 40ms into one
   // delivery; a window of 0 delivers every chunk as its own message.
   const pubsubClient = createRealtimeClient({ key: apiKey, transportParams: { appendRollupWindow: 0 } });
-  const adapter = vercelAdapter(pubsubClient.channels.get(channelName));
+  const channel = pubsubClient.channels.get(channelName);
+  const adapter = vercelAdapter(channel);
 
   try {
+    // Listen for a Stop before the reply starts. Subscribing attaches the
+    // channel, and the page shows Stop only once the reply's `start` reaches
+    // it, so every cancel is published after this listener is in place. A
+    // cancel carries the `requestId` of the turn it stops, so a cancel for
+    // another turn on the channel leaves this one running.
+    const stop = new AbortController();
+    try {
+      await channel.subscribe('cancel', (cancel) => {
+        if (requestIdOf(cancel.extras) === message.id) stop.abort();
+      });
+    } catch (error) {
+      console.error('cancel subscribe failed', error);
+      return new Response('unable to start the reply; the agent could not attach the channel', { status: 500 });
+    }
     const result = streamText({
       model: createModel(),
       messages: await convertToModelMessages(messages),
+      abortSignal: stop.signal,
     });
     // One Ably operation per chunk: the text streams as appends to one
-    // message, and everything else is a publish. Neither the model call nor
-    // the pipe takes the request's signal, so a refreshed or closed tab does
-    // not cut the reply short.
+    // message, and everything else is a publish. Only a cancel aborts the
+    // model call; the request's signal is not used, so a refreshed or closed
+    // tab does not cut the reply short. An aborted model call still ends the
+    // stream, with an `abort` chunk the pipe publishes like any other, so the
+    // pipe takes no signal and the store records the reply as far as it got.
     // Each reply needs its own message id on its `start` chunk, or every
     // reply merges into the same message on the page; the AI SDK stamps one
     // only when asked.

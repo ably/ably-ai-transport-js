@@ -166,8 +166,9 @@ export function Chat({ channelName, stored, onDiscontinuity }: ChatProps) {
       }
       const reply = replies.current.get(from);
       if (reply !== undefined) callReply(() => reply.enqueue(event));
-      // `finish` ends a reply; `abort` is what the route publishes when its
-      // pipe failed and no `finish` will come.
+      // `finish` ends a reply; `abort` ends one that will not finish, written
+      // by the AI SDK when a Stop aborts the model call, or by the route when
+      // its pipe failed.
       if (event.type === 'finish' || event.type === 'abort') {
         if (reply !== undefined) callReply(() => reply.close());
         replies.current.delete(from);
@@ -263,6 +264,23 @@ export function Chat({ channelName, stored, onDiscontinuity }: ChatProps) {
     }
   };
 
+  // Ask the agent to stop every reply this page is merging. The cancel goes
+  // on the channel with the turn's `requestId`, where the route that runs
+  // the reply listens for it, so any tab can stop a reply, whichever tab
+  // asked for it. The reply ends, here and in every tab, with the `abort`
+  // the agent writes once its model call stops.
+  const stopReplies = async () => {
+    const requestIds = [...replies.current.keys()].filter((requestId) => requestId !== '');
+    try {
+      await Promise.all(
+        requestIds.map((requestId) => channel.publish({ name: 'cancel', extras: { headers: { requestId } } })),
+      );
+    } catch (error) {
+      console.error('stop failed', error);
+      setFailure('unable to stop the reply; try again');
+    }
+  };
+
   const copyAll = async () => {
     await navigator.clipboard.writeText(JSON.stringify(deliveries, null, 2));
   };
@@ -309,12 +327,21 @@ export function Chat({ channelName, stored, onDiscontinuity }: ChatProps) {
               disabled={streaming || sending}
               autoFocus
             />
-            <button
-              type="submit"
-              disabled={!attached || streaming || sending || input.trim() === ''}
-            >
-              Send
-            </button>
+            {streaming ? (
+              <button
+                type="button"
+                onClick={stopReplies}
+              >
+                Stop
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={!attached || sending || input.trim() === ''}
+              >
+                Send
+              </button>
+            )}
           </form>
         </>
       ) : (

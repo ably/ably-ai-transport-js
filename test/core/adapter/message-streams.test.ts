@@ -3,10 +3,10 @@ import { beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest'
 
 import type { ChannelWriter } from '../../../src/core/adapter/index.js';
 import {
-  type EventWrites,
   makeWrite,
   MessageStreams,
   type MessageStreamsOptions,
+  type MessageWriter,
 } from '../../../src/core/adapter/message-streams.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { LogLevel, makeLogger } from '../../../src/logger.js';
@@ -128,7 +128,7 @@ const spyLogger = (level: LogLevel): { logger: ReturnType<typeof makeLogger>; lo
 };
 
 // A provider's code that knows one type, as each adapter's switch returns nothing for the rest.
-const knownNote = (writes: EventWrites, event: Record<string, unknown>): Promise<string> | undefined =>
+const knownNote = (writes: MessageWriter, event: Record<string, unknown>): Promise<string> | undefined =>
   event.type === 'note' ? writes.publish(event) : undefined;
 
 describe('message streams', () => {

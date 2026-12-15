@@ -38,7 +38,7 @@ import { type Logger, LogLevel, makeLogger } from '../../logger.js';
 import { errorCause, errorMessage, settled } from '../../utils.js';
 import type { ChannelWriter } from './channel-writer.js';
 import { mergeHeaders, type MessageHeaders, prepareHeaders } from './headers.js';
-import { type EventWrites, makeWrite, messageOf, MessageStreams, type WriteEvent } from './message-streams.js';
+import { makeWrite, messageOf, MessageStreams, type MessageWriter, type WriteEvent } from './message-streams.js';
 import { pipeEach as pipeEachDriver, pipeStream } from './pipe-stream.js';
 import { usageReporter } from './usage.js';
 
@@ -520,7 +520,7 @@ class DefaultAgentAdapter<E> implements AgentAdapter<E> {
   async send(event: E, options?: SendOptions): Promise<SendResult> {
     this._logger.trace('AgentAdapter.send();', { headers: Object.keys(options?.headers ?? {}) });
     const headers = mergeHeaders(this._headers, prepareHeaders(options?.headers, 'send'));
-    const out: EventWrites = {
+    const out: MessageWriter = {
       publish: async (data, publishOptions) =>
         this._publish(messageOf(this._name, data, headers, publishOptions?.ephemeral)),
       // eslint-disable-next-line @typescript-eslint/require-await -- the writes are async by contract, and this one settles at once

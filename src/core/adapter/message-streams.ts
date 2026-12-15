@@ -13,7 +13,7 @@ interface OpenStream {
   stream?: Ably.MessageStream;
 }
 
-/** How {@link EventWrites.publish} publishes an event's message. */
+/** How {@link MessageWriter.publish} publishes an event's message. */
 export interface PublishOptions {
   /** The key of the stream the event opens. */
   starts?: string;
@@ -44,7 +44,7 @@ export type AppendOperation = Ably.MessagePatchDataOperation & {
  * them on message streams of their own; an adapter's `send`, which holds no
  * stream, refuses `patch`.
  */
-export interface EventWrites {
+export interface MessageWriter {
   /**
    * Publish an event whole, as a message of its own.
    * @param data - The event, as the message's data.
@@ -85,7 +85,7 @@ export interface EventWrites {
  * @param event - The event.
  * @returns The write, not awaited, or `undefined` for a type the code has no case for.
  */
-export type WriteEvent<E> = (out: EventWrites, event: E) => Promise<string | undefined> | undefined;
+export type WriteEvent<E> = (out: MessageWriter, event: E) => Promise<string | undefined> | undefined;
 
 /** What a {@link MessageStreams} takes beside its channel and names. */
 export interface MessageStreamsOptions {
@@ -138,8 +138,8 @@ export const typeOf = (event: unknown): string => (isRecord(event) ? String(even
  * @throws {Ably.ErrorInfo} `InvalidArgument` for an event of an unknown type, with nothing written.
  */
 export const makeWrite = <E, W>(
-  write: (out: EventWrites, event: E) => W | undefined,
-  out: EventWrites,
+  write: (out: MessageWriter, event: E) => W | undefined,
+  out: MessageWriter,
   event: E,
   operation: 'send' | 'pipe' | 'write event',
   logger: Logger,
@@ -211,7 +211,7 @@ const repairFailed = (error: unknown): Ably.ErrorInfo =>
  * request to report them, unless the client already carries them. The
  * request does not delay the write, and its failure affects nothing.
  */
-export class MessageStreams implements EventWrites {
+export class MessageStreams implements MessageWriter {
   private readonly _channel: ChannelWriter;
   private readonly _name: string;
   private readonly _headers: MessageHeaders | undefined;

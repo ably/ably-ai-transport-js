@@ -54,13 +54,13 @@ import type {
   EventReaderOptions,
   EventWriter,
   EventWriterResult,
-  EventWrites,
   HeaderPrimitive,
   LogContext,
   Logger,
   LoggerOptions,
   LogHandler,
   MessageHeaders,
+  MessageWriter,
   PipeOptions,
   PipeResult,
   PipeSource,
@@ -151,8 +151,8 @@ describe('@ably/ai-transport', () => {
     expect(typeof adapter.newWriter).toBe('function');
     expect(typeof adapter.adoptWriter).toBe('function');
     expectTypeOf<EventFormat<TestEvent>['write']>().toEqualTypeOf<WriteEvent<TestEvent>>();
-    expectTypeOf<WriteEvent<TestEvent>>().parameter(0).toEqualTypeOf<EventWrites>();
-    expectTypeOf<EventWrites['patch']>().parameter(2).toEqualTypeOf<AppendOperation[]>();
+    expectTypeOf<WriteEvent<TestEvent>>().parameter(0).toEqualTypeOf<MessageWriter>();
+    expectTypeOf<MessageWriter['patch']>().parameter(2).toEqualTypeOf<AppendOperation[]>();
     expectTypeOf<AppendOperation>().toExtend<Ably.MessagePatchDataOperation>();
     expectTypeOf<PublishOptions>().toHaveProperty('starts');
   });

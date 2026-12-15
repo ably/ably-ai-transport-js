@@ -2,10 +2,10 @@ import type * as Anthropic from '@anthropic-ai/sdk/resources/messages';
 
 import { createProviderAdapter } from '../core/adapter/agent-adapter.js';
 import { type AgentAdapter, type AgentAdapterOptions, type ChannelWriter } from '../core/adapter/index.js';
-import { type EventWrites } from '../core/adapter/message-streams.js';
+import { type MessageWriter } from '../core/adapter/message-streams.js';
 import { ANTHROPIC_MESSAGE_NAME, type AnthropicEvent } from './codec/events.js';
 
-const blockDelta = (out: EventWrites, e: Anthropic.RawContentBlockDeltaEvent): Promise<string> | undefined => {
+const blockDelta = (out: MessageWriter, e: Anthropic.RawContentBlockDeltaEvent): Promise<string> | undefined => {
   const { delta } = e;
   const key = String(e.index);
   switch (delta.type) {
@@ -29,7 +29,7 @@ const blockDelta = (out: EventWrites, e: Anthropic.RawContentBlockDeltaEvent): P
   }
 };
 
-const writeEvent = (out: EventWrites, e: AnthropicEvent): Promise<string | undefined> | undefined => {
+const writeEvent = (out: MessageWriter, e: AnthropicEvent): Promise<string | undefined> | undefined => {
   switch (e.type) {
     case 'message_start': {
       return out.publish({ ...e, message: { ...e.message, content: [] } });

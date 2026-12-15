@@ -167,7 +167,7 @@ export function Chat({ channelName, stored, onDiscontinuity }: ChatProps) {
       const reply = replies.current.get(from);
       if (reply !== undefined) callReply(() => reply.enqueue(event));
       // `finish` ends a reply; `abort` is what the route publishes when its
-      // pipe was cancelled and no `finish` will come.
+      // pipe failed and no `finish` will come.
       if (event.type === 'finish' || event.type === 'abort') {
         if (reply !== undefined) callReply(() => reply.close());
         replies.current.delete(from);

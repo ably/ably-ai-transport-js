@@ -34,7 +34,7 @@ const writeEvent = (out: EventWrites, event: TestEvent): Promise<string | undefi
       return out.publish(event, { starts: event.id });
     }
     case 'text-delta': {
-      return out.append(event.id, event, '/delta', event.delta);
+      return out.patch(event.id, event, [{ op: 'append', path: '/delta', data: event.delta }]);
     }
     case 'text-end': {
       return out.publish(event, { ends: event.id });

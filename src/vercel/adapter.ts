@@ -24,7 +24,7 @@ export const writeChunk = (out: EventWrites, chunk: VercelEvent): Promise<string
     }
     case 'text-delta':
     case 'reasoning-delta': {
-      return out.append(chunk.id, chunk, '/delta', chunk.delta);
+      return out.patch(chunk.id, chunk, [{ op: 'append', path: '/delta', data: chunk.delta }]);
     }
     case 'text-end':
     case 'reasoning-end': {
@@ -35,7 +35,9 @@ export const writeChunk = (out: EventWrites, chunk: VercelEvent): Promise<string
       return out.publish(chunk, { starts: chunk.toolCallId });
     }
     case 'tool-input-delta': {
-      return out.append(chunk.toolCallId, chunk, '/inputTextDelta', chunk.inputTextDelta);
+      return out.patch(chunk.toolCallId, chunk, [
+        { op: 'append', path: '/inputTextDelta', data: chunk.inputTextDelta },
+      ]);
     }
     case 'tool-input-available':
     case 'tool-input-error': {

@@ -10,13 +10,13 @@ const blockDelta = (out: EventWrites, e: Anthropic.RawContentBlockDeltaEvent): P
   const key = String(e.index);
   switch (delta.type) {
     case 'text_delta': {
-      return out.append(key, e, '/delta/text', delta.text);
+      return out.patch(key, e, [{ op: 'append', path: '/delta/text', data: delta.text }]);
     }
     case 'thinking_delta': {
-      return out.append(key, e, '/delta/thinking', delta.thinking);
+      return out.patch(key, e, [{ op: 'append', path: '/delta/thinking', data: delta.thinking }]);
     }
     case 'input_json_delta': {
-      return out.append(key, e, '/delta/partial_json', delta.partial_json);
+      return out.patch(key, e, [{ op: 'append', path: '/delta/partial_json', data: delta.partial_json }]);
     }
     case 'signature_delta':
     case 'citations_delta': {

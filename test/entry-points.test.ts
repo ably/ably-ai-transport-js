@@ -46,6 +46,7 @@ import type {
   AgentAdapterOptions,
   AgentAdaptor,
   AgentAdaptorOptions,
+  AppendOperation,
   ChannelWriter,
   EventDelivery,
   EventFormat,
@@ -151,6 +152,8 @@ describe('@ably/ai-transport', () => {
     expect(typeof adapter.adoptWriter).toBe('function');
     expectTypeOf<EventFormat<TestEvent>['write']>().toEqualTypeOf<WriteEvent<TestEvent>>();
     expectTypeOf<WriteEvent<TestEvent>>().parameter(0).toEqualTypeOf<EventWrites>();
+    expectTypeOf<EventWrites['patch']>().parameter(2).toEqualTypeOf<AppendOperation[]>();
+    expectTypeOf<AppendOperation>().toExtend<Ably.MessagePatchDataOperation>();
     expectTypeOf<PublishOptions>().toHaveProperty('starts');
   });
 

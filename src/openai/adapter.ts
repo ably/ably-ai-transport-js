@@ -79,7 +79,7 @@ const writeEvent = (out: EventWrites, e: OpenAIEvent): Promise<string | undefine
     case 'response.code_interpreter_call_code.delta':
     case 'response.custom_tool_call_input.delta':
     case 'response.mcp_call_arguments.delta': {
-      return out.append(e.item_id, e, '/delta', e.delta);
+      return out.patch(e.item_id, e, [{ op: 'append', path: '/delta', data: e.delta }]);
     }
     case 'response.function_call_arguments.done':
     case 'response.mcp_call_arguments.done': {
@@ -98,7 +98,7 @@ const writeEvent = (out: EventWrites, e: OpenAIEvent): Promise<string | undefine
     case 'response.output_text.delta':
     case 'response.refusal.delta':
     case 'response.reasoning_text.delta': {
-      return out.append(contentSlot(e), e, '/delta', e.delta);
+      return out.patch(contentSlot(e), e, [{ op: 'append', path: '/delta', data: e.delta }]);
     }
     case 'response.output_text.done':
     case 'response.reasoning_text.done': {
@@ -116,7 +116,7 @@ const writeEvent = (out: EventWrites, e: OpenAIEvent): Promise<string | undefine
       return out.publish(e, { starts: summarySlot(e) });
     }
     case 'response.reasoning_summary_text.delta': {
-      return out.append(summarySlot(e), e, '/delta', e.delta);
+      return out.patch(summarySlot(e), e, [{ op: 'append', path: '/delta', data: e.delta }]);
     }
     case 'response.reasoning_summary_text.done': {
       return out.publish({ ...e, text: '' }, { ends: summarySlot(e) });

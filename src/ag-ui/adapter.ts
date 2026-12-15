@@ -17,7 +17,7 @@ const writeEvent = (out: EventWrites, event: AGUI.Event): Promise<string | undef
       return out.publish(event, { starts: `text:${e.messageId}` });
     }
     case 'TEXT_MESSAGE_CONTENT': {
-      return out.append(`text:${e.messageId}`, event, '/delta', e.delta);
+      return out.patch(`text:${e.messageId}`, event, [{ op: 'append', path: '/delta', data: e.delta }]);
     }
     case 'TEXT_MESSAGE_END': {
       return out.publish(event, { ends: `text:${e.messageId}` });
@@ -27,7 +27,7 @@ const writeEvent = (out: EventWrites, event: AGUI.Event): Promise<string | undef
       return out.publish(event, { starts: `tool:${e.toolCallId}` });
     }
     case 'TOOL_CALL_ARGS': {
-      return out.append(`tool:${e.toolCallId}`, event, '/delta', e.delta);
+      return out.patch(`tool:${e.toolCallId}`, event, [{ op: 'append', path: '/delta', data: e.delta }]);
     }
     case 'TOOL_CALL_END': {
       return out.publish(event, { ends: `tool:${e.toolCallId}` });
@@ -37,7 +37,7 @@ const writeEvent = (out: EventWrites, event: AGUI.Event): Promise<string | undef
       return out.publish(event, { starts: `reasoning:${e.messageId}` });
     }
     case 'REASONING_MESSAGE_CONTENT': {
-      return out.append(`reasoning:${e.messageId}`, event, '/delta', e.delta);
+      return out.patch(`reasoning:${e.messageId}`, event, [{ op: 'append', path: '/delta', data: e.delta }]);
     }
     case 'REASONING_MESSAGE_END': {
       return out.publish(event, { ends: `reasoning:${e.messageId}` });

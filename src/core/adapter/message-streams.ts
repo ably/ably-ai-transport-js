@@ -24,12 +24,25 @@ export interface PublishOptions {
 }
 
 /**
+ * A Pub/Sub patch operation that appends text to the string at a path of a
+ * message's `data`: the one operation a stream's delta makes.
+ */
+export type AppendOperation = Ably.MessagePatchDataOperation & {
+  /** The operation, which is always `append`. */
+  op: 'append';
+  /** The JSON Pointer path of the string, inside the message's `data`. */
+  path: string;
+  /** The text to append. */
+  data: string;
+};
+
+/**
  * The writes a format's code makes for an event: `publish` for one that
- * travels whole, `append` for a delta of a stream, and `skip` for one kept off
+ * travels whole, `patch` for a delta of a stream, and `skip` for one kept off
  * the channel. Each is made once the writes called before it are made, so the
  * code returns the write without awaiting it. An event writer and a pipe make
  * them on message streams of their own; an adapter's `send`, which holds no
- * stream, refuses `append`.
+ * stream, refuses `patch`.
  */
 export interface EventWrites {
   /**
@@ -43,15 +56,14 @@ export interface EventWrites {
   /**
    * Write a delta to its stream. The stream's first delta is published whole
    * and opens the stream's message, through a Pub/Sub message stream. A later
-   * one appends its text to that message.
+   * one is sent as a patch to that message, with the operations as they are.
    * @param key - The format's key for the stream, unique among the streams open at once.
-   * @param data - The delta, which is the message's data when it opens the stream.
-   * @param path - The JSON Pointer path of the delta's text inside `data`.
-   * @param text - The delta's text.
+   * @param data - The delta, which is the message's data when it opens the stream. It already holds the text the operations append.
+   * @param operations - The appends that add the delta's text to the stream's message, as Pub/Sub patch operations.
    * @returns The serial of the stream's message.
    * @throws {Ably.ErrorInfo} The error that stops the writer: the channel's error, as thrown, when it refuses the write or the read of an adopted message. `OperationCancelled` once aborted, and `StreamClosed` once closed. `InvalidArgument` from `send`, which holds no stream.
    */
-  append(key: string, data: unknown, path: string, text: string): Promise<string>;
+  patch(key: string, data: unknown, operations: AppendOperation[]): Promise<string>;
   /**
    * Keep an event off the channel: write nothing for it.
    * @param type - The event's type, for the log.
@@ -297,13 +309,12 @@ export class MessageStreams implements EventWrites {
    * channel.
    * @param key - The provider's key for the stream.
    * @param data - The delta, which is the message's data when it opens the stream.
-   * @param path - The JSON Pointer path of the delta's text inside `data`.
-   * @param text - The delta's text.
+   * @param operations - The appends that add the delta's text to the stream's message.
    * @returns The serial of the stream's message.
    * @throws {Ably.ErrorInfo} The error that stops the writer: the channel's error, as thrown, when it refuses the write or the read of an adopted message. `OperationCancelled` once aborted, and `StreamClosed` once closed.
    */
-  async append(key: string, data: unknown, path: string, text: string): Promise<string> {
-    return this._write(async () => this._append(key, data, path, text));
+  async patch(key: string, data: unknown, operations: AppendOperation[]): Promise<string> {
+    return this._write(async () => this._patch(key, data, operations));
   }
 
   /**
@@ -472,7 +483,7 @@ export class MessageStreams implements EventWrites {
     return serial;
   }
 
-  private async _append(key: string, data: unknown, path: string, text: string): Promise<string> {
+  private async _patch(key: string, data: unknown, operations: AppendOperation[]): Promise<string> {
     this._reportUsage();
     const stream = await this._live(key);
     if (stream === undefined) {
@@ -487,7 +498,8 @@ export class MessageStreams implements EventWrites {
       this._lastPublishSerial = opened.serial;
       return opened.serial;
     }
-    if (text !== '') stream.patch({ patches: { data: [{ op: 'append', path, data: text }] } });
+    const appends = operations.filter((operation) => operation.data !== '');
+    if (appends.length > 0) stream.patch({ patches: { data: appends } });
     this._lastSerial = stream.serial;
     return stream.serial;
   }

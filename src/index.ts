@@ -3,6 +3,7 @@
 export type {
   AgentAdapter,
   AgentAdapterOptions,
+  AppendOperation,
   ChannelWriter,
   EventFormat,
   EventWriter,

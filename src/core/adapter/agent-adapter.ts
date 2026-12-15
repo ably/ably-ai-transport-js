@@ -524,7 +524,7 @@ class DefaultAgentAdapter<E> implements AgentAdapter<E> {
       publish: async (data, publishOptions) =>
         this._publish(messageOf(this._name, data, headers, publishOptions?.ephemeral)),
       // eslint-disable-next-line @typescript-eslint/require-await -- the writes are async by contract, and this one settles at once
-      append: async () => {
+      patch: async () => {
         this._logger.error('AgentAdapter.send(); the event appends to a stream');
         throw new Ably.ErrorInfo(
           'unable to send; the event appends to a stream, which needs a pipe or an event writer',
@@ -642,7 +642,7 @@ export interface EventFormat<E> {
    * The code for one event, called with the writes to make it on: typically a
    * `switch` over the event's `type` whose every case makes one call and
    * returns it without awaiting it, and whose `default` returns `undefined`.
-   * `publish` puts an event on the channel whole, `append` adds a delta to its
+   * `publish` puts an event on the channel whole, `patch` adds a delta to its
    * stream's message, which the stream's first delta opens, and `skip` keeps
    * an event off the channel. A start event names the stream it starts and an
    * end event the stream it ends, through `publish`'s options. Returning
@@ -691,7 +691,7 @@ export const checkFormat = <E>(format: EventFormat<E>, operation: string): void 
  *       case 'text-start':
  *         return out.publish(event, { starts: event.id });
  *       case 'text-delta':
- *         return out.append(event.id, event, '/delta', event.delta);
+ *         return out.patch(event.id, event, [{ op: 'append', path: '/delta', data: event.delta }]);
  *       case 'text-end':
  *         return out.publish(event, { ends: event.id });
  *       default:

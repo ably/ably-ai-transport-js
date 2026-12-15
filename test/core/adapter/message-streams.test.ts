@@ -50,7 +50,7 @@ const streamsOn = (channel: ChannelWriter, options?: MessageStreamsOptions): Mes
  * @returns The serial the delta landed on.
  */
 const append = async (out: MessageStreams, text: string, id = 't1'): Promise<string> =>
-  out.append(id, delta(text, id), '/delta', text);
+  out.patch(id, delta(text, id), [{ op: 'append', path: '/delta', data: text }]);
 
 /**
  * Whether a promise has settled, once every microtask already queued has run:
@@ -224,8 +224,8 @@ describe('message streams', () => {
     });
 
     it('patches at the path the adapter names', async () => {
-      await out.append('0', { delta: { text: 'a' } }, '/delta/text', 'a');
-      await out.append('0', { delta: { text: 'b' } }, '/delta/text', 'b');
+      await out.patch('0', { delta: { text: 'a' } }, [{ op: 'append', path: '/delta/text', data: 'a' }]);
+      await out.patch('0', { delta: { text: 'b' } }, [{ op: 'append', path: '/delta/text', data: 'b' }]);
       expect(streamAt(channel, 0).message.data).toEqual({ delta: { text: 'ab' } });
     });
 
@@ -233,6 +233,26 @@ describe('message streams', () => {
       await append(out, 'a');
       await expect(append(out, '')).resolves.toBe('serial-1');
       expect(streamAt(channel, 0).patchCalls).toEqual([]);
+    });
+
+    it('sends a later delta’s operations as one patch, as they are, leaving out one with no text', async () => {
+      await out.patch('0', { text: 'a', notes: 'x', more: '' }, []);
+      await out.patch('0', { text: 'b', notes: 'y', more: '' }, [
+        { op: 'append', path: '/text', data: 'b' },
+        { op: 'append', path: '/more', data: '' },
+        { op: 'append', path: '/notes', data: 'y' },
+      ]);
+
+      expect(streamAt(channel, 0).patchCalls).toEqual([
+        {
+          patches: {
+            data: [
+              { op: 'append', path: '/text', data: 'b' },
+              { op: 'append', path: '/notes', data: 'y' },
+            ],
+          },
+        },
+      ]);
     });
 
     it('opens a stream of its own for each key', async () => {

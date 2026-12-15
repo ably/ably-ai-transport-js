@@ -476,7 +476,7 @@ const format: EventFormat<MyEvent> = {
       case 'text-start':
         return out.publish(event, { starts: event.id });
       case 'text-delta':
-        return out.append(event.id, event, '/delta', event.delta);
+        return out.patch(event.id, event, [{ op: 'append', path: '/delta', data: event.delta }]);
       case 'text-end':
         return out.publish(event, { ends: event.id });
       case 'note':
@@ -492,7 +492,7 @@ const adapter = createAgentAdapter(channel, format);
 ```
 
 - `publish(event)` puts the event on the channel whole, as a message's `data`. `{ ephemeral: true }` delivers it without storing it.
-- `append(key, event, path, text)` writes a delta of the stream under `key`. The stream's first delta is published as a message of its own, and each later one appends its `text` to that message's `data` at `path`, a JSON Pointer, through a Pub/Sub message stream.
+- `patch(key, event, operations)` writes a delta of the stream under `key`. The stream's first delta is published as a message of its own, and each later one is sent as a [patch](https://ably.com/docs/messages/updates-deletes#patch) to that message through a Pub/Sub message stream, with your `operations` as they are. Each is an `append` of the delta's text at a `path`, a JSON Pointer into the message's `data`.
 - `{ starts: key }` on the event that starts a stream begins it afresh, so a stream cut off before its end does not take the next one's deltas. `{ ends: key }` on the event that ends a stream closes its message stream before the event is published.
 - `skip(type)` keeps the event off the channel.
 - Returning `undefined` refuses an event of a type the format has no case for: `send` and a pipe reject with `InvalidArgument`, and a writer's `write` throws it.

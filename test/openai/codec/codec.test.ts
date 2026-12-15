@@ -58,20 +58,7 @@ const publishedData = async (event: OpenAIEvent): Promise<unknown> => {
   return data;
 };
 
-/**
- * A later delta as a subscriber reads it: the event its stream opened with,
- * its `delta` set to the appended text.
- * @param opener - The event the stream's message opened with.
- * @param path - The patch's path.
- * @param text - The appended text.
- * @returns The event.
- */
-const appended = (opener: OpenAIEvent, path: string, text: string): OpenAIEvent => {
-  if (path !== '/delta' || !('delta' in opener)) throw new Error('fixture');
-  return { ...opener, delta: text };
-};
-
-const eventsOf = (deliveries: Ably.InboundMessage[]): OpenAIEvent[] => eventsRead(deliveries, appended);
+const eventsOf = (deliveries: Ably.InboundMessage[]): OpenAIEvent[] => eventsRead(deliveries, OPENAI_MESSAGE_NAME);
 
 /**
  * A response's events with the later deltas of each stream carrying the

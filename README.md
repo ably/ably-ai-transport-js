@@ -240,36 +240,27 @@ new AblyRelayPlugin({ pool, adapters: { agent: createRelayAdapter(format) } });
 
 ### Client
 
-The client subscribes to the channel through the Ably Pub/Sub SDK. Every message `vercelAdapter` publishes has the name `VERCEL_MESSAGE_NAME` and carries one event as its `data`, in the shape the AI SDK gave it, so a subscriber needs no decoder. A stream of deltas is one message, and it reaches a subscriber three ways:
+The client subscribes to the channel through the Ably Pub/Sub SDK. Every message `vercelAdapter` publishes has the name `VERCEL_MESSAGE_NAME` and carries one event as its `data`, in the shape the AI SDK gave it, so any subscriber can read it. A stream of deltas is one message, and it reaches a subscriber three ways:
 
 - A `message.create` carries the stream's first delta.
-- A `message.patch` carries the text one or more later deltas appended, as operations on the message's `data`. `Message.applyPatch` from the Pub/Sub SDK applies them.
+- A `message.patch` carries the text one or more later deltas appended, as operations on the message's `data`.
 - A `message.update` carries the whole message so far. History holds a stream this way, and so does the first delivery after a rewind or a repair.
 
-The AI SDK's reducer reads deltas, so the client keeps each stream's message as it stands and hands the reducer the text that is new.
+The AI SDK's reducer reads deltas, so the client needs, from each delivery, the text that is new. `createEventReader` gives it that: pass it every message the channel delivers, and it gives back the events the adapter wrote, a stream's deltas included, however the channel delivered their text. It needs to know only the adapter's message name, so one reader reads any provider's events, and your own format's.
 
 ```typescript
 import { readUIMessageStream, type UIMessage, type UIMessageChunk } from 'ai';
-import { createClient, Message, type InboundMessage } from '@ably/pubsub-device';
+import { createClient } from '@ably/pubsub-device';
+import { createEventReader } from '@ably/ai-transport';
 import { vercelAdapter, VERCEL_MESSAGE_NAME, type VercelEvent } from '@ably/ai-transport/vercel';
 
 const pubsubClient = createClient({ authUrl: '/api/auth/token' });
 const channelName = 'conversations:abc';
 const channel = pubsubClient.channels.get(channelName);
 
-// The event a message carries, with only the text this subscriber has not
-// read yet. Your application's own messages on the channel have another name.
-const held = new Map<string, InboundMessage>();
-function eventOf(message: InboundMessage): VercelEvent | undefined {
-  if (message.name !== VERCEL_MESSAGE_NAME) return undefined;
-  const before = held.get(message.serial);
-  const now = message.action === 'message.patch' ? before && Message.applyPatch(before, message) : message;
-  if (now === undefined) return undefined;
-  held.set(message.serial, now);
-  const field = 'inputTextDelta' in now.data ? 'inputTextDelta' : 'delta';
-  const seen: number = before?.data[field]?.length ?? 0;
-  return seen === 0 ? now.data : { ...now.data, [field]: now.data[field].slice(seen) };
-}
+// One reader for the channel. Your application's own messages on the channel
+// have another name, and the reader passes over them.
+const reader = createEventReader<VercelEvent>(VERCEL_MESSAGE_NAME);
 
 // Nothing here assembles a message list, that is yours. Here the AI SDK's own
 // reducer merges one reply: `start` opens a stream, and every chunk until
@@ -277,7 +268,7 @@ function eventOf(message: InboundMessage): VercelEvent | undefined {
 // failed.
 let reply: ReadableStreamDefaultController<UIMessageChunk> | undefined;
 await channel.subscribe((message) => {
-  const event = eventOf(message);
+  const event = reader.read(message)?.event;
   if (event === undefined || event.type === 'user-message') return;
   if (event.type === 'start') {
     const stream = new ReadableStream<UIMessageChunk>({ start: (c) => (reply = c) });
@@ -309,7 +300,9 @@ await fetch('/api/chat', {
 const stop = () => channel.publish({ name: 'cancel', extras: { headers: { requestId: message.id } } });
 ```
 
-An application that renders text without a reducer can skip the bookkeeping: keep each message by `serial`, apply every patch with `Message.applyPatch`, and render the `data` it holds. `demo/minimal/src/app/chunks.ts` is the reader above as the demo uses it.
+`read` returns `{ event, message }`, or `undefined` for a delivery that carries no event for you: a message under another name, one the reader has already read, or a patch to a message it does not hold. `message` is the event's whole message as it stands, with its headers and all the text of its stream so far, so an application that renders text without a reducer can render `message.data` and ignore the deltas. `read` throws an `Ably.ErrorInfo` with code `MessageDecodeFailed` for a message of the adapter's it cannot read.
+
+The reader holds the messages it has read, up to `maxHeld` (1,000 unless you set it), and lets go of the one read longest ago first. Use one reader for as long as you read the channel, and a new one when you read it again from the start. A reader is a convenience, not a requirement: a subscriber in another language, or an integration rule, reads `message.data` and applies each patch's appends itself.
 
 ### Catching up from a stored serial
 
@@ -333,7 +326,7 @@ The channel keeps its `rewind` param. After the channel goes DETACHED or FAILED 
 
 `send`, `pipe`, `pipeEach` and `newWriter` take `headers`, a flat map of string, number, boolean or null values that the adapter includes in `extras.headers` on every message the call, or the writer, publishes. An adapter can carry default headers as well, `vercelAdapter(channel, { headers })`. A call's headers win over the defaults.
 
-You can read the headers from the Ably message, `message.extras.headers`. A stream's message carries them from the delta that opened it, and the patches after it carry none, so read a stream's headers from the message you hold for its serial.
+You can read the headers from the Ably message, `message.extras.headers`. A stream's message carries them from the delta that opened it, and the patches after it carry none, so read a stream's headers from the `message` the event reader returns with each event.
 
 ### AG-UI
 
@@ -504,7 +497,7 @@ const adapter = createAgentAdapter(channel, format);
 - `skip(type)` keeps the event off the channel.
 - Returning `undefined` refuses an event of a type the format has no case for: `send` and a pipe reject with `InvalidArgument`, and a writer's `write` throws it.
 
-Each case returns the write without awaiting it, so the writes are made in the order of the calls. The adapter has the operations every provider's adapter has: `send`, `pipe`, `pipeEach`, `newWriter` and `adoptWriter`. A client reads the messages under your name with the Pub/Sub SDK, applying each patch with `Message.applyPatch`, as in [Client](#client). Give your messages a name of their own, so that two formats can share a channel.
+Each case returns the write without awaiting it, so the writes are made in the order of the calls. The adapter has the operations every provider's adapter has: `send`, `pipe`, `pipeEach`, `newWriter` and `adoptWriter`. A client reads the events back with `createEventReader('my-format')`, as in [Client](#client): the reader follows the paths your appends name, so it needs nothing more from you. Give your messages a name of their own, so that two formats can share a channel.
 
 ### React
 

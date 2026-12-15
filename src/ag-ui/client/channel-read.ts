@@ -11,7 +11,7 @@
 import * as Ably from '@ably/pubsub-core';
 import type * as AGUI from '@ag-ui/client';
 
-import { type DeltaStream, EventReader } from '../../core/client/event-reader.js';
+import { createEventReader, type EventReader } from '../../core/client/event-reader.js';
 import { ErrorCode } from '../../errors.js';
 import type { Logger } from '../../logger.js';
 import { wrapReadError } from '../../utils.js';
@@ -81,63 +81,6 @@ const continuityLost = (stateChange: Ably.ChannelStateChange): Ably.ErrorInfo | 
   );
 };
 
-/**
- * A stream's key: its kind and the id its events carry. A text message and a
- * reasoning message can share a `messageId`, so each kind has a prefix of its
- * own.
- * @param kind - The kind of stream.
- * @param id - The id an event of the stream carries.
- * @returns The key, or `undefined` when the event carries no id.
- */
-const keyOf = (kind: string, id: unknown): string | undefined => (typeof id === 'string' ? `${kind}:${id}` : undefined);
-
-/**
- * The stream an event belongs to or ends. AG-UI declares its types as a
- * string enum, and an event read off the channel holds a string, so the types
- * are compared as strings.
- * @param event - An event read off the channel.
- * @param text - The event type of a text message's stream.
- * @param tool - The event type of a tool call's stream.
- * @param reasoning - The event type of a reasoning message's stream.
- * @returns The stream's key, or `undefined` when the event is none of the three.
- */
-const streamKey = (event: AGUI.Event, text: string, tool: string, reasoning: string): string | undefined => {
-  const fields: Record<string, unknown> = event;
-  const type: string = event.type;
-  switch (type) {
-    case text: {
-      return keyOf('text', fields.messageId);
-    }
-    case tool: {
-      return keyOf('tool', fields.toolCallId);
-    }
-    case reasoning: {
-      return keyOf('reasoning', fields.messageId);
-    }
-    default: {
-      return undefined;
-    }
-  }
-};
-
-/**
- * The stream a content event belongs to.
- * @param event - An event read off the channel.
- * @returns The stream and the field of its text, or `undefined` for an event that is no content event.
- */
-const streamOf = (event: AGUI.Event): DeltaStream | undefined => {
-  const key = streamKey(event, 'TEXT_MESSAGE_CONTENT', 'TOOL_CALL_ARGS', 'REASONING_MESSAGE_CONTENT');
-  return key === undefined ? undefined : { key, field: 'delta' };
-};
-
-/**
- * The stream an event ends.
- * @param event - An event read off the channel.
- * @returns The stream's key, or `undefined` for an event that ends none.
- */
-const endOf = (event: AGUI.Event): string | undefined =>
-  streamKey(event, 'TEXT_MESSAGE_END', 'TOOL_CALL_END', 'REASONING_MESSAGE_END');
-
 /** One read of a thread's channel, from its creation until it ends or is released. */
 export class ChannelRead {
   private readonly _channel: Ably.RealtimeChannel;
@@ -159,12 +102,7 @@ export class ChannelRead {
     this._logger = options.logger.withContext({ component: 'ChannelRead', channel: options.channel.name });
     // A reader of its own, so it holds no stream from before this read, and
     // hands on whole the first delivery of every stream it reads.
-    this._events = new EventReader({
-      messageName: AG_UI_MESSAGE_NAME,
-      streamOf,
-      endOf,
-      logger: this._logger,
-    });
+    this._events = createEventReader(AG_UI_MESSAGE_NAME, { logger: this._logger });
     // Not awaited: `_start` reports its own failure through `onEnd`.
     void this._start();
   }
@@ -233,7 +171,7 @@ export class ChannelRead {
     if (this._isOver()) return;
     let event: AGUI.Event | undefined;
     try {
-      event = this._events.read(message);
+      event = this._events.read(message)?.event;
     } catch (error) {
       // The event reader throws an ErrorInfo of its own; anything else is wrapped.
       const failure = error instanceof Ably.ErrorInfo ? error : wrapReadError(error);

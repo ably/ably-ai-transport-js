@@ -24,20 +24,8 @@ const written = async (events: AnthropicEvent[]) => writtenThrough(adapterOn, ev
 
 const { publish, open, patch, close } = writesNamed(ANTHROPIC_MESSAGE_NAME);
 
-/**
- * A later delta as a subscriber reads it: the event its block opened with,
- * the field the patch's path names inside its `delta` set to the appended text.
- * @param opener - The event the block's message opened with.
- * @param path - The patch's path.
- * @param text - The appended text.
- * @returns The event.
- */
-const appended = (opener: AnthropicEvent, path: string, text: string): AnthropicEvent => {
-  if (opener.type !== 'content_block_delta') throw new Error('fixture');
-  return { ...opener, delta: { ...opener.delta, [path.replace(/^\/delta\//, '')]: text } };
-};
-
-const eventsOf = (deliveries: Ably.InboundMessage[]): AnthropicEvent[] => eventsRead(deliveries, appended);
+const eventsOf = (deliveries: Ably.InboundMessage[]): AnthropicEvent[] =>
+  eventsRead(deliveries, ANTHROPIC_MESSAGE_NAME);
 
 /**
  * What a subscriber that reads history reads for `events`.

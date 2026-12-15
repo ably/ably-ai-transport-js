@@ -61,20 +61,7 @@ const wholeChunks: VercelEvent[] = [
   { type: 'user-message', message: { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'hi' }] } },
 ];
 
-/**
- * A later delta as a subscriber reads it: the chunk its stream opened with,
- * the field at the patch's path set to the appended text.
- * @param opener - The chunk the stream's message opened with.
- * @param path - The patch's path.
- * @param text - The appended text.
- * @returns The chunk.
- */
-const appended = (opener: VercelEvent, path: string, text: string): VercelEvent => ({
-  ...opener,
-  [path.slice(1)]: text,
-});
-
-const chunksOf = (deliveries: Ably.InboundMessage[]): VercelEvent[] => eventsRead(deliveries, appended);
+const chunksOf = (deliveries: Ably.InboundMessage[]): VercelEvent[] => eventsRead(deliveries, VERCEL_MESSAGE_NAME);
 
 /**
  * What a live subscriber reads for chunks written through the adapter.

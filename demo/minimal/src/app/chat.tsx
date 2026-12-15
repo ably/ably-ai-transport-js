@@ -1,12 +1,11 @@
 'use client';
 
-import { vercelAdapter } from '@ably/ai-transport/vercel';
+import { createEventReader } from '@ably/ai-transport';
+import { VERCEL_MESSAGE_NAME, vercelAdapter, type VercelEvent } from '@ably/ai-transport/vercel';
 import type { InboundMessage } from '@ably/pubsub-device';
 import { useChannelStateListener, usePubSubClient } from '@ably/pubsub-device/react';
 import { readUIMessageStream, type UIMessage, type UIMessageChunk } from 'ai';
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-
-import { createChunkReader, type Delivery } from './chunks';
 
 /** What `/api/messages` returns: the stored conversation, and the serial the channel rewinds to. */
 export interface StoredConversation {
@@ -33,6 +32,33 @@ const callReply = (call: () => void): void => {
   } catch {
     // The reducer cancelled this reply's stream.
   }
+};
+
+/** What the page takes from one message the channel delivered. */
+interface Delivery {
+  /** The event the message carries for the page, or `undefined` when it carries none. */
+  event: VercelEvent | undefined;
+  /**
+   * The `requestId` header of the message the delivery belongs to, when it
+   * has one. The client stamps it on its prompt and the route on the reply
+   * and any abort, so every message of a turn carries the prompt's id.
+   */
+  requestId?: string;
+  /** The Ably message as the channel delivered it. */
+  message: InboundMessage;
+}
+
+/**
+ * The `requestId` header of a message. A stream's message carries its headers
+ * from the delta that opened it and the patches after it carry none, so the
+ * page reads the id from the message the event reader hands on with each
+ * event: the whole message, as it stands.
+ * @param message - The message the reader handed on.
+ * @returns The request id, or `undefined` for a message without one.
+ */
+const requestIdOf = (message: InboundMessage | undefined): string | undefined => {
+  const requestId: unknown = message?.extras?.headers?.requestId;
+  return typeof requestId === 'string' ? requestId : undefined;
 };
 
 /** What the page passes to {@link Chat}. */
@@ -169,9 +195,10 @@ export function Chat({ channelName, stored, onDiscontinuity }: ChatProps) {
 
   // The page mounted the channel to rewind to the stored serial, so this one
   // subscription delivers, in channel order, everything after the turns the
-  // server stored, then live messages. One chunk reader sees all of it, so a
-  // stream's first delivery, whole or already patched, is followed by the
-  // patches after it, each read as its new text. A reader is built per run:
+  // server stored, then live messages. One event reader sees all of it, and
+  // gives back the chunks the route wrote: a stream's first delivery, whole or
+  // already patched, then each patch after it as a delta chunk carrying its
+  // new text. A reader is built per run:
   // a run that is torn down and started again (a Strict Mode remount, Fast
   // Refresh) must not reuse one that already holds the messages. Rewind
   // applies only when the channel attaches, so a re-run on a
@@ -179,12 +206,13 @@ export function Chat({ channelName, stored, onDiscontinuity }: ChatProps) {
   // while it was unsubscribed. Teardown closes the reply streams still open
   // and clears the wire tab, so a re-run starts from what it receives.
   useEffect(() => {
-    const read = createChunkReader();
+    const reader = createEventReader<VercelEvent>(VERCEL_MESSAGE_NAME);
     const listener = (message: InboundMessage): void => {
       try {
-        apply(read(message));
+        const read = reader.read(message);
+        apply({ event: read?.event, requestId: requestIdOf(read?.message), message });
       } catch (error) {
-        // A patch that does not apply to the message the page holds.
+        // A message of the adapter's that the reader cannot read.
         console.error('read failed', error);
       }
     };

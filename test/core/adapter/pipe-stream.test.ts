@@ -4,7 +4,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MessageHeaders, PipeResult, PipeSource } from '../../../src/core/adapter/index.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { type Logger, LogLevel, makeLogger } from '../../../src/logger.js';
-import { createMockChannel, failNextStream, headersOf, type MockChannel, streamAt } from '../../helper/mock-channel.js';
+import {
+  createMockChannel,
+  failNextStream,
+  headersOf,
+  type MockChannel,
+  streamAt,
+  streamStateOf,
+} from '../../helper/mock-channel.js';
 import { flushMicrotasks, nextMacrotask, rejectionOf } from '../../helper/streams.js';
 import {
   abortingAfter,
@@ -74,13 +81,18 @@ describe('pipe', () => {
         {
           kind: 'open',
           serial: 'serial-2',
-          message: { name: TEST_MESSAGE_NAME, data: { type: 'text-delta', id: 'm1', delta: 'Hello' } },
+          message: {
+            name: TEST_MESSAGE_NAME,
+            data: { type: 'text-delta', id: 'm1', delta: 'Hello' },
+            extras: { ai: { streamState: 'streaming' } },
+          },
         },
         {
           kind: 'patch',
           serial: 'serial-2',
           message: { patches: { data: [{ op: 'append', path: '/delta', data: ' world' }] } },
         },
+        { kind: 'update', serial: 'serial-2', message: { extras: { ai: { streamState: 'complete' } } } },
         { kind: 'close', serial: 'serial-2' },
         { kind: 'publish', serial: 'serial-3', message: { name: TEST_MESSAGE_NAME, data: textEvents('m1')[1] } },
         {
@@ -103,7 +115,9 @@ describe('pipe', () => {
       );
       // The last event patches the message the first delta opened; the last publish is the note.
       expect(result).toEqual({ lastPublishSerial: 'serial-3', serial: 'serial-3' });
-      expect(channel.writes.at(-2)).toEqual(expect.objectContaining({ kind: 'patch', serial: 'serial-2' }));
+      expect(channel.writes.findLast((w) => w.kind === 'patch')).toEqual(
+        expect.objectContaining({ kind: 'patch', serial: 'serial-2' }),
+      );
     });
 
     it('skips an event the adapter publishes nothing for', async () => {
@@ -145,7 +159,7 @@ describe('pipe', () => {
       expect(source.locked).toBe(false);
     });
 
-    it('flushes and lets go of a stream the source never ended, publishing no end event', async () => {
+    it('sets a stream the source never ended aborted and lets go of it, publishing no end event', async () => {
       const result = await pipeStream(
         streamOf<TestEvent>(
           { type: 'text-start', id: 'm1' },
@@ -158,6 +172,7 @@ describe('pipe', () => {
       const stream = streamAt(channel, 0);
       expect(stream.closed).toBe(true);
       expect(stream.message.data).toEqual({ type: 'text-delta', id: 'm1', delta: 'kept too' });
+      expect(streamStateOf(stream.message)).toBe('aborted');
       expect(channel.publishCalls).toHaveLength(1);
     });
   });
@@ -247,7 +262,7 @@ describe('pipe', () => {
       expect(channel.publishCalls).toHaveLength(1);
     });
 
-    it('flushes and lets go of the streams it wrote before rejecting on cancel, publishing no end event', async () => {
+    it('sets the streams it left open aborted and lets go of them before rejecting on cancel, publishing no end event', async () => {
       const controller = new AbortController();
       const source = abortingAfter<TestEvent>(controller, ...textEvents('m1', 'a', 'b').slice(0, 3));
       await expect(pipeStream(source, channel, { signal: controller.signal })).rejects.toBeErrorInfoWithCode(
@@ -255,6 +270,7 @@ describe('pipe', () => {
       );
       const stream = streamAt(channel, 0);
       expect(stream.closed).toBe(true);
+      expect(streamStateOf(stream.message)).toBe('aborted');
       expect(channel.publishCalls).toHaveLength(1);
     });
 
@@ -306,6 +322,12 @@ describe('pipe', () => {
   });
 
   describe('error', () => {
+    it('sets a stream left open aborted when the source throws', async () => {
+      const source = erroringIterableOf<TestEvent>(textEvents('m1', 'a').slice(0, 2), new Error('provider down'));
+      await expect(pipeStream(source, channel)).rejects.toBeErrorInfoWithCode(ErrorCode.PipeFailed);
+      expect(streamStateOf(streamAt(channel, 0).message)).toBe('aborted');
+    });
+
     it('rejects PipeFailed with the cause when the source throws', async () => {
       await expect(
         pipeStream(erroringIterableOf<TestEvent>([{ type: 'note', text: 'a' }], new Error('provider down')), channel),

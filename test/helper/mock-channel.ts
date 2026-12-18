@@ -11,10 +11,11 @@ export type MockWrite =
   | { kind: 'open'; serial: string; message: Ably.Message }
   | { kind: 'adopt'; serial: string; message: Ably.Message }
   | { kind: 'patch'; serial: string; message: Ably.Message }
+  | { kind: 'update'; serial: string; message: Ably.Message }
   | { kind: 'close'; serial: string }
-  | { kind: 'abort'; serial: string };
+  | { kind: 'abort'; serial: string; message?: Ably.Message };
 
-/** A fake Pub/Sub message stream: it records its patches and applies each append to its message. */
+/** A fake Pub/Sub message stream: it records its writes, applies each append to its message, and takes an update's `extras`. */
 export interface MockMessageStream extends Ably.MessageStream {
   /** Every message `patch` received, in order. */
   patchCalls: Ably.Message[];
@@ -23,8 +24,9 @@ export interface MockMessageStream extends Ably.MessageStream {
   /** Whether `abort` was called. */
   aborted: boolean;
   /**
-   * Make the stream's `flush` and `close` reject with `error` from now on, as
-   * a stream does once a write failed and its repair failed too.
+   * Make the stream's `update` throw, and its `flush` and `close` reject, with
+   * `error` from now on, as a stream does once a write failed and its repair
+   * failed too.
    */
   failWith(error: Error): void;
 }
@@ -92,7 +94,7 @@ export const createMockChannel = (): MockChannel => {
       if (failure !== undefined) throw failure;
     };
     const unsupported = (): never => {
-      throw new Error('the mock message stream supports patch only');
+      throw new Error('the mock message stream supports patch and update only');
     };
     const stream: MockMessageStream = {
       serial,
@@ -103,7 +105,12 @@ export const createMockChannel = (): MockChannel => {
       closed: false,
       aborted: false,
       append: unsupported,
-      update: unsupported,
+      update: vi.fn((update: Ably.Message) => {
+        if (failure !== undefined) throw failure;
+        // CAST: Ably types extras as any; the mock replaces the message's with the update's.
+        current = { ...current, extras: update.extras as unknown };
+        mock.writes.push({ kind: 'update', serial, message: update });
+      }),
       delete: unsupported,
       patch: vi.fn((patch: Ably.Message) => {
         // CAST: Ably types data as any; the mock applies the appends to it.
@@ -117,9 +124,9 @@ export const createMockChannel = (): MockChannel => {
         mock.writes.push({ kind: 'close', serial });
         await settle();
       }),
-      abort: vi.fn(() => {
+      abort: vi.fn((message?: Ably.Message) => {
         stream.aborted = true;
-        mock.writes.push({ kind: 'abort', serial });
+        mock.writes.push(message === undefined ? { kind: 'abort', serial } : { kind: 'abort', serial, message });
       }),
       failWith: (error) => {
         failure = error;
@@ -188,6 +195,15 @@ export const failNextStream = (channel: MockChannel, error: Error): void => {
     return stream;
   });
 };
+
+/**
+ * The stream state a recorded message carries.
+ * @param message - A message the mock channel recorded.
+ * @returns Its `extras.ai.streamState`, or `undefined` when it has none.
+ */
+export const streamStateOf = (message: Ably.Message | undefined): unknown =>
+  // CAST: Ably types `extras` as `any`; the test reads one key off it.
+  (message?.extras as { ai?: { streamState?: unknown } } | undefined)?.ai?.streamState;
 
 /**
  * The `extras.headers` a recorded message carries.

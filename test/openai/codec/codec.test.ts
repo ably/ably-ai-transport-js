@@ -21,7 +21,7 @@ const adapterOn = (channel: ChannelWriter) => openaiAdapter(channel);
 
 const written = async (events: OpenAIEvent[]) => writtenThrough(adapterOn, events);
 
-const { publish, open, close, ...writes } = writesNamed(OPENAI_MESSAGE_NAME);
+const { publish, open, close, ended, ...writes } = writesNamed(OPENAI_MESSAGE_NAME);
 
 /**
  * The mock channel's record of a later delta appending its text to the
@@ -95,6 +95,7 @@ describe('the OpenAI agent adapter', () => {
         publish('serial-1', expected[0]),
         open('serial-2', at(toolCallResponse, 2)),
         patch('serial-2', '"London"}'),
+        ended('serial-2'),
         close('serial-2'),
         publish('serial-3', expected[3]),
         publish('serial-4', expected[4]),
@@ -229,6 +230,7 @@ describe('the OpenAI agent adapter', () => {
         publish('serial-2', expected[1]),
         open('serial-3', at(textResponse, 3)),
         patch('serial-3', ' in London.'),
+        ended('serial-3'),
         close('serial-3'),
         publish('serial-4', expected[4]),
         publish('serial-5', expected[5]),
@@ -272,10 +274,12 @@ describe('the OpenAI agent adapter', () => {
         open('serial-1', refusal),
         open('serial-2', otherSlot),
         patch('serial-1', 'No'),
+        ended('serial-1'),
         close('serial-1'),
         publish('serial-3', { ...refused, refusal: '' }),
         open('serial-4', reasoning),
         patch('serial-4', 'hmm'),
+        ended('serial-4'),
         close('serial-4'),
         publish('serial-5', { ...reasoned, text: '' }),
       ]);
@@ -323,6 +327,7 @@ describe('the OpenAI agent adapter', () => {
         open('serial-3', contentSlot),
         open('serial-4', nextSummary),
         patch('serial-2', 'thinking'),
+        ended('serial-2'),
         close('serial-2'),
         publish('serial-5', { ...done, text: '' }),
         publish('serial-6', { ...partDone, part: { type: 'summary_text', text: '' } }),
@@ -364,6 +369,7 @@ describe('the OpenAI agent adapter', () => {
         const { channel } = await written([delta, opener, delta]);
         expect(channel.writes).toEqual([
           open('serial-1', delta),
+          ended('serial-1', 'aborted'),
           close('serial-1'),
           publish('serial-2', opener),
           open('serial-3', delta),
@@ -461,6 +467,7 @@ describe('the OpenAI agent adapter', () => {
         ...deltas.map((delta, i) => open(`serial-${String(i + 1)}`, delta)),
         ...deltas.map((delta, i) => patch(`serial-${String(i + 1)}`, 'delta' in delta ? delta.delta : '')),
         ...streams.flatMap(({ done, field }, i) => [
+          ended(`serial-${String(i + 1)}`),
           close(`serial-${String(i + 1)}`),
           publish(`serial-${String(i + 4)}`, { ...done, [field]: '' }),
         ]),
@@ -589,14 +596,15 @@ describe('the OpenAI agent adapter', () => {
       ]);
     });
 
-    it('delivers a create per message and a patch per later delta, on the serial the first delta opened', async () => {
+    it('delivers a create per message, a patch per later delta on the serial the first delta opened, and an update that ends the stream', async () => {
       const deliveries = await deliveriesThrough(adapterOn, textResponse);
-      expect(deliveries.map((d) => d.name)).toEqual(Array.from({ length: 8 }, () => OPENAI_MESSAGE_NAME));
+      expect(deliveries.map((d) => d.name)).toEqual(Array.from({ length: 9 }, () => OPENAI_MESSAGE_NAME));
       expect(deliveries.map((d) => d.action)).toEqual([
         'message.create',
         'message.create',
         'message.create',
         'message.patch',
+        'message.update',
         'message.create',
         'message.create',
         'message.create',
@@ -670,10 +678,11 @@ describe('the OpenAI agent adapter', () => {
       const adapter = openaiAdapter(channel, { headers: { turn: 't1' } });
       await adapter.pipe(streamOf(at(toolCallResponse, 1), streamedDelta('a')));
       expect(
-        channel.writes.map((w): [string, unknown] => [w.kind, 'message' in w ? w.message.extras : undefined]),
+        channel.writes.map((w): [string, unknown] => [w.kind, 'message' in w ? w.message?.extras : undefined]),
       ).toEqual([
         ['publish', { headers: { turn: 't1' } }],
-        ['open', { headers: { turn: 't1' } }],
+        ['open', { headers: { turn: 't1' }, ai: { streamState: 'streaming' } }],
+        ['update', { headers: { turn: 't1' }, ai: { streamState: 'aborted' } }],
         ['close', undefined],
       ]);
     });
@@ -684,10 +693,11 @@ describe('the OpenAI agent adapter', () => {
       await adapter.send(at(toolCallResponse, 1), { headers: { turn: 't2' } });
       await adapter.pipe(streamOf(streamedDelta('a')), { headers: { requestId: 'r1' } });
       expect(
-        channel.writes.map((w): [string, unknown] => [w.kind, 'message' in w ? w.message.extras : undefined]),
+        channel.writes.map((w): [string, unknown] => [w.kind, 'message' in w ? w.message?.extras : undefined]),
       ).toEqual([
         ['publish', { headers: { turn: 't2', region: 'eu' } }],
-        ['open', { headers: { turn: 't1', region: 'eu', requestId: 'r1' } }],
+        ['open', { headers: { turn: 't1', region: 'eu', requestId: 'r1' }, ai: { streamState: 'streaming' } }],
+        ['update', { headers: { turn: 't1', region: 'eu', requestId: 'r1' }, ai: { streamState: 'aborted' } }],
         ['close', undefined],
       ]);
     });

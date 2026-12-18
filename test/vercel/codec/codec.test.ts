@@ -38,7 +38,7 @@ const adapterOn = (channel: ChannelWriter) => vercelAdapter(channel);
 
 const written = async (events: VercelEvent[]) => writtenThrough(adapterOn, events);
 
-const { publish, open, patch, close } = writesNamed(VERCEL_MESSAGE_NAME);
+const { publish, open, patch, close, ended } = writesNamed(VERCEL_MESSAGE_NAME);
 
 /** One of each chunk that travels whole and is missing from the turn. */
 const wholeChunks: VercelEvent[] = [
@@ -91,12 +91,14 @@ describe('the Vercel agent adapter', () => {
         publish('serial-3', turn[2]),
         open('serial-4', turn[3]),
         patch('serial-4', '/inputTextDelta', '"London"}'),
+        ended('serial-4'),
         close('serial-4'),
         publish('serial-5', turn[5]),
         publish('serial-6', turn[6]),
         publish('serial-7', turn[7]),
         open('serial-8', turn[8]),
         patch('serial-8', '/delta', ' in London.'),
+        ended('serial-8'),
         close('serial-8'),
         publish('serial-9', turn[10]),
         publish('serial-10', turn[11]),
@@ -218,6 +220,7 @@ describe('the Vercel agent adapter', () => {
         const { channel } = await written([delta, end, delta]);
         expect(channel.writes).toEqual([
           open('serial-1', delta),
+          ended('serial-1'),
           close('serial-1'),
           publish('serial-2', end),
           open('serial-3', delta),
@@ -244,6 +247,7 @@ describe('the Vercel agent adapter', () => {
         const { channel } = await written([delta, start, delta]);
         expect(channel.writes).toEqual([
           open('serial-1', delta),
+          ended('serial-1', 'aborted'),
           close('serial-1'),
           publish('serial-2', start),
           open('serial-3', delta),
@@ -355,20 +359,22 @@ describe('the Vercel agent adapter', () => {
       ]);
     });
 
-    it('delivers a create per message and a patch per later delta, on the serial the first delta opened', async () => {
+    it('delivers a create per message, a patch per later delta on the serial the first delta opened, and an update that ends the stream', async () => {
       const deliveries = await deliveriesThrough(adapterOn, turn);
-      expect(deliveries.map((d) => d.name)).toEqual(turn.map(() => VERCEL_MESSAGE_NAME));
+      expect(deliveries.every((d) => d.name === VERCEL_MESSAGE_NAME)).toBe(true);
       expect(deliveries.map((d) => d.action)).toEqual([
         'message.create',
         'message.create',
         'message.create',
         'message.create',
         'message.patch',
+        'message.update',
         'message.create',
         'message.create',
         'message.create',
         'message.create',
         'message.patch',
+        'message.update',
         'message.create',
         'message.create',
         'message.create',
@@ -377,8 +383,8 @@ describe('the Vercel agent adapter', () => {
       expect(deliveries[4]?.patches).toEqual({
         data: [{ op: 'append', path: '/inputTextDelta', data: '"London"}' }],
       });
-      expect(deliveries[9]?.serial).toBe(deliveries[8]?.serial);
-      expect(deliveries[9]?.patches).toEqual({ data: [{ op: 'append', path: '/delta', data: ' in London.' }] });
+      expect(deliveries[10]?.serial).toBe(deliveries[9]?.serial);
+      expect(deliveries[10]?.patches).toEqual({ data: [{ op: 'append', path: '/delta', data: ' in London.' }] });
     });
 
     it('flags a transient data part ephemeral', async () => {
@@ -463,10 +469,11 @@ describe('the Vercel agent adapter', () => {
       const adapter = vercelAdapter(channel, { headers: { turn: 't1' } });
       await adapter.pipe(streamOf({ type: 'start-step' }, streamedDelta('a')));
       expect(
-        channel.writes.map((w): [string, unknown] => [w.kind, 'message' in w ? w.message.extras : undefined]),
+        channel.writes.map((w): [string, unknown] => [w.kind, 'message' in w ? w.message?.extras : undefined]),
       ).toEqual([
         ['publish', { headers: { turn: 't1' } }],
-        ['open', { headers: { turn: 't1' } }],
+        ['open', { headers: { turn: 't1' }, ai: { streamState: 'streaming' } }],
+        ['update', { headers: { turn: 't1' }, ai: { streamState: 'aborted' } }],
         ['close', undefined],
       ]);
     });
@@ -477,10 +484,11 @@ describe('the Vercel agent adapter', () => {
       await adapter.send({ type: 'start-step' }, { headers: { turn: 't2' } });
       await adapter.pipe(streamOf(streamedDelta('a')), { headers: { requestId: 'r1' } });
       expect(
-        channel.writes.map((w): [string, unknown] => [w.kind, 'message' in w ? w.message.extras : undefined]),
+        channel.writes.map((w): [string, unknown] => [w.kind, 'message' in w ? w.message?.extras : undefined]),
       ).toEqual([
         ['publish', { headers: { turn: 't2', region: 'eu' } }],
-        ['open', { headers: { turn: 't1', region: 'eu', requestId: 'r1' } }],
+        ['open', { headers: { turn: 't1', region: 'eu', requestId: 'r1' }, ai: { streamState: 'streaming' } }],
+        ['update', { headers: { turn: 't1', region: 'eu', requestId: 'r1' }, ai: { streamState: 'aborted' } }],
         ['close', undefined],
       ]);
     });

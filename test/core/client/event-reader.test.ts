@@ -71,6 +71,15 @@ const patch = (serial: string, version: string, appends: Record<string, string>)
 
 const delta = (id: string, text: string): TestEvent => ({ type: 'text-delta', id, delta: text });
 
+/**
+ * A copy of a whole delivery carrying a stream state.
+ * @param message - The delivery.
+ * @param streamState - The state its message says its stream is in.
+ * @returns The copy.
+ */
+const inState = (message: Ably.InboundMessage, streamState: string): Ably.InboundMessage =>
+  withFields(message, { extras: { ai: { streamState } } });
+
 describe('createEventReader', () => {
   it('reads a stream delivered live as the events the agent wrote', async () => {
     const events = textEvents('t1', 'Hel', 'lo', '!');
@@ -223,6 +232,60 @@ describe('createEventReader', () => {
     expect(reader.read(whole('message.update', 's1', data, 's1:v1'))).toBeUndefined();
     expect(warnings).toEqual(['EventReader.read(); an update changed more than the text a stream appends']);
     expect(reader.read(patch('s1', 's1:v2', { '/delta': '!' }))?.event).toEqual({ ...data, delta: '!' });
+  });
+
+  it.each(['complete', 'aborted'])(
+    'hands on the text an update that sets its stream %s still adds, then lets go of the message’s content',
+    (state) => {
+      const { logger, messages } = recordingLogger(LogLevel.Debug);
+      const reader = readerWith({ logger });
+      reader.read(inState(whole('message.create', 's1', delta('t1', 'Hel')), 'streaming'));
+
+      const ending = inState(whole('message.update', 's1', delta('t1', 'Hello'), 's1:v1'), state);
+      expect(reader.read(ending)?.event).toEqual(delta('t1', 'lo'));
+      expect(messages).toContain('EventReader.read(); stream ended, letting go of its content');
+      // Its version is kept, so the same delivery from history adds nothing.
+      expect(reader.read(ending)).toBeUndefined();
+    },
+  );
+
+  it('keeps the content of a message that says its stream is streaming, or says nothing', () => {
+    const reader = readerWith();
+    reader.read(inState(whole('message.create', 's1', delta('t1', 'a')), 'streaming'));
+    reader.read(whole('message.create', 's2', delta('t2', 'a')));
+
+    expect(reader.read(patch('s1', 's1:v1', { '/delta': 'b' }))?.event).toEqual(delta('t1', 'b'));
+    expect(reader.read(patch('s2', 's2:v1', { '/delta': 'b' }))?.event).toEqual(delta('t2', 'b'));
+  });
+
+  it('reads a stream that ended before it was first read as one event, and holds none of its content', () => {
+    const reader = readerWith();
+    const stored = inState(whole('message.update', 's1', delta('t1', 'Hello'), 's1:v2'), 'complete');
+
+    expect(reader.read(stored)?.event).toEqual(delta('t1', 'Hello'));
+    expect(reader.read(stored)).toBeUndefined();
+  });
+
+  it('warns of a patch or an update to a stream that has ended, and gives nothing for either', () => {
+    const { logger, messages: warnings } = recordingLogger(LogLevel.Warn);
+    const reader = readerWith({ logger });
+    reader.read(inState(whole('message.create', 's1', delta('t1', 'Hel')), 'complete'));
+
+    expect(reader.read(patch('s1', 's1:v1', { '/delta': 'lo' }))).toBeUndefined();
+    expect(reader.read(whole('message.update', 's1', delta('t1', 'Hello'), 's1:v2'))).toBeUndefined();
+    expect(warnings).toEqual([
+      'EventReader.read(); passing over a patch to a stream that has ended',
+      'EventReader.read(); passing over an update to a stream that has ended',
+    ]);
+  });
+
+  it('lets go of the content of each stream an adapter ends, read live', async () => {
+    const { live } = await channelWireOf((channel) => testAdapter(channel), textEvents('t1', 'Hel', 'lo'));
+    const { logger, messages } = recordingLogger(LogLevel.Debug);
+    const reader = readerWith({ logger });
+
+    expect(readAll(reader, live)).toEqual([...textEvents('t1', 'Hel', 'lo')]);
+    expect(messages.filter((message) => message.includes('letting go of its content'))).toHaveLength(1);
   });
 
   it('lets go of the message read longest ago once it holds more than its cap', () => {

@@ -15,7 +15,7 @@ const ROUTE_START = null;
 
 const encoder = new TextEncoder();
 
-const { publish, open, patch, close } = writesNamed(VERCEL_MESSAGE_NAME);
+const { publish, open, patch, close, ended } = writesNamed(VERCEL_MESSAGE_NAME);
 
 /**
  * A model stream part as Temporal's AI SDK plugin publishes it to the Workflow Stream.
@@ -109,6 +109,7 @@ describe('vercelTemporalRelayAdapter', () => {
       publish('serial-3', { type: 'text-start', id: 't' }),
       open('serial-4', { type: 'text-delta', id: 't', delta: 'Hel' }),
       patch('serial-4', '/delta', 'lo'),
+      ended('serial-4'),
       close('serial-4'),
       publish('serial-5', { type: 'text-end', id: 't' }),
       publish('serial-6', { type: 'finish', finishReason: 'stop' }),
@@ -216,6 +217,7 @@ describe('vercelTemporalRelayAdapter', () => {
       ['open', 'serial-2'],
       ['adopt', 'serial-2'],
       ['patch', 'serial-2'],
+      ['update', 'serial-2'],
       ['close', 'serial-2'],
       ['publish', 'serial-3'],
     ]);

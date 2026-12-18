@@ -51,14 +51,18 @@ export const writtenThrough = async <E>(
   return { channel, serials };
 };
 
+const stateExtras = (streamState: string, headers: unknown): Record<string, unknown> =>
+  headers === undefined ? { ai: { streamState } } : { headers, ai: { streamState } };
+
 /**
  * Builders of the writes the mock channel records for an adapter whose
  * messages carry `name`, to compare with `channel.writes`.
  * @param name - The adapter's message name.
  * @returns `publish(serial, data, extras?)` for an event published whole,
- * `open(serial, data)` for a stream's first delta opening its message,
- * `patch(serial, path, text)` for a later delta appending `text` at `path`, and
- * `close(serial)` for a stream's message being closed.
+ * `open(serial, data, headers?)` for a stream's first delta opening its message,
+ * `patch(serial, path, text)` for a later delta appending `text` at `path`,
+ * `ended(serial, state?, headers?)` for a stream's message being set to the
+ * state it ends in, and `close(serial)` for its stream being closed.
  */
 export const writesNamed = (name: string) => ({
   publish: (serial: string, data: unknown, extras?: unknown) => ({
@@ -66,7 +70,16 @@ export const writesNamed = (name: string) => ({
     serial,
     message: extras === undefined ? { name, data } : { name, data, extras },
   }),
-  open: (serial: string, data: unknown) => ({ kind: 'open', serial, message: { name, data } }),
+  open: (serial: string, data: unknown, headers?: unknown) => ({
+    kind: 'open',
+    serial,
+    message: { name, data, extras: stateExtras('streaming', headers) },
+  }),
+  ended: (serial: string, state: 'complete' | 'aborted' = 'complete', headers?: unknown) => ({
+    kind: 'update',
+    serial,
+    message: { extras: stateExtras(state, headers) },
+  }),
   patch: (serial: string, path: string, text: string) => ({
     kind: 'patch',
     serial,
@@ -93,19 +106,21 @@ export const eventsRead = <E>(deliveries: Ably.InboundMessage[], name: string): 
  * The inbound messages a subscriber receives for what the mock channel
  * recorded: a `message.create` for each publish and for the message a
  * stream's first delta opens, then a `message.patch` on that message's
- * serial, with a fresh version, for each later delta. Serials are numbered
- * in publish order.
+ * serial, with a fresh version, for each later delta, and a `message.update`
+ * carrying the whole message for the update that sets the state its stream
+ * ends in. Serials are numbered in publish order.
  * @param writes - What the mock channel recorded, in order.
  * @returns The inbound messages, in order.
  */
 export const deliveriesOf = (writes: MockWrite[]): Ably.InboundMessage[] => {
-  const created = new Map<string, { serial: string; name: string | undefined }>();
+  const created = new Map<string, { serial: string; name: string | undefined; data: unknown }>();
   let versions = 0;
   const messages: Ably.InboundMessage[] = [];
   for (const write of writes) {
     if (write.kind === 'publish' || write.kind === 'open') {
       const serial = serialOf(created.size + 1);
-      created.set(write.serial, { serial, name: write.message.name });
+      // CAST: `data` is typed `any`; the fixture follows the message's data to deliver it whole.
+      created.set(write.serial, { serial, name: write.message.name, data: write.message.data as unknown });
       // CAST: a fixture inbound message with the fields a subscriber reads.
       messages.push({
         ...structuredClone(write.message),
@@ -116,16 +131,31 @@ export const deliveriesOf = (writes: MockWrite[]): Ably.InboundMessage[] => {
       continue;
     }
     const message = created.get(write.serial);
-    if (write.kind !== 'patch' || message === undefined) continue;
+    if ((write.kind !== 'patch' && write.kind !== 'update') || message === undefined) continue;
     versions += 1;
+    const version = { serial: `${message.serial}:v${String(versions).padStart(4, '0')}`, sequence: versions };
+    if (write.kind === 'update') {
+      // CAST: a fixture inbound message with the fields a subscriber reads.
+      messages.push({
+        name: message.name,
+        action: 'message.update',
+        serial: message.serial,
+        version,
+        data: structuredClone(message.data),
+        extras: structuredClone(write.message.extras as unknown),
+      } as Ably.InboundMessage);
+      continue;
+    }
     // CAST: as above.
-    messages.push({
+    const delivery = {
       name: message.name,
       action: 'message.patch',
       serial: message.serial,
-      version: { serial: `${message.serial}:v${String(versions).padStart(4, '0')}`, sequence: versions },
+      version,
       patches: structuredClone(write.message.patches),
-    } as Ably.InboundMessage);
+    } as Ably.InboundMessage;
+    message.data = patched(message.data, delivery);
+    messages.push(delivery);
   }
   return messages;
 };
@@ -164,8 +194,8 @@ const patched = (data: unknown, patch: Ably.InboundMessage): unknown => {
 
 /**
  * What history holds after a sequence of deliveries: one stored message per
- * serial, in publish order. A message that was patched is stored whole, every
- * append applied, as a `message.update` under its last version.
+ * serial, in publish order. A message that was patched or updated is stored
+ * whole, every append applied, as a `message.update` under its last version.
  * @param deliveries - What a live subscriber received, in order.
  * @returns The stored messages, oldest first.
  */
@@ -175,6 +205,10 @@ export const historyOf = (deliveries: Ably.InboundMessage[]): Ably.InboundMessag
     const serial = delivery.serial ?? '';
     const previous = stored.get(serial);
     if (previous === undefined) {
+      stored.set(serial, delivery);
+      continue;
+    }
+    if (delivery.action === 'message.update') {
       stored.set(serial, delivery);
       continue;
     }

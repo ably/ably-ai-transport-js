@@ -17,7 +17,7 @@ import { VERCEL_MESSAGE_NAME, type VercelEvent, vercelTemporalRelayAdapter } fro
 import { uniqueChannelName } from '../../helper/identifier.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
 import { foldWithProviderReducer } from '../../helper/ui-message-fold.js';
-import { createMessageRecorder } from '../helpers.js';
+import { createMessageRecorder, withoutStateUpdates } from '../helpers.js';
 
 const encoder = new TextEncoder();
 
@@ -64,7 +64,7 @@ const reply: VercelEvent[] = [
  */
 const chunksOf = (messages: Ably.InboundMessage[]): VercelEvent[] => {
   const opened = new Map<string | undefined, VercelEvent>();
-  return messages
+  return withoutStateUpdates(messages)
     .filter((m) => m.name === VERCEL_MESSAGE_NAME)
     .map((m): VercelEvent => {
       if (m.action !== 'message.patch') {

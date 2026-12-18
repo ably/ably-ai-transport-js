@@ -85,7 +85,7 @@ export interface SendOptions {
 
 /** Options for {@link AgentAdapter.pipe} and {@link AgentAdapter.pipeEach}. */
 export interface PipeOptions {
-  /** Fires to cancel the pipe. A read in progress is abandoned at once, and no event after it is written. Both pipes then flush and repair what they wrote, and end no open stream; `pipe` rejects and `pipeEach` throws from the loop, with `OperationCancelled`, or `PipeFailed` when the repair failed. */
+  /** Fires to cancel the pipe. A read in progress is abandoned at once, and no event after it is written. Both pipes then flush and repair what they wrote, and set the message of a stream still open `aborted`; `pipe` rejects and `pipeEach` throws from the loop, with `OperationCancelled`, or `PipeFailed` when the repair failed. */
   signal?: AbortSignal;
   /**
    * Headers for every message the pipe publishes: each event that travels
@@ -220,8 +220,8 @@ export interface EventWriter<E> extends AsyncDisposable {
    * until an event starts a new stream under that key. Providers reuse ids
    * across responses, so the stream that was open is taken to have been cut
    * off before its end event, such as by a model call that failed. Its
-   * message is left as it is, with no end, and the new stream's deltas open a
-   * message of their own.
+   * message is set `aborted`, and the new stream's deltas open a message of
+   * their own.
    *
    * An event of a type the adapter does not know throws at the call, publishes nothing,
    * and leaves the writer running. A failure to get a write onto the channel
@@ -248,8 +248,8 @@ export interface EventWriter<E> extends AsyncDisposable {
   flush(): Promise<EventWriterResult>;
   /**
    * Stop the writer. It does what {@link EventWriter.flush} does, lets go of the message streams it holds, and then
-   * refuses every later `write`. It ends no stream: subscribers see a stream
-   * that was part-way through stay open, and a writer the adapter's
+   * refuses every later `write`. It ends no stream: a stream that was
+   * part-way through stays `streaming` on the channel, and a writer the adapter's
    * `adoptWriter` opens from the handoff carries it on in the same message,
    * so a subscriber reads the same events, on the same serial, as from one
    * writer. Await `close` before writing through the new writer, or its writes
@@ -265,7 +265,9 @@ export interface EventWriter<E> extends AsyncDisposable {
    * Stop the writer immediately, without waiting for the channel. Events not
    * yet written are dropped. The writer does not wait for acks or repair a
    * failed write, so a write already sent may still land and a failed append
-   * stays missing. Like {@link EventWriter.close}, it ends no stream.
+   * stays missing. Like {@link EventWriter.close}, it ends no stream: each
+   * stays `streaming` on the channel until a writer that adopts the last
+   * handoff ends it, and for good when none does.
    *
    * A pending or later `flush` or `close` rejects with `OperationCancelled`,
    * or with the failure that stopped the writer first. A `close` that had already settled keeps its outcome, so calling `close` again still gives its handoff. A later `write` throws
@@ -302,8 +304,8 @@ export interface AgentAdapter<E> {
    * unattended. Resolves when the source ends, with the ack serial of the
    * last publish as `lastPublishSerial`. Before it settles either way the pipe flushes and repairs
    * what it wrote, so every message it wrote holds its full text. A stream
-   * the source had not ended gets no closing message, so a subscriber sees it
-   * stay open.
+   * the source had not ended is given up: its message is set `aborted`, under
+   * `extras.ai.streamState`, so a subscriber knows no more text is coming.
    * @param source - The events to write, a ReadableStream or an async iterable.
    * @param options - The pipe's abort signal and the call's headers.
    * @returns The serial of the last publish, as `lastPublishSerial`; see {@link PipeResult}.
@@ -326,8 +328,8 @@ export interface AgentAdapter<E> {
    *
    * Leaving the loop early (`break`, `return`, a throw in the loop body) or
    * the signal firing stops reading, and the pipe then flushes and repairs
-   * what it wrote before the loop exits, as `pipe` does on its signal. No
-   * open stream is ended, so subscribers see those streams stay open.
+   * what it wrote before the loop exits, as `pipe` does on its signal. The
+   * message of a stream still open is set `aborted`.
    * The signal throws `OperationCancelled`, or
    * `PipeFailed` when the repair fails. A repair that fails after a `break` or
    * a `return` throws `PipeFailed` from the loop's exit; after a throw in the

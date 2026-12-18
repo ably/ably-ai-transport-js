@@ -22,7 +22,7 @@ const adapterOn = (channel: ChannelWriter) => anthropicAdapter(channel);
 
 const written = async (events: AnthropicEvent[]) => writtenThrough(adapterOn, events);
 
-const { publish, open, patch, close } = writesNamed(ANTHROPIC_MESSAGE_NAME);
+const { publish, open, patch, close, ended } = writesNamed(ANTHROPIC_MESSAGE_NAME);
 
 const eventsOf = (deliveries: Ably.InboundMessage[]): AnthropicEvent[] =>
   eventsRead(deliveries, ANTHROPIC_MESSAGE_NAME);
@@ -65,17 +65,20 @@ describe('the Anthropic agent adapter', () => {
         open('serial-3', at(toolTurn, 2)),
         patch('serial-3', '/delta/thinking', 'the weather.'),
         publish('serial-4', at(toolTurn, 4)),
+        ended('serial-3'),
         close('serial-3'),
         publish('serial-5', at(toolTurn, 5)),
         publish('serial-6', at(toolTurn, 6)),
         open('serial-7', at(toolTurn, 7)),
         patch('serial-7', '/delta/text', 'London.'),
+        ended('serial-7'),
         close('serial-7'),
         publish('serial-8', at(toolTurn, 9)),
         publish('serial-9', at(toolTurn, 10)),
         open('serial-10', at(toolTurn, 11)),
         patch('serial-10', '/delta/partial_json', '{"city":'),
         patch('serial-10', '/delta/partial_json', ' "London"}'),
+        ended('serial-10'),
         close('serial-10'),
         publish('serial-11', at(toolTurn, 14)),
         publish('serial-12', at(toolTurn, 15)),
@@ -122,6 +125,7 @@ describe('the Anthropic agent adapter', () => {
         publish('serial-3', at(searchTurn, 2)),
         publish('serial-4', at(searchTurn, 3)),
         open('serial-5', at(searchTurn, 4)),
+        ended('serial-5'),
         close('serial-5'),
         publish('serial-6', at(searchTurn, 5)),
         publish('serial-7', at(searchTurn, 6)),
@@ -140,6 +144,7 @@ describe('the Anthropic agent adapter', () => {
 
       expect(channel.writes).toEqual([
         open('serial-1', delta),
+        ended('serial-1', 'aborted'),
         close('serial-1'),
         publish('serial-2', start),
         open('serial-3', delta),
@@ -242,8 +247,8 @@ describe('the Anthropic agent adapter', () => {
 
     it('reads a late joiner’s full-content update as one delta carrying the text so far', async () => {
       const deliveries = await deliveriesThrough(adapterOn, toolTurn);
-      const first = deliveries[7];
-      const second = deliveries[8];
+      const first = deliveries[8];
+      const second = deliveries[9];
       if (first === undefined || second === undefined) throw new Error('fixture');
 
       // The first text delta opened the message the second appends to; the
@@ -259,15 +264,16 @@ describe('the Anthropic agent adapter', () => {
       ]);
     });
 
-    it('delivers a create per message and a patch per later delta, on the serial the first delta opened', async () => {
+    it('delivers a create per message, a patch per later delta on the serial the first delta opened, and an update that ends the stream', async () => {
       const deliveries = await deliveriesThrough(adapterOn, toolTurn);
       expect(deliveries.every((d) => d.name === ANTHROPIC_MESSAGE_NAME)).toBe(true);
-      const patches = new Set([3, 8, 12, 13]);
-      expect(deliveries.map((d) => d.action)).toEqual(
-        deliveries.map((_, i) => (patches.has(i) ? 'message.patch' : 'message.create')),
-      );
-      expect(deliveries[8]?.serial).toBe(deliveries[7]?.serial);
-      expect(deliveries[8]?.patches).toEqual({ data: [{ op: 'append', path: '/delta/text', data: 'London.' }] });
+      const patches = new Set([3, 9, 14, 15]);
+      const updates = new Set([5, 10, 16]);
+      const actionAt = (i: number): string =>
+        patches.has(i) ? 'message.patch' : updates.has(i) ? 'message.update' : 'message.create';
+      expect(deliveries.map((d) => d.action)).toEqual(deliveries.map((_, i) => actionAt(i)));
+      expect(deliveries[9]?.serial).toBe(deliveries[8]?.serial);
+      expect(deliveries[9]?.patches).toEqual({ data: [{ op: 'append', path: '/delta/text', data: 'London.' }] });
     });
 
     it('round-trips the input messages', async () => {
@@ -422,10 +428,11 @@ describe('the Anthropic agent adapter', () => {
       const adapter = anthropicAdapter(channel, { headers: { turn: 't1' } });
       await adapter.pipe(streamOf(at(toolTurn, 0), streamedDelta('a')));
       expect(
-        channel.writes.map((w): [string, unknown] => [w.kind, 'message' in w ? w.message.extras : undefined]),
+        channel.writes.map((w): [string, unknown] => [w.kind, 'message' in w ? w.message?.extras : undefined]),
       ).toEqual([
         ['publish', { headers: { turn: 't1' } }],
-        ['open', { headers: { turn: 't1' } }],
+        ['open', { headers: { turn: 't1' }, ai: { streamState: 'streaming' } }],
+        ['update', { headers: { turn: 't1' }, ai: { streamState: 'aborted' } }],
         ['close', undefined],
       ]);
     });
@@ -436,10 +443,11 @@ describe('the Anthropic agent adapter', () => {
       await adapter.send(at(toolTurn, 0), { headers: { turn: 't2' } });
       await adapter.pipe(streamOf(streamedDelta('a')), { headers: { requestId: 'r1' } });
       expect(
-        channel.writes.map((w): [string, unknown] => [w.kind, 'message' in w ? w.message.extras : undefined]),
+        channel.writes.map((w): [string, unknown] => [w.kind, 'message' in w ? w.message?.extras : undefined]),
       ).toEqual([
         ['publish', { headers: { turn: 't2', region: 'eu' } }],
-        ['open', { headers: { turn: 't1', region: 'eu', requestId: 'r1' } }],
+        ['open', { headers: { turn: 't1', region: 'eu', requestId: 'r1' }, ai: { streamState: 'streaming' } }],
+        ['update', { headers: { turn: 't1', region: 'eu', requestId: 'r1' }, ai: { streamState: 'aborted' } }],
         ['close', undefined],
       ]);
     });

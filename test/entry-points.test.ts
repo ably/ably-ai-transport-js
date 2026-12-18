@@ -24,11 +24,14 @@
 import type * as Ably from '@ably/pubsub-core';
 import * as AGUIClient from '@ag-ui/client';
 import type * as AGUI from '@ag-ui/core';
+import type * as TanStack from '@tanstack/ai-client';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import type { AblyAgentOptions } from '../src/ag-ui/client/index.js';
 import { AblyAgent } from '../src/ag-ui/client/index.js';
 import { agUiAdapter, agUiAdaptor, agUiDecoder } from '../src/ag-ui/index.js';
+import type { AblyConnectionOptions } from '../src/ag-ui/tanstack/index.js';
+import { createAblyConnection } from '../src/ag-ui/tanstack/index.js';
 import type { AnthropicEvent, AnthropicInput, AnthropicStreamEvent } from '../src/anthropic/index.js';
 import { anthropicAdapter, anthropicAdaptor, anthropicDecoder } from '../src/anthropic/index.js';
 import type {
@@ -285,6 +288,18 @@ describe('@ably/ai-transport/ag-ui/client', () => {
     expectTypeOf<AblyAgentOptions>().toHaveProperty('channel');
     expectTypeOf<AblyAgentOptions>().toHaveProperty('url');
     expectTypeOf<AblyAgentOptions>().toHaveProperty('logger');
+  });
+});
+
+describe('@ably/ai-transport/tanstack', () => {
+  it("exports the TanStack AI connection factory, which returns TanStack AI's connection, and its options type", () => {
+    expect(typeof createAblyConnection).toBe('function');
+    expectTypeOf(createAblyConnection).parameters.toEqualTypeOf<[options: AblyConnectionOptions]>();
+    expectTypeOf(createAblyConnection).returns.toEqualTypeOf<TanStack.SubscribeConnectionAdapter>();
+    expectTypeOf<AblyConnectionOptions>().toHaveProperty('channel');
+    expectTypeOf<AblyConnectionOptions['connection']>().toEqualTypeOf<TanStack.ConnectConnectionAdapter>();
+    expectTypeOf<AblyConnectionOptions['joinRun']>().toEqualTypeOf<TanStack.SubscribeConnectionAdapter['joinRun']>();
+    expectTypeOf<AblyConnectionOptions>().toHaveProperty('logger');
   });
 });
 

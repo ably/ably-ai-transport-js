@@ -13,7 +13,7 @@
   "dependencies": {
     "@ably/ai-transport": "link:../..",
     "@ably/pubsub-device": "link:../../node_modules/@ably/pubsub-device",
-    "@ably/pubsub-server": "^3.4.0",
+    "@ably/pubsub-server": "^3.4.1",
     "@ai-sdk/anthropic": "^4.0.49",
     "@ai-sdk/openai": "^4",
     "@ai-sdk/react": "^4",

@@ -17,6 +17,9 @@
  * So the one thing the reader relies on is that a stream only appends to
  * strings, which is all an adapter's writes can do.
  *
+ * A patch is applied with `applyMessagePatch` from `@ably/pubsub-core`, the
+ * function the Pub/Sub SDK's own `Message.applyPatch` calls.
+ *
  * The reader holds each message it reads by its serial, with the
  * `version.serial` it has read up to, which drops a delivery it has already
  * read, so history can overlap live delivery. A delivery does not say whether
@@ -89,45 +92,11 @@ interface Held {
 /**
  * The error for a message of the adapter's that the reader cannot read.
  * @param reason - What is wrong with it.
+ * @param cause - The error that says why, when there is one.
  * @returns The error.
  */
-const unreadable = (reason: string): Ably.ErrorInfo =>
-  new Ably.ErrorInfo(`unable to read message; ${reason}`, ErrorCode.MessageDecodeFailed, 500);
-
-/**
- * The keys a JSON Pointer names, in order.
- * @param path - The pointer.
- * @returns Its keys, unescaped.
- */
-const keysOf = (path: string): string[] =>
-  path
-    .split('/')
-    .slice(1)
-    .map((key) => key.replaceAll('~1', '/').replaceAll('~0', '~'));
-
-/**
- * A copy of a value with the string at a path replaced. Only the objects and
- * arrays on the way to the string are copied.
- * @param value - The value.
- * @param keys - The keys to the string, from the value.
- * @param replace - Called with the string to return its replacement.
- * @returns The copy, or `undefined` when the path does not lead to a string.
- */
-const withStringAt = (value: unknown, keys: string[], replace: (text: string) => string): unknown => {
-  const [key, ...rest] = keys;
-  if (key === undefined) return typeof value === 'string' ? replace(value) : undefined;
-  if (Array.isArray(value)) {
-    // CAST: `Array.isArray` narrows to `any[]`; the items are read as unknown.
-    const items = [...(value as unknown[])];
-    const item = withStringAt(items[Number(key)], rest, replace);
-    if (item === undefined) return undefined;
-    items[Number(key)] = item;
-    return items;
-  }
-  if (!isRecord(value)) return undefined;
-  const child = withStringAt(value[key], rest, replace);
-  return child === undefined ? undefined : { ...value, [key]: child };
-};
+const unreadable = (reason: string, cause?: Ably.ErrorInfo): Ably.ErrorInfo =>
+  new Ably.ErrorInfo(`unable to read message; ${reason}`, ErrorCode.MessageDecodeFailed, 500, cause);
 
 /**
  * Compare a message's data as held with a later whole delivery of it.
@@ -217,7 +186,7 @@ class DefaultEventReader<E> implements EventReader<E> {
     const appended = new Map<string, string>();
     if (!onlyAppends(held.message.data, data, '', appended)) {
       this._logger.warn('EventReader.read(); an update changed more than the text a stream appends', { serial });
-      this._hold(serial, { message, version, grown: held.grown });
+      this._hold(serial, { message, version, grown: new Set() });
       return undefined;
     }
     for (const path of appended.keys()) held.grown.add(path);
@@ -244,24 +213,25 @@ class DefaultEventReader<E> implements EventReader<E> {
       return undefined;
     }
     if (version <= held.version) return undefined;
+    const refusal = `a patch to message ${serial} does not append to a string it holds`;
     const appended = new Map<string, string>();
-    let data: unknown = held.message.data;
     for (const operation of message.patches?.data ?? []) {
       // CAST: Ably types an operation's `data` as `any`; the check narrows it.
       const text = operation.data as unknown;
       const { path } = operation;
-      const next =
-        operation.op === 'append' && path !== undefined && typeof text === 'string'
-          ? withStringAt(data, keysOf(path), (before) => before + text)
-          : undefined;
-      if (path === undefined || typeof text !== 'string' || next === undefined) {
-        throw unreadable(`a patch to message ${serial} does not append to a string it holds`);
+      if (operation.op !== 'append' || path === undefined || path === '' || typeof text !== 'string') {
+        throw unreadable(refusal);
       }
-      data = next;
       appended.set(path, (appended.get(path) ?? '') + text);
-      held.grown.add(path);
     }
-    const patched: Ably.InboundMessage = { ...held.message, data, version: message.version };
+    let patched: Ably.InboundMessage;
+    try {
+      patched = Ably.applyMessagePatch(held.message, message);
+    } catch (error) {
+      // CAST: `applyMessagePatch` throws an ErrorInfo for a patch it cannot apply.
+      throw unreadable(refusal, error as Ably.ErrorInfo);
+    }
+    for (const path of appended.keys()) held.grown.add(path);
     this._hold(serial, { message: patched, version, grown: held.grown });
     return this._delta(patched, held.grown, appended);
   }
@@ -293,8 +263,13 @@ class DefaultEventReader<E> implements EventReader<E> {
     appended: Map<string, string>,
   ): EventDelivery<E> | undefined {
     if ([...appended.values()].join('') === '') return undefined;
-    let event: unknown = message.data;
-    for (const path of grown) event = withStringAt(event, keysOf(path), () => appended.get(path) ?? '');
+    // The event is the message's data with each of those paths set to the
+    // text added, which is a patch of `set` operations on the data alone.
+    const sets = [...grown].map((path) => ({ op: 'set' as const, path, data: appended.get(path) ?? '' }));
+    const event: unknown = Ably.applyMessagePatch(
+      { data: message.data as unknown },
+      { action: 'message.patch', patches: { data: sets } },
+    ).data;
     // Every path appended to leads to a string, so the event is still the
     // object the message holds.
     return isRecord(event) ? { event: this._asEvent(event), message } : undefined;

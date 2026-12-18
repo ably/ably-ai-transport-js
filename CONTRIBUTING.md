@@ -53,10 +53,10 @@ pnpm run build:openai   # Build openai entry point only
 pnpm run build:ag-ui    # Build ag-ui entry point only
 pnpm run build:ag-ui-client # Build ag-ui/client entry point only
 pnpm run build:anthropic # Build anthropic entry point only
-pnpm run build:cdn      # Build the CDN bundle
+pnpm run build:cdn      # Build the CDN bundles
 ```
 
-The build uses Vite library mode producing ESM + UMD/CJS bundles with `.d.ts` declarations and sourcemaps in `dist/`. `build:cdn` is separate from `build`, so the npm package doesn't ship the CDN bundle: it writes a UMD bundle of the core entry point to `dist/cdn/`, which `publish.cdn.yml` deploys.
+The build uses Vite library mode producing ESM + UMD/CJS bundles with `.d.ts` declarations and sourcemaps in `dist/`. `build:cdn` is separate from `build`, so the npm package doesn't ship the CDN bundles: it writes a UMD bundle of each client adapter (the `useChat` transport, the AG-UI agent) to `dist/cdn/`, which `publish.cdn.yml` deploys.
 
 ## Formatting and linting
 

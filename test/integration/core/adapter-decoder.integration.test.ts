@@ -5,8 +5,9 @@
  * Every scenario here needs the platform: `message.patch` delivery, the
  * whole message a late joiner receives for a stream in flight, `untilAttach`
  * paging, the serial an ack returns, rewind, the update a message stream
- * repairs its message with, and the update that sets the state a stream ends
- * in, with the stored message that keeps it.
+ * repairs its message with, the update that sets the state a stream ends in,
+ * with the stored message that keeps it, and the form a patch's operations
+ * are delivered in.
  *
  * The adapter is built with the test helper's `testAdapter`, composed from
  * the SDK's internals as each provider composes its own: every public adapter factory belongs to a
@@ -18,11 +19,18 @@ import type * as Ably from '@ably/pubsub-core';
 import { Message } from '@ably/pubsub-server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createEventReader, ErrorCode } from '../../../src/index.js';
+import { createAgentAdapter, createEventReader, ErrorCode, type MessageDelivery } from '../../../src/index.js';
 import { VERSION } from '../../../src/version.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
-import { streamOf, TEST_MESSAGE_NAME, testAdapter, type TestEvent, textEvents } from '../../helper/test-codec.js';
+import {
+  streamOf,
+  TEST_MESSAGE_NAME,
+  testAdapter,
+  type TestEvent,
+  testFormat,
+  textEvents,
+} from '../../helper/test-codec.js';
 import { controlledStream, createMessageRecorder, drainHistory, failFirstPatch } from '../helpers.js';
 
 /**
@@ -164,7 +172,7 @@ describe('agent adapter over Ably', () => {
     const { source, push, finish } = controlledStream<TestEvent>();
     const piping = adapter.pipe(source);
     const reading = async () => {
-      const reader = createEventReader<TestEvent>(TEST_MESSAGE_NAME);
+      const reader = createEventReader(testFormat);
       const events: TestEvent[] = [];
       const recorder = createMessageRecorder();
       await pubsubClient()
@@ -198,9 +206,66 @@ describe('agent adapter over Ably', () => {
     );
     expect(late.events.at(-1)).toEqual({ type: 'text-end', id: 'm1' });
 
-    const history = createEventReader<TestEvent>(TEST_MESSAGE_NAME);
+    const history = createEventReader(testFormat);
     const stored = await drainHistory(pubsubClient().channels.get(name));
     expect(stored.map((message) => history.read(message)?.event)).toEqual(textEvents('m1', 'The weather is mild.'));
+  });
+
+  it('gives a format’s read the operations of a patch as the agent wrote them: a set’s value, an append’s text, a remove', async () => {
+    interface ToolEvent {
+      type: 'tool';
+      id: string;
+      status: string;
+      input: string;
+      note?: string;
+      result?: { ok: boolean };
+    }
+    const name = uniqueChannelName();
+    const adapter = createAgentAdapter<ToolEvent>(pubsubClient().channels.get(name), {
+      name: 'tool-events',
+      // eslint-disable-next-line @typescript-eslint/promise-function-async -- a format's write returns its write without awaiting it, so writes are made in call order
+      write: (out, event) =>
+        out.patch(event.id, event, [
+          { op: 'set', path: '/status', data: event.status },
+          { op: 'append', path: '/input', data: event.input },
+          { op: 'set', path: '/result', data: event.result },
+          { op: 'remove', path: '/note' },
+        ]),
+    });
+    const reader = createEventReader<MessageDelivery>({ name: 'tool-events', read: (delivery) => delivery });
+    const deliveries: MessageDelivery[] = [];
+    const recorder = createMessageRecorder();
+    await pubsubClient()
+      .channels.get(name)
+      .subscribe((message) => {
+        const read = reader.read(message);
+        if (read !== undefined) deliveries.push(read.event);
+        recorder.record(message);
+      });
+
+    const writer = adapter.newWriter();
+    writer.write({ type: 'tool', id: 'c1', status: 'pending', input: '{"a"', note: 'n' });
+    writer.write({ type: 'tool', id: 'c1', status: 'running', input: ':1}', result: { ok: true } });
+    await writer.close();
+    await recorder.waitFor((messages) => messages.length === 2);
+
+    expect(recorder.messages.map((m) => m.action)).toEqual(['message.create', 'message.patch']);
+    expect(deliveries.map((delivery) => delivery.operations)).toEqual([
+      [{ op: 'set', data: { type: 'tool', id: 'c1', status: 'pending', input: '{"a"', note: 'n' } }],
+      [
+        { op: 'set', path: '/status', data: 'running' },
+        { op: 'append', path: '/input', data: ':1}' },
+        { op: 'set', path: '/result', data: { ok: true } },
+        { op: 'remove', path: '/note' },
+      ],
+    ]);
+    expect(deliveries[1]?.message.data).toEqual({
+      type: 'tool',
+      id: 'c1',
+      status: 'running',
+      input: '{"a":1}',
+      result: { ok: true },
+    });
   });
 
   it('reads history paged back from the attach point as what the agent produced, with the deltas joined', async () => {

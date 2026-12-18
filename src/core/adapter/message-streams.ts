@@ -25,19 +25,6 @@ export interface PublishOptions {
 }
 
 /**
- * A Pub/Sub patch operation that appends text to the string at a path of a
- * message's `data`: the one operation a stream's delta makes.
- */
-export type AppendOperation = Ably.MessagePatchDataOperation & {
-  /** The operation, which is always `append`. */
-  op: 'append';
-  /** The JSON Pointer path of the string, inside the message's `data`. */
-  path: string;
-  /** The text to append. */
-  data: string;
-};
-
-/**
  * The writes a format's code makes for an event: `publish` for one that
  * travels whole, `patch` for a delta of a stream, and `skip` for one kept off
  * the channel. Each is made once the writes called before it are made, so the
@@ -59,12 +46,12 @@ export interface MessageWriter {
    * and opens the stream's message, through a Pub/Sub message stream. A later
    * one is sent as a patch to that message, with the operations as they are.
    * @param key - The format's key for the stream, unique among the streams open at once.
-   * @param data - The delta, which is the message's data when it opens the stream. It already holds the text the operations append.
-   * @param operations - The appends that add the delta's text to the stream's message, as Pub/Sub patch operations.
+   * @param data - The delta, which is the message's data when it opens the stream. It already holds what the operations produce: the text they append and the values they set.
+   * @param operations - The Pub/Sub patch operations that bring the stream's message up to the delta: an `append` of its text, and a `set` or a `remove` for any other field it changes.
    * @returns The serial of the stream's message.
    * @throws {Ably.ErrorInfo} The error that stops the writer: the channel's error, as thrown, when it refuses the write or the read of an adopted message. `OperationCancelled` once aborted, and `StreamClosed` once closed. `InvalidArgument` from `send`, which holds no stream.
    */
-  patch(key: string, data: unknown, operations: AppendOperation[]): Promise<string>;
+  patch(key: string, data: unknown, operations: Ably.MessagePatchDataOperation[]): Promise<string>;
   /**
    * Keep an event off the channel: write nothing for it.
    * @param type - The event's type, for the log.
@@ -200,7 +187,7 @@ const repairFailed = (error: unknown): Ably.ErrorInfo =>
  * The channel as one event writer writes to it: an adapter's `newWriter` and
  * `adoptWriter` give out a writer over one of these, and each pipe writes
  * through one of its own. The provider's own code says what each of its
- * events needs, `publish` for an event that travels whole and `append` for a
+ * events needs, `publish` for an event that travels whole and `patch` for a
  * delta of a stream, and this makes those writes in the order they were
  * called, under the adapter's message name and the writer's headers, with
  * one Pub/Sub message stream for each stream of deltas. It holds the table
@@ -314,15 +301,15 @@ export class MessageStreams implements MessageWriter {
    * Write a delta to its stream, once the writes called before it are made.
    * The stream's first delta is published whole and opens the stream's
    * message, and resolves once the channel has acknowledged it. A later one
-   * appends its text to that message and resolves without waiting for the
-   * channel.
+   * patches that message with its operations and resolves without waiting for
+   * the channel.
    * @param key - The provider's key for the stream.
    * @param data - The delta, which is the message's data when it opens the stream.
-   * @param operations - The appends that add the delta's text to the stream's message.
+   * @param operations - The operations that bring the stream's message up to the delta.
    * @returns The serial of the stream's message.
    * @throws {Ably.ErrorInfo} The error that stops the writer: the channel's error, as thrown, when it refuses the write or the read of an adopted message. `OperationCancelled` once aborted, and `StreamClosed` once closed.
    */
-  async patch(key: string, data: unknown, operations: AppendOperation[]): Promise<string> {
+  async patch(key: string, data: unknown, operations: Ably.MessagePatchDataOperation[]): Promise<string> {
     return this._write(async () => this._patch(key, data, operations));
   }
 
@@ -515,7 +502,7 @@ export class MessageStreams implements MessageWriter {
     return serial;
   }
 
-  private async _patch(key: string, data: unknown, operations: AppendOperation[]): Promise<string> {
+  private async _patch(key: string, data: unknown, operations: Ably.MessagePatchDataOperation[]): Promise<string> {
     this._reportUsage();
     const stream = await this._live(key);
     if (stream === undefined) {
@@ -533,8 +520,9 @@ export class MessageStreams implements MessageWriter {
       this._lastPublishSerial = opened.serial;
       return opened.serial;
     }
-    const appends = operations.filter((operation) => operation.data !== '');
-    if (appends.length > 0) stream.patch({ patches: { data: appends } });
+    // An append of no text changes nothing, so it is not sent.
+    const changes = operations.filter((operation) => operation.op !== 'append' || operation.data !== '');
+    if (changes.length > 0) stream.patch({ patches: { data: changes } });
     this._lastSerial = stream.serial;
     return stream.serial;
   }

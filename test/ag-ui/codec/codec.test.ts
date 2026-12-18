@@ -5,12 +5,20 @@ import { describe, expect, it } from 'vitest';
 
 import { agUiAdapter } from '../../../src/ag-ui/adapter.js';
 import { AG_UI_MESSAGE_NAME } from '../../../src/ag-ui/events.js';
+import { agUiFormat } from '../../../src/ag-ui/format.js';
 import type { ChannelWriter } from '../../../src/core/adapter/index.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { foldWithAGUIReducer } from '../../helper/ag-ui-fold.js';
 import { createMockChannel } from '../../helper/mock-channel.js';
 import { streamOf } from '../../helper/streams.js';
-import { deliveriesThrough, eventsRead, historyOf, writesNamed, writtenThrough } from '../../helper/wire.js';
+import {
+  asWholeUpdates,
+  deliveriesThrough,
+  eventsRead,
+  historyOf,
+  writesNamed,
+  writtenThrough,
+} from '../../helper/wire.js';
 import {
   at,
   chunkRun,
@@ -53,7 +61,7 @@ const patch = (serial: string, text: string) => writes.patch(serial, '/delta', t
  */
 const publishedWhole = (events: AGUI.Event[]) => events.map((e, i) => publish(`serial-${String(i + 1)}`, e));
 
-const eventsOf = (deliveries: Ably.InboundMessage[]): AGUI.Event[] => eventsRead(deliveries, AG_UI_MESSAGE_NAME);
+const eventsOf = (deliveries: Ably.InboundMessage[]): AGUI.Event[] => eventsRead(deliveries, agUiFormat);
 
 /**
  * What a live subscriber reads for `events`.
@@ -275,6 +283,17 @@ describe('the AG-UI agent adapter', () => {
         { type: 'REASONING_MESSAGE_CONTENT', messageId: 'm3', delta: 'The user wants weather.' },
         { type: 'TEXT_MESSAGE_CONTENT', messageId: 'm3', delta: 'Let me check.' },
       ]);
+    });
+
+    it('reads the same events when every patch arrives instead as a whole update of its message', async () => {
+      for (const run of [textRun, toolRun, reasoningRun]) {
+        const deliveries = await deliveriesThrough(adapterOn, run);
+        const updates = asWholeUpdates(deliveries);
+
+        expect(deliveries.map((d) => d.action)).toContain('message.patch');
+        expect(updates.map((d) => d.action)).not.toContain('message.patch');
+        expect(eventsOf(updates)).toStrictEqual(eventsOf(deliveries));
+      }
     });
 
     it('merges live deliveries and history with AG-UI’s reducer into the same messages', async () => {

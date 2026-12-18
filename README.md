@@ -246,13 +246,13 @@ The client subscribes to the channel through the Ably Pub/Sub SDK. Every message
 - A `message.patch` carries the text one or more later deltas appended, as operations on the message's `data`.
 - A `message.update` carries the whole message so far. History holds a stream this way, and so does the first delivery after a rewind or a repair. The update that sets the state a stream ends in arrives this way too, and repeats text you have already read.
 
-The AI SDK's reducer reads deltas, so the client needs, from each delivery, the text that is new. `createEventReader` gives it that: pass it every message the channel delivers, and it gives back the events the adapter wrote, a stream's deltas included, however the channel delivered their text. It needs to know only the adapter's message name, so one reader reads any provider's events, and your own format's.
+The AI SDK's reducer reads deltas, so the client needs, from each delivery, the text that is new. `createEventReader` gives it that: pass it every message the channel delivers, and it gives back the events the adapter wrote, a stream's deltas included, however the channel delivered their text. It takes the adapter's format, which each provider entry point exports: `vercelFormat`, `openaiFormat`, `anthropicFormat` and `agUiFormat`. A format holds the adapter's message name and the code that reads each delivery back into an event, so the same reader reads [your own format](#your-own-format).
 
 ```typescript
 import { readUIMessageStream, type UIMessage, type UIMessageChunk } from 'ai';
 import { createClient } from '@ably/pubsub-device';
 import { createEventReader } from '@ably/ai-transport';
-import { vercelAdapter, VERCEL_MESSAGE_NAME, type VercelEvent } from '@ably/ai-transport/vercel';
+import { vercelAdapter, vercelFormat } from '@ably/ai-transport/vercel';
 
 const pubsubClient = createClient({ authUrl: '/api/auth/token' });
 const channelName = 'conversations:abc';
@@ -260,7 +260,7 @@ const channel = pubsubClient.channels.get(channelName);
 
 // One reader for the channel. Your application's own messages on the channel
 // have another name, and the reader passes over them.
-const reader = createEventReader<VercelEvent>(VERCEL_MESSAGE_NAME);
+const reader = createEventReader(vercelFormat);
 
 // Nothing here assembles a message list, that is yours. Here the AI SDK's own
 // reducer merges one reply: `start` opens a stream, and every chunk until
@@ -300,9 +300,9 @@ await fetch('/api/chat', {
 const stop = () => channel.publish({ name: 'cancel', extras: { headers: { requestId: message.id } } });
 ```
 
-`read` returns `{ event, message }`, or `undefined` for a delivery that carries no event for you: a message under another name, one the reader has already read, an update that adds no text, or a patch to a message it does not hold. `message` is the event's whole message as it stands, with its headers and all the text of its stream so far, so an application that renders text without a reducer can render `message.data` and ignore the deltas. `read` throws an `Ably.ErrorInfo` with code `MessageDecodeFailed` for a message of the adapter's it cannot read.
+`read` returns `{ event, message }`, or `undefined` for a delivery that carries no event for you: a message under another name, one the reader has already read, an update that changes nothing in the message's `data`, or a patch to a message it does not hold. `message` is the event's whole message as it stands, with its headers and all the text of its stream so far, so an application that renders text without a reducer can render `message.data` and ignore the deltas. `read` throws an `Ably.ErrorInfo` with code `MessageDecodeFailed` for a message of the adapter's it cannot read.
 
-The reader holds the messages it has read, up to `maxHeld` (1,000 unless you set it), and lets go of the one read longest ago first. Once a stream's message says the stream has ended, the reader lets go of its content and keeps only its version. Use one reader for as long as you read the channel, and a new one when you read it again from the start. A reader is a convenience, not a requirement: a subscriber in another language, or an integration rule, reads `message.data` and applies each patch's appends itself.
+The reader holds the messages it has read, up to `maxHeld` (1,000 unless you set it), and lets go of the one read longest ago first. Once a stream's message says the stream has ended, the reader lets go of its content and keeps only its version. Use one reader for as long as you read the channel, and a new one when you read it again from the start. A reader is a convenience, not a requirement: a subscriber in another language, or an integration rule, reads `message.data` and applies each patch's operations itself.
 
 ### Stream state
 
@@ -478,12 +478,12 @@ The adapter does not support the beta stream (`client.beta.messages.stream()`) o
 
 ### Your own format
 
-`createAgentAdapter` builds an adapter for a format of your own, the way each provider's factory builds its own. Give it the name your messages go under and a `write` function: a `switch` over the event's `type` that makes one write for each event and returns it.
+`createAgentAdapter` builds an adapter for a format of your own, the way each provider's factory builds its own. Give it the name your messages go under and a `write` function: a `switch` over the event's `type` that makes one write for each event and returns it. A format a client reads with `createEventReader` also has a `read` function, which turns each delivery of one of its messages back into an event.
 
 ```typescript
-import { createAgentAdapter, type EventFormat } from '@ably/ai-transport';
+import { createAgentAdapter, createEventReader, type EventFormat } from '@ably/ai-transport';
 
-const format: EventFormat<MyEvent> = {
+const format = {
   name: 'my-format',
   write: (out, event) => {
     switch (event.type) {
@@ -501,17 +501,35 @@ const format: EventFormat<MyEvent> = {
         return undefined;
     }
   },
-};
-const adapter = createAgentAdapter(channel, format);
+  read: ({ message, operations }) => {
+    const event = message.data as MyEvent;
+    // The first delivery of a message is one `set` of the whole of its data.
+    if (event.type !== 'text-delta' || operations.some((op) => op.path === undefined)) return event;
+    // A later delivery of a stream's message: the delta is the text it appended.
+    const appends = operations.filter((op) => op.op === 'append' && op.path === '/delta');
+    return appends.length > 0 ? { ...event, delta: appends.map((op) => op.data).join('') } : undefined;
+  },
+} satisfies EventFormat<MyEvent>;
+
+const adapter = createAgentAdapter(channel, format); // on the agent
+const reader = createEventReader(format); // in the client
 ```
 
 - `publish(event)` puts the event on the channel whole, as a message's `data`. `{ ephemeral: true }` delivers it without storing it.
-- `patch(key, event, operations)` writes a delta of the stream under `key`. The stream's first delta is published as a message of its own, and each later one is sent as a [patch](https://ably.com/docs/messages/updates-deletes#patch) to that message through a Pub/Sub message stream, with your `operations` as they are. Each is an `append` of the delta's text at a `path`, a JSON Pointer into the message's `data`.
+- `patch(key, event, operations)` writes a delta of the stream under `key`. The stream's first delta is published as a message of its own, and each later one is sent as a [patch](https://ably.com/docs/messages/updates-deletes#patch) to that message through a Pub/Sub message stream, with your `operations` as they are: an `append` of the delta's text at a `path`, a JSON Pointer into the message's `data`, and a `set` or a `remove` for any other field the delta changes.
 - `{ starts: key }` on the event that starts a stream begins it afresh, so a stream cut off before its end does not take the next one's deltas. `{ ends: key }` on the event that ends a stream closes its message stream before the event is published.
 - `skip(type)` keeps the event off the channel.
 - Returning `undefined` refuses an event of a type the format has no case for: `send` and a pipe reject with `InvalidArgument`, and a writer's `write` throws it.
 
-Each case returns the write without awaiting it, so the writes are made in the order of the calls. The adapter has the operations every provider's adapter has: `send`, `pipe`, `pipeEach`, `newWriter` and `adoptWriter`. A client reads the events back with `createEventReader('my-format')`, as in [Client](#client): the reader follows the paths your appends name, so it needs nothing more from you. Give your messages a name of their own, so that two formats can share a channel.
+Each case returns the write without awaiting it, so the writes are made in the order of the calls. The adapter has the operations every provider's adapter has: `send`, `pipe`, `pipeEach`, `newWriter` and `adoptWriter`. Give your messages a name of their own, so that two formats can share a channel.
+
+A client reads the events back with `createEventReader(format)`, as in [Client](#client). The reader follows each message and calls `read` for each delivery of it with two things: `message`, the message as it now stands, and `operations`, the patch operations on its `data` that brought it there. The operations depend on how the channel delivered the message:
+
+- The first delivery of a message, a `message.create` or a whole `message.update`, is one `set` with no `path`, whose `data` is the whole of the message's `data`.
+- A `message.patch` to a message the reader holds is the patch's own operations.
+- A `message.update` to a message the reader holds is operations the reader works out by comparing the two: a string that grew is an `append` of the added text, and any other change is a `set` or a `remove`.
+
+`read` returns the same events however the channel delivers a message when it follows two rules. It takes a delta's text as every `append` at the delta's path, joined in order, since one patch can hold several deltas. It takes every other field from `message.data`, never from an operation. A path that `read` takes as a delta must only ever be appended to by `write`. `read` returns `undefined` for a delivery that carries no event, and the reader hands on nothing for it. `read` is optional: a format that is only written, with no client that uses an event reader, needs none.
 
 ### React
 

@@ -3,10 +3,9 @@ import type * as AI from 'ai';
 import { describe, expect, it } from 'vitest';
 
 import { ErrorCode } from '../../../src/errors.js';
-import { LogLevel } from '../../../src/logger.js';
 import { ChunkReader } from '../../../src/vercel/chat-transport/chunk-reader.js';
 import { VERCEL_MESSAGE_NAME } from '../../../src/vercel/codec/events.js';
-import { recordingLogger, silentLogger } from '../../helper/logger.js';
+import { silentLogger } from '../../helper/logger.js';
 import { textTurn, wireAcross, wireOf } from './fixtures.js';
 
 /**
@@ -36,7 +35,7 @@ const whole = (
 const patch = (
   serial: string | undefined,
   version: string | undefined,
-  operations: { op: string; path: string; data: unknown }[],
+  operations: { op: string; path: string; data: unknown; encoding?: string }[],
 ): Ably.InboundMessage =>
   // CAST: as above.
   ({
@@ -53,7 +52,7 @@ const patch = (
  * @param text - The text.
  * @returns The operation.
  */
-const append = (field: string, text: string): { op: string; path: string; data: unknown } => ({
+const append = (field: string, text: string): { op: string; path: string; data: unknown; encoding?: string } => ({
   op: 'append',
   path: `/${field}`,
   data: text,
@@ -95,6 +94,20 @@ describe('ChunkReader', () => {
       const message = whole('message.create', 's1', { type: 'finish' });
 
       expect(readAll(reader, [message, message])).toEqual([{ type: 'finish' }]);
+    });
+
+    it('reads a patch that sets a field beside its append: the text from the append, the field from the message', () => {
+      const reader = new ChunkReader(silentLogger);
+      reader.read(whole('message.create', 's1', delta('Hel')));
+
+      expect(
+        reader.read(
+          patch('s1', 's1:v1', [
+            { op: 'set', path: '/providerMetadata', data: '{"p":{"k":1}}', encoding: 'json' },
+            append('delta', 'lo'),
+          ]),
+        ),
+      ).toEqual({ ...delta('lo'), providerMetadata: { p: { k: 1 } } });
     });
 
     it('gives nothing for a user-message', () => {
@@ -142,7 +155,7 @@ describe('ChunkReader', () => {
         expect(() => reader.read(whole(action, 's1', data))).toThrowErrorInfo({
           code: ErrorCode.MessageDecodeFailed,
           statusCode: 500,
-          message: 'unable to read message; its data is not a chunk',
+          message: 'unable to read message; its data is not an event with a type',
         });
       }
     });
@@ -245,8 +258,8 @@ describe('ChunkReader', () => {
       expect(reader.read(patch('s1', 's1:v1', [append('delta', 'lo')]))).toEqual(delta('lo'));
     });
 
-    it.each<[string, { op: string; path: string; data: unknown }]>([
-      ['an operation that is not an append', { op: 'replace', path: '/delta', data: 'lo' }],
+    it.each<[string, { op: string; path: string; data: unknown; encoding?: string }]>([
+      ['an operation Pub/Sub does not have', { op: 'replace', path: '/delta', data: 'lo' }],
       ['an append where the chunk holds no string', append('missing', 'x')],
       ['an append of what is not text', { op: 'append', path: '/delta', data: 7 }],
     ])('throws MessageDecodeFailed for %s, and reads nothing of the patch', (_name, operation) => {
@@ -256,7 +269,7 @@ describe('ChunkReader', () => {
       expect(() => reader.read(patch('s1', 's1:v1', [append('delta', 'lo'), operation]))).toThrowErrorInfo({
         code: ErrorCode.MessageDecodeFailed,
         statusCode: 500,
-        message: 'unable to read message; a patch to message s1 does not append to a string it holds',
+        message: 'unable to read message; a patch to message s1 does not apply to it',
       });
       expect(reader.read(whole('message.update', 's1', delta('Hello'), 's1:v1'))).toEqual(delta('lo'));
     });
@@ -315,13 +328,11 @@ describe('ChunkReader', () => {
       expect(reader.read(patch('s1', 's1:v2', [append('delta', '!')]))).toBeUndefined();
     });
 
-    it('warns of an update that replaces text it handed on, gives nothing for it, and carries on from its text', () => {
-      const { logger, messages: warnings } = recordingLogger(LogLevel.Warn);
-      const reader = new ChunkReader(logger);
+    it('gives nothing for an update that replaces text it handed on, and carries on from its text', () => {
+      const reader = new ChunkReader(silentLogger);
       reader.read(whole('message.create', 's1', delta('Hello')));
 
       expect(reader.read(whole('message.update', 's1', delta('Howdy'), 's1:v1'))).toBeUndefined();
-      expect(warnings).toEqual(['EventReader.read(); an update changed more than the text a stream appends']);
       expect(reader.read(whole('message.update', 's1', delta('Howdy there'), 's1:v2'))).toEqual(delta(' there'));
     });
 

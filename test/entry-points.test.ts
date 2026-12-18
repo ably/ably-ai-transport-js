@@ -32,7 +32,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { AblyAgentOptions } from '../src/ag-ui/client/index.js';
 import { AblyAgent } from '../src/ag-ui/client/index.js';
 import * as AgUi from '../src/ag-ui/index.js';
-import { agUiAdapter, agUiAdaptor } from '../src/ag-ui/index.js';
+import { agUiAdapter, agUiAdaptor, agUiFormat } from '../src/ag-ui/index.js';
 import type {
   AnthropicErrorEvent,
   AnthropicEvent,
@@ -40,13 +40,12 @@ import type {
   AnthropicStreamEvent,
 } from '../src/anthropic/index.js';
 import * as Anthropic from '../src/anthropic/index.js';
-import { anthropicAdapter, anthropicAdaptor } from '../src/anthropic/index.js';
+import { anthropicAdapter, anthropicAdaptor, anthropicFormat } from '../src/anthropic/index.js';
 import type {
   AgentAdapter,
   AgentAdapterOptions,
   AgentAdaptor,
   AgentAdaptorOptions,
-  AppendOperation,
   ChannelWriter,
   EventDelivery,
   EventFormat,
@@ -59,12 +58,15 @@ import type {
   Logger,
   LoggerOptions,
   LogHandler,
+  MessageDelivery,
   MessageHeaders,
   MessageWriter,
   PipeOptions,
   PipeResult,
   PipeSource,
   PublishOptions,
+  ReadableFormat,
+  ReadEvent,
   RelayAdapter,
   RelayAdapterFactory,
   RelayAdapterOptions,
@@ -92,7 +94,7 @@ import {
 } from '../src/index.js';
 import type { OpenAIEvent, OpenAIInput, OpenAIStreamEvent } from '../src/openai/index.js';
 import * as OpenAI from '../src/openai/index.js';
-import { openaiAdapter, openaiAdaptor } from '../src/openai/index.js';
+import { openaiAdapter, openaiAdaptor, openaiFormat } from '../src/openai/index.js';
 import type {
   AblyChatTransport,
   ChatTransportOptions,
@@ -101,7 +103,14 @@ import type {
   VercelUserMessage,
 } from '../src/vercel/index.js';
 import * as Vercel from '../src/vercel/index.js';
-import { createChatTransport, vercelAdapter, vercelAdaptor, vercelTemporalRelayAdapter } from '../src/vercel/index.js';
+import {
+  createChatTransport,
+  VERCEL_MESSAGE_NAME,
+  vercelAdapter,
+  vercelAdaptor,
+  vercelFormat,
+  vercelTemporalRelayAdapter,
+} from '../src/vercel/index.js';
 import { createMockChannel } from './helper/mock-channel.js';
 import { type TestEvent, testFormat } from './helper/test-codec.js';
 
@@ -152,8 +161,10 @@ describe('@ably/ai-transport', () => {
     expect(typeof adapter.adoptWriter).toBe('function');
     expectTypeOf<EventFormat<TestEvent>['write']>().toEqualTypeOf<WriteEvent<TestEvent>>();
     expectTypeOf<WriteEvent<TestEvent>>().parameter(0).toEqualTypeOf<MessageWriter>();
-    expectTypeOf<MessageWriter['patch']>().parameter(2).toEqualTypeOf<AppendOperation[]>();
-    expectTypeOf<AppendOperation>().toExtend<Ably.MessagePatchDataOperation>();
+    expectTypeOf<EventFormat<TestEvent>['read']>().toEqualTypeOf<ReadEvent<TestEvent> | undefined>();
+    expectTypeOf<ReadEvent<TestEvent>>().parameter(0).toEqualTypeOf<MessageDelivery>();
+    expectTypeOf<MessageDelivery['operations']>().toEqualTypeOf<Ably.MessagePatchDataOperation[]>();
+    expectTypeOf<MessageWriter['patch']>().parameter(2).toEqualTypeOf<Ably.MessagePatchDataOperation[]>();
     expectTypeOf<PublishOptions>().toHaveProperty('starts');
   });
 
@@ -167,10 +178,13 @@ describe('@ably/ai-transport', () => {
   it('exports the event reader and its types', () => {
     expectTypeOf(createEventReader<TestEvent>).returns.toEqualTypeOf<EventReader<TestEvent>>();
     expectTypeOf(createEventReader<TestEvent>)
+      .parameter(0)
+      .toEqualTypeOf<ReadableFormat<TestEvent>>();
+    expectTypeOf(createEventReader<TestEvent>)
       .parameter(1)
       .toEqualTypeOf<EventReaderOptions | undefined>();
     expectTypeOf<EventReader<TestEvent>['read']>().returns.toEqualTypeOf<EventDelivery<TestEvent> | undefined>();
-    expect(typeof createEventReader('a-name').read).toBe('function');
+    expect(typeof createEventReader(testFormat).read).toBe('function');
   });
 
   it('exports the factories for an application’s own format, the event reader, the errors and the logger as its only values', () => {
@@ -233,14 +247,23 @@ describe('@ably/ai-transport/vercel', () => {
     expect(Object.keys(adapter).toSorted()).toEqual(['abort', 'close', 'flush', 'write']);
   });
 
-  it('exports its message name, an agent adapter factory, the Temporal relay adapter factory and the useChat transport', () => {
+  it('exports its message name, its format, an agent adapter factory, the Temporal relay adapter factory and the useChat transport', () => {
     expect(Object.keys(Vercel).toSorted()).toEqual([
       'VERCEL_MESSAGE_NAME',
       'createChatTransport',
       'vercelAdapter',
       'vercelAdaptor',
+      'vercelFormat',
       'vercelTemporalRelayAdapter',
     ]);
+  });
+
+  it('exports a format an event reader and an agent adapter take, for the application’s UIMessage type parameters', () => {
+    type Typed = VercelEvent<{ model: string }, { weather: { city: string } }>;
+    expectTypeOf(createEventReader(vercelFormat)).toEqualTypeOf<EventReader<VercelEvent>>();
+    expectTypeOf(createEventReader<Typed>(vercelFormat)).toEqualTypeOf<EventReader<Typed>>();
+    expectTypeOf(createAgentAdapter<Typed>(createMockChannel(), vercelFormat)).toEqualTypeOf<AgentAdapter<Typed>>();
+    expect(vercelFormat.name).toBe(VERCEL_MESSAGE_NAME);
   });
 
   it('exports its event types', () => {
@@ -270,8 +293,14 @@ describe('@ably/ai-transport/openai', () => {
     expect(typeof adapter.adoptWriter).toBe('function');
   });
 
-  it('exports its message name and an agent adapter factory', () => {
-    expect(Object.keys(OpenAI).toSorted()).toEqual(['OPENAI_MESSAGE_NAME', 'openaiAdapter', 'openaiAdaptor']);
+  it('exports its message name, its format and an agent adapter factory', () => {
+    expect(Object.keys(OpenAI).toSorted()).toEqual([
+      'OPENAI_MESSAGE_NAME',
+      'openaiAdapter',
+      'openaiAdaptor',
+      'openaiFormat',
+    ]);
+    expectTypeOf(createEventReader(openaiFormat)).toEqualTypeOf<EventReader<OpenAIEvent>>();
   });
 
   it('exports its event types', () => {
@@ -291,8 +320,9 @@ describe('@ably/ai-transport/ag-ui', () => {
     expect(typeof adapter.adoptWriter).toBe('function');
   });
 
-  it('exports its message name and an agent adapter factory', () => {
-    expect(Object.keys(AgUi).toSorted()).toEqual(['AG_UI_MESSAGE_NAME', 'agUiAdapter', 'agUiAdaptor']);
+  it('exports its message name, its format and an agent adapter factory', () => {
+    expect(Object.keys(AgUi).toSorted()).toEqual(['AG_UI_MESSAGE_NAME', 'agUiAdapter', 'agUiAdaptor', 'agUiFormat']);
+    expectTypeOf(createEventReader(agUiFormat)).toEqualTypeOf<EventReader<AGUI.Event>>();
   });
 
   it('carries AG-UI’s event union', () => {
@@ -321,11 +351,13 @@ describe('@ably/ai-transport/anthropic', () => {
     expect(typeof adapter.adoptWriter).toBe('function');
   });
 
-  it('exports its message name and an agent adapter factory', () => {
+  it('exports its message name, its format and an agent adapter factory', () => {
+    expectTypeOf(createEventReader(anthropicFormat)).toEqualTypeOf<EventReader<AnthropicEvent>>();
     expect(Object.keys(Anthropic).toSorted()).toEqual([
       'ANTHROPIC_MESSAGE_NAME',
       'anthropicAdapter',
       'anthropicAdaptor',
+      'anthropicFormat',
     ]);
   });
 

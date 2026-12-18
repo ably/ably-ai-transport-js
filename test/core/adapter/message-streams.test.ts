@@ -265,6 +265,20 @@ describe('message streams', () => {
       ]);
     });
 
+    it('sends a set and a remove with a later delta’s appends, which the stream’s message takes', async () => {
+      await out.patch('0', { status: 'pending', text: 'a', note: 'n' }, []);
+      const operations: Ably.MessagePatchDataOperation[] = [
+        { op: 'set', path: '/status', data: 'running' },
+        { op: 'append', path: '/text', data: 'b' },
+        { op: 'set', path: '/result', data: { ok: true } },
+        { op: 'remove', path: '/note' },
+      ];
+      await out.patch('0', { status: 'running', text: 'b', result: { ok: true } }, operations);
+
+      expect(streamAt(channel, 0).patchCalls).toEqual([{ patches: { data: operations } }]);
+      expect(streamAt(channel, 0).message.data).toEqual({ status: 'running', text: 'ab', result: { ok: true } });
+    });
+
     it('opens a stream of its own for each key', async () => {
       await append(out, 'a', 't1');
       await append(out, 'x', 't2');

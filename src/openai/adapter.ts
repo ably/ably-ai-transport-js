@@ -54,7 +54,14 @@ const contentSlot = (e: { item_id: string; content_index: number }): string =>
 const summarySlot = (e: { item_id: string; summary_index: number }): string =>
   `${e.item_id}:summary:${String(e.summary_index)}`;
 
-const writeEvent = (out: MessageWriter, e: OpenAIEvent): Promise<string | undefined> | undefined => {
+/**
+ * Write one event on a writer's message streams, as {@link openaiAdapter}
+ * writes it.
+ * @param out - The writes the event is made on.
+ * @param e - The event.
+ * @returns The write, or `undefined`, with nothing written, for an event of a type the adapter does not know.
+ */
+export const writeEvent = (out: MessageWriter, e: OpenAIEvent): Promise<string | undefined> | undefined => {
   const type: string = e.type;
   switch (e.type) {
     case 'response.created':

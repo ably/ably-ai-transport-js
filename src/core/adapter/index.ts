@@ -1,7 +1,7 @@
+export type { EventFormat, MessageDelivery, ReadEvent } from '../format.js';
 export type {
   AgentAdapter,
   AgentAdapterOptions,
-  EventFormat,
   EventWriter,
   EventWriterResult,
   PipeOptions,
@@ -20,7 +20,7 @@ export { createAgentAdapter } from './agent-adapter.js';
 export { createAgentAdaptor } from './agent-adapter.js';
 export type { ChannelWriter } from './channel-writer.js';
 export type { HeaderPrimitive, MessageHeaders } from './headers.js';
-export type { AppendOperation, MessageWriter, PublishOptions, WriteEvent } from './message-streams.js';
+export type { MessageWriter, PublishOptions, WriteEvent } from './message-streams.js';
 export type {
   RelayAdapter,
   RelayAdapterFactory,

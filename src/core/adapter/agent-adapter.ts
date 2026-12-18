@@ -36,6 +36,7 @@ import * as Ably from '@ably/pubsub-core';
 import { ErrorCode } from '../../errors.js';
 import { type Logger, LogLevel, makeLogger } from '../../logger.js';
 import { errorCause, errorMessage, settled } from '../../utils.js';
+import type { EventFormat } from '../format.js';
 import type { ChannelWriter } from './channel-writer.js';
 import { mergeHeaders, type MessageHeaders, prepareHeaders } from './headers.js';
 import { makeWrite, messageOf, MessageStreams, type MessageWriter, type WriteEvent } from './message-streams.js';
@@ -628,33 +629,6 @@ export const createProviderAdapter = <E>(
   options: AgentAdapterOptions = {},
 ): AgentAdapter<E> => new DefaultAgentAdapter(channel, name, agent, write, options);
 
-/**
- * An application's own event format: the name its messages go under, and the
- * code that says which write each event needs. It is what each provider's
- * adapter in this package is written as.
- * @template E - The event union.
- */
-export interface EventFormat<E> {
-  /**
-   * The name of every message the adapter publishes, by which a subscriber
-   * tells them from the channel's other messages.
-   */
-  name: string;
-  /**
-   * The code for one event, called with the writes to make it on: typically a
-   * `switch` over the event's `type` whose every case makes one call and
-   * returns it without awaiting it, and whose `default` returns `undefined`.
-   * `publish` puts an event on the channel whole, `patch` adds a delta to its
-   * stream's message, which the stream's first delta opens, and `skip` keeps
-   * an event off the channel. A start event names the stream it starts and an
-   * end event the stream it ends, through `publish`'s options. Returning
-   * `undefined`, with nothing written, refuses an event of a type the format
-   * has no case for: `send` and a pipe reject with `InvalidArgument`, and a
-   * writer's `write` throws it.
-   */
-  write: WriteEvent<E>;
-}
-
 /** The Ably-Agent entry an adapter over an application's own format reports. */
 const CUSTOM_ADAPTER_AGENT = 'ai-transport-custom';
 
@@ -709,7 +683,7 @@ export const checkFormat = <E>(format: EventFormat<E>, operation: string): void 
  * The request does not delay the write, and its failure affects nothing.
  * @template E - The event union.
  * @param channel - The channel to publish on. An `Ably.RealtimeChannel` satisfies it.
- * @param format - The name of the adapter's messages and its code for one event.
+ * @param format - The name of the adapter's messages and its code for one event. The adapter does not call the format's `read`, which is an event reader's.
  * @param options - See {@link AgentAdapterOptions}.
  * @returns The adapter.
  * @throws {Ably.ErrorInfo} `InvalidArgument` when the format has no name or no `write` function, or a default header value is not a string, number, boolean or null.

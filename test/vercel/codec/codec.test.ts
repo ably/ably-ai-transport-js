@@ -6,11 +6,19 @@ import type { ChannelWriter } from '../../../src/core/adapter/index.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { vercelAdapter } from '../../../src/vercel/adapter.js';
 import { VERCEL_MESSAGE_NAME } from '../../../src/vercel/codec/events.js';
+import { vercelFormat } from '../../../src/vercel/format.js';
 import type { VercelEvent } from '../../../src/vercel/index.js';
 import { createMockChannel } from '../../helper/mock-channel.js';
 import { streamOf } from '../../helper/streams.js';
 import { foldWithProviderReducer } from '../../helper/ui-message-fold.js';
-import { deliveriesThrough, eventsRead, historyOf, writesNamed, writtenThrough } from '../../helper/wire.js';
+import {
+  asWholeUpdates,
+  deliveriesThrough,
+  eventsRead,
+  historyOf,
+  writesNamed,
+  writtenThrough,
+} from '../../helper/wire.js';
 
 /** The stream `toUIMessageStream` gives for a turn that calls a tool, then answers. */
 const turn: VercelEvent[] = [
@@ -61,7 +69,7 @@ const wholeChunks: VercelEvent[] = [
   { type: 'user-message', message: { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'hi' }] } },
 ];
 
-const chunksOf = (deliveries: Ably.InboundMessage[]): VercelEvent[] => eventsRead(deliveries, VERCEL_MESSAGE_NAME);
+const chunksOf = (deliveries: Ably.InboundMessage[]): VercelEvent[] => eventsRead(deliveries, vercelFormat);
 
 /**
  * What a live subscriber reads for chunks written through the adapter.
@@ -390,6 +398,16 @@ describe('the Vercel agent adapter', () => {
     it('flags a transient data part ephemeral', async () => {
       const [delivery] = await deliveriesThrough(adapterOn, [{ type: 'data-progress', data: 0.5, transient: true }]);
       expect(delivery?.extras).toEqual({ ephemeral: true });
+    });
+
+    it('reads the same chunks when every patch arrives instead as a whole update of its message', async () => {
+      const deliveries = await deliveriesThrough(adapterOn, turn);
+      const updates = asWholeUpdates(deliveries);
+
+      expect(deliveries.map((d) => d.action)).toContain('message.patch');
+      expect(updates.map((d) => d.action)).not.toContain('message.patch');
+      expect(chunksOf(updates)).toStrictEqual(chunksOf(deliveries));
+      expect(chunksOf(updates)).toStrictEqual(turn);
     });
 
     it('folds live and from history with the AI SDK’s reducer into the message the agent streamed', async () => {

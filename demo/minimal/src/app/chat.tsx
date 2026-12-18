@@ -1,7 +1,7 @@
 'use client';
 
 import { createEventReader } from '@ably/ai-transport';
-import { VERCEL_MESSAGE_NAME, vercelAdapter, type VercelEvent } from '@ably/ai-transport/vercel';
+import { vercelAdapter, type VercelEvent, vercelFormat } from '@ably/ai-transport/vercel';
 import type { InboundMessage } from '@ably/pubsub-device';
 import { useChannelStateListener, usePubSubClient } from '@ably/pubsub-device/react';
 import { readUIMessageStream, type UIMessage, type UIMessageChunk } from 'ai';
@@ -206,7 +206,7 @@ export function Chat({ channelName, stored, onDiscontinuity }: ChatProps) {
   // while it was unsubscribed. Teardown closes the reply streams still open
   // and clears the wire tab, so a re-run starts from what it receives.
   useEffect(() => {
-    const reader = createEventReader<VercelEvent>(VERCEL_MESSAGE_NAME);
+    const reader = createEventReader(vercelFormat);
     const listener = (message: InboundMessage): void => {
       try {
         const read = reader.read(message);

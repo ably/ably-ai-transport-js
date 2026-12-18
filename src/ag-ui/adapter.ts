@@ -3,11 +3,16 @@ import type * as AGUI from '@ag-ui/core';
 import { createProviderAdapter } from '../core/adapter/agent-adapter.js';
 import { type AgentAdapter, type AgentAdapterOptions, type ChannelWriter } from '../core/adapter/index.js';
 import { type MessageWriter } from '../core/adapter/message-streams.js';
-import { AG_UI_MESSAGE_NAME } from './events.js';
+import { AG_UI_MESSAGE_NAME, type PlainTyped } from './events.js';
 
-type PlainTyped<E> = E extends { type: infer T extends string } ? Omit<E, 'type'> & { type: `${T}` } : never;
-
-const writeEvent = (out: MessageWriter, event: AGUI.Event): Promise<string | undefined> | undefined => {
+/**
+ * Write one event on a writer's message streams, as {@link agUiAdapter}
+ * writes it.
+ * @param out - The writes the event is made on.
+ * @param event - The event.
+ * @returns The write, or `undefined`, with nothing written, for an event of a type the adapter does not know.
+ */
+export const writeEvent = (out: MessageWriter, event: AGUI.Event): Promise<string | undefined> | undefined => {
   const type: string = event.type;
   // CAST: the same event, its enum-typed `type` read as the string it holds
   // so the switch below narrows on it. See `PlainTyped`.

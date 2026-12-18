@@ -1,6 +1,6 @@
 /** A mock of the channel operations the agent adapter writes through. */
 
-import type * as Ably from '@ably/pubsub-core';
+import * as Ably from '@ably/pubsub-core';
 import { type Mock, vi } from 'vitest';
 
 import type { ChannelWriter } from '../../src/core/adapter/index.js';
@@ -15,7 +15,7 @@ export type MockWrite =
   | { kind: 'close'; serial: string }
   | { kind: 'abort'; serial: string; message?: Ably.Message };
 
-/** A fake Pub/Sub message stream: it records its writes, applies each append to its message, and takes an update's `extras`. */
+/** A fake Pub/Sub message stream: it records its writes, applies each patch to its message as the Pub/Sub SDK does, and takes an update's `extras`. */
 export interface MockMessageStream extends Ably.MessageStream {
   /** Every message `patch` received, in order. */
   patchCalls: Ably.Message[];
@@ -39,7 +39,7 @@ export interface MockChannel extends ChannelWriter {
   newMessageStream: Mock<(message: Ably.Message) => Promise<Ably.MessageStream>>;
   /** Returns a {@link MockMessageStream} over the message it is given. */
   adoptMessageStream: Mock<(message: Ably.Message) => Ably.MessageStream>;
-  /** Reads a stream's message back as the channel would hold it, every append applied. */
+  /** Reads a stream's message back as the channel would hold it, every patch applied. */
   getMessage: Mock<(serial: string) => Promise<Ably.Message>>;
   /** Every message `publish` received, in order. */
   publishCalls: Ably.Message[];
@@ -48,31 +48,6 @@ export interface MockChannel extends ChannelWriter {
   /** Every write, in the order the adapter made it. */
   writes: MockWrite[];
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-
-/**
- * Apply the appends of a patch to a message's `data`. The mock handles the
- * one shape an adapter writes: an append to a string at a top-level or nested
- * JSON Pointer path.
- * @param data - The message's data.
- * @param patch - The patch message.
- * @returns The data with the appends applied.
- */
-const applyAppends = (data: unknown, patch: Ably.Message): unknown => {
-  const next: unknown = structuredClone(data);
-  for (const operation of patch.patches?.data ?? []) {
-    const segments = (operation.path ?? '').split('/').slice(1);
-    const last = segments.pop();
-    let target: unknown = next;
-    for (const segment of segments) target = isRecord(target) ? target[segment] : undefined;
-    if (operation.op !== 'append' || last === undefined || !isRecord(target) || typeof target[last] !== 'string') {
-      throw new Error(`mock channel cannot apply ${operation.op} at ${String(operation.path)}`);
-    }
-    target[last] += String(operation.data);
-  }
-  return next;
-};
 
 /**
  * Build a mock channel that records every publish and every message stream.
@@ -113,8 +88,7 @@ export const createMockChannel = (): MockChannel => {
       }),
       delete: unsupported,
       patch: vi.fn((patch: Ably.Message) => {
-        // CAST: Ably types data as any; the mock applies the appends to it.
-        current = { ...current, data: applyAppends(current.data as unknown, patch) };
+        current = { ...current, ...Ably.applyMessagePatch(current, { ...patch, action: 'message.patch', serial }) };
         stream.patchCalls.push(patch);
         mock.writes.push({ kind: 'patch', serial, message: patch });
       }),

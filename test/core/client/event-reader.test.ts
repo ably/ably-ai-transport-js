@@ -1,15 +1,27 @@
 import type * as Ably from '@ably/pubsub-core';
+import * as AblyErrors from '@ably/pubsub-core';
 import { describe, expect, it } from 'vitest';
 
-import { createEventReader, type EventReader, type EventReaderOptions } from '../../../src/core/client/event-reader.js';
+import {
+  createEventReader,
+  type EventReader,
+  type EventReaderOptions,
+  type ReadableFormat,
+} from '../../../src/core/client/event-reader.js';
+import type { MessageDelivery } from '../../../src/core/format.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { LogLevel } from '../../../src/logger.js';
 import { recordingLogger } from '../../helper/logger.js';
-import { TEST_MESSAGE_NAME, testAdapter, type TestEvent, textEvents } from '../../helper/test-codec.js';
-import { channelWireOf } from '../../helper/wire.js';
+import { TEST_MESSAGE_NAME, testAdapter, type TestEvent, testFormat, textEvents } from '../../helper/test-codec.js';
+import { asWholeUpdates, channelWireOf } from '../../helper/wire.js';
 
-const readerWith = (options?: EventReaderOptions): EventReader<TestEvent> =>
-  createEventReader<TestEvent>(TEST_MESSAGE_NAME, options);
+const readerWith = (options?: EventReaderOptions): EventReader<TestEvent> => createEventReader(testFormat, options);
+
+/**
+ * A format whose `read` hands back the delivery it was given, so a test
+ * asserts what the reader gives a format.
+ */
+const deliveryFormat: ReadableFormat<MessageDelivery> = { name: TEST_MESSAGE_NAME, read: (delivery) => delivery };
 
 /**
  * What a reader hands on for a run of deliveries.
@@ -53,6 +65,23 @@ const whole = (
   ({ name: TEST_MESSAGE_NAME, action, serial, data, version: { serial: version } }) as Ably.InboundMessage;
 
 /**
+ * A fixture patch to a message's data.
+ * @param serial - The message's serial.
+ * @param version - The patch's version.
+ * @param operations - The patch's data operations.
+ * @returns The delivery.
+ */
+const patchOf = (serial: string, version: string, operations: Ably.MessagePatchDataOperation[]): Ably.InboundMessage =>
+  // CAST: as above.
+  ({
+    name: TEST_MESSAGE_NAME,
+    action: 'message.patch',
+    serial,
+    version: { serial: version },
+    patches: { data: operations },
+  }) as Ably.InboundMessage;
+
+/**
  * A fixture patch that appends text at paths of a message's data.
  * @param serial - The message's serial.
  * @param version - The patch's version.
@@ -60,14 +89,11 @@ const whole = (
  * @returns The delivery.
  */
 const patch = (serial: string, version: string, appends: Record<string, string>): Ably.InboundMessage =>
-  // CAST: as above.
-  ({
-    name: TEST_MESSAGE_NAME,
-    action: 'message.patch',
+  patchOf(
     serial,
-    version: { serial: version },
-    patches: { data: Object.entries(appends).map(([path, data]) => ({ op: 'append', path, data })) },
-  }) as Ably.InboundMessage;
+    version,
+    Object.entries(appends).map(([path, data]) => ({ op: 'append', path, data })),
+  );
 
 const delta = (id: string, text: string): TestEvent => ({ type: 'text-delta', id, delta: text });
 
@@ -118,6 +144,153 @@ describe('createEventReader', () => {
     });
   });
 
+  describe('what it gives the format’s read', () => {
+    it('gives the first delivery of a message as one set of the whole of its data, a create or an update', () => {
+      const reader = createEventReader(deliveryFormat);
+      const created = whole('message.create', 's1', delta('t1', 'Hel'));
+      const updated = whole('message.update', 's2', delta('t2', 'Hello'), 's2:v4');
+
+      expect(reader.read(created)?.event).toEqual({
+        message: created,
+        operations: [{ op: 'set', data: delta('t1', 'Hel') }],
+      });
+      expect(reader.read(updated)?.event).toEqual({
+        message: updated,
+        operations: [{ op: 'set', data: delta('t2', 'Hello') }],
+      });
+    });
+
+    it('gives a patch’s own operations as the channel delivered them, with the message they brought about', () => {
+      const reader = createEventReader(deliveryFormat);
+      reader.read(whole('message.create', 's1', { type: 'tool', status: 'pending', input: '{"a"', note: 'n' }));
+      const operations: Ably.MessagePatchDataOperation[] = [
+        { op: 'set', path: '/status', data: 'running' },
+        { op: 'append', path: '/input', data: ':1' },
+        { op: 'append', path: '/input', data: '}' },
+        { op: 'remove', path: '/note' },
+      ];
+
+      const read = reader.read(patchOf('s1', 's1:v1', operations));
+
+      expect(read?.event.operations).toEqual(operations);
+      expect(read?.event.message.data).toEqual({ type: 'tool', status: 'running', input: '{"a":1}' });
+      expect(read?.message).toBe(read?.event.message);
+    });
+
+    it('gives a set the channel delivered as JSON text its value', () => {
+      const reader = createEventReader(deliveryFormat);
+      reader.read(whole('message.create', 's1', { type: 'tool', result: 'none', count: 0 }));
+
+      const read = reader.read(
+        patchOf('s1', 's1:v1', [
+          { op: 'set', path: '/result', data: '{"ok":true}', encoding: 'json' },
+          { op: 'set', path: '/count', data: '2', encoding: 'json' },
+          { op: 'set', path: '/text', data: '{"not":"parsed"}' },
+        ]),
+      );
+
+      expect(read?.event.operations).toEqual([
+        { op: 'set', path: '/result', data: { ok: true } },
+        { op: 'set', path: '/count', data: 2 },
+        { op: 'set', path: '/text', data: '{"not":"parsed"}' },
+      ]);
+      expect(read?.event.message.data).toEqual({
+        type: 'tool',
+        result: { ok: true },
+        count: 2,
+        text: '{"not":"parsed"}',
+      });
+    });
+
+    it('gives a whole update to a message it holds as the operations that take the one to the other', () => {
+      const reader = createEventReader(deliveryFormat);
+      reader.read(
+        whole('message.create', 's1', { type: 'tool', status: 'pending', delta: { 'a/b': 'Hel' }, note: 'n' }),
+      );
+      const updated = whole(
+        'message.update',
+        's1',
+        { type: 'tool', status: 'running', delta: { 'a/b': 'Hello' }, result: { ok: true } },
+        's1:v3',
+      );
+
+      expect(reader.read(updated)?.event).toEqual({
+        message: updated,
+        operations: [
+          { op: 'set', path: '/status', data: 'running' },
+          { op: 'append', path: '/delta/a~1b', data: 'lo' },
+          { op: 'remove', path: '/note' },
+          { op: 'set', path: '/result', data: { ok: true } },
+        ],
+      });
+    });
+
+    it('derives an update’s operations from the message as its patches left it', () => {
+      const reader = createEventReader(deliveryFormat);
+      reader.read(whole('message.create', 's1', delta('t1', 'Hel')));
+      reader.read(patch('s1', 's1:v1', { '/delta': 'lo' }));
+
+      const read = reader.read(whole('message.update', 's1', delta('t1', 'Hello there'), 's1:v2'));
+
+      expect(read?.event.operations).toEqual([{ op: 'append', path: '/delta', data: ' there' }]);
+    });
+
+    it('does not call read for a delivery that changes nothing in the data, and hands on no event', () => {
+      const deliveries: MessageDelivery[] = [];
+      const reader = createEventReader<MessageDelivery>({
+        name: TEST_MESSAGE_NAME,
+        read: (delivery) => {
+          deliveries.push(delivery);
+          return delivery;
+        },
+      });
+      reader.read(whole('message.create', 's1', delta('t1', 'Hel')));
+
+      expect(reader.read(whole('message.update', 's1', delta('t1', 'Hel'), 's1:v1'))).toBeUndefined();
+      expect(reader.read(patch('s1', 's1:v2', {}))).toBeUndefined();
+      expect(deliveries).toHaveLength(1);
+    });
+
+    it('hands on no event for a delivery read returns nothing for', () => {
+      // eslint-disable-next-line unicorn/no-useless-undefined -- a read that returns nothing is what the test is of
+      const reader = createEventReader<TestEvent>({ name: TEST_MESSAGE_NAME, read: () => undefined });
+
+      expect(reader.read(whole('message.create', 's1', delta('t1', 'Hel')))).toBeUndefined();
+    });
+
+    it('throws the Ably.ErrorInfo read throws as it is, and logs it', () => {
+      const { logger, messages } = recordingLogger(LogLevel.Error);
+      const thrown = new AblyErrors.ErrorInfo('unable to read message; not mine', ErrorCode.MessageDecodeFailed, 500);
+      const reader = createEventReader<TestEvent>(
+        {
+          name: TEST_MESSAGE_NAME,
+          read: () => {
+            throw thrown;
+          },
+        },
+        { logger },
+      );
+
+      expect(() => reader.read(whole('message.create', 's1', delta('t1', 'Hel')))).toThrow(thrown);
+      expect(messages).toEqual(["EventReader.read(); the format's read threw"]);
+    });
+
+    it('throws MessageDecodeFailed when read throws anything else', () => {
+      const reader = createEventReader<TestEvent>({
+        name: TEST_MESSAGE_NAME,
+        read: () => {
+          throw new TypeError('no such field');
+        },
+      });
+
+      expect(() => reader.read(whole('message.create', 's1', delta('t1', 'Hel')))).toThrowErrorInfo({
+        code: ErrorCode.MessageDecodeFailed,
+        statusCode: 500,
+        message: "unable to read message; the format's read threw: no such field",
+      });
+    });
+  });
+
   it('applies a patch’s header operations to the message it hands on', () => {
     const reader = readerWith();
     reader.read(
@@ -134,13 +307,17 @@ describe('createEventReader', () => {
   });
 
   it('gives MessageDecodeFailed the Pub/Sub error as its cause when a patch does not apply', () => {
-    const reader = readerWith();
+    const { logger, messages } = recordingLogger(LogLevel.Error);
+    const reader = readerWith({ logger });
     reader.read(whole('message.create', 's1', delta('t1', 'Hel')));
 
     expect(() => reader.read(patch('s1', 's1:v1', { '/missing': 'x' }))).toThrowErrorInfo({
       code: ErrorCode.MessageDecodeFailed,
+      statusCode: 500,
+      message: 'unable to read message; a patch to message s1 does not apply to it',
       cause: { code: 40013, statusCode: 400 },
     });
+    expect(messages).toEqual(['EventReader.read(); a patch does not apply to the message held']);
   });
 
   it('hands on only the text it has not handed on when a stream it holds arrives whole again', async () => {
@@ -162,6 +339,48 @@ describe('createEventReader', () => {
     expect(reader.read(repaired)).toBeUndefined();
   });
 
+  it('reads the events the agent wrote when every patch arrives instead as a whole update of its message', async () => {
+    const events = textEvents('t1', 'Hel', 'lo', '!');
+    const { live } = await channelWireOf((channel) => testAdapter(channel), events);
+    const updates = asWholeUpdates(live);
+
+    expect(updates.map((m) => m.action)).not.toContain('message.patch');
+    expect(readAll(readerWith(), updates)).toEqual(events);
+  });
+
+  it('holds nothing of a delivery it throws for, so a later delivery of that version is read', () => {
+    const reader = readerWith();
+    reader.read(whole('message.create', 's1', delta('t1', 'Hel')));
+
+    expect(() => reader.read(whole('message.create', 's2', 'not an event'))).toThrowErrorInfo({
+      code: ErrorCode.MessageDecodeFailed,
+    });
+    expect(() => reader.read(patch('s1', 's1:v1', { '/missing': 'x' }))).toThrowErrorInfo({
+      code: ErrorCode.MessageDecodeFailed,
+    });
+    expect(reader.read(whole('message.create', 's2', delta('t2', 'a')))?.event).toEqual(delta('t2', 'a'));
+    expect(reader.read(patch('s1', 's1:v1', { '/delta': 'lo' }))?.event).toEqual(delta('t1', 'lo'));
+  });
+
+  it('reads the same text however a stream is delivered: patches, whole updates, or both', () => {
+    const deliveries = [
+      whole('message.create', 's1', delta('t1', 'a')),
+      patch('s1', 's1:v1', { '/delta': 'b' }),
+      whole('message.update', 's1', delta('t1', 'abcd'), 's1:v2'),
+      patchOf('s1', 's1:v3', [
+        { op: 'append', path: '/delta', data: 'e' },
+        { op: 'append', path: '/delta', data: 'f' },
+      ]),
+    ];
+
+    expect(readAll(readerWith(), deliveries)).toEqual([
+      delta('t1', 'a'),
+      delta('t1', 'b'),
+      delta('t1', 'cd'),
+      delta('t1', 'ef'),
+    ]);
+  });
+
   it('passes over a delivery at or before the version it has read, so history can overlap live delivery', async () => {
     const { live } = await channelWireOf((channel) => testAdapter(channel), textEvents('t1', 'Hel', 'lo'));
     const reader = readerWith();
@@ -170,45 +389,7 @@ describe('createEventReader', () => {
     expect(readAll(reader, live)).toEqual([]);
   });
 
-  it('follows text appended at a nested path, with a key the path escapes', () => {
-    const reader = createEventReader<object>(TEST_MESSAGE_NAME);
-    const opened = { type: 'block', delta: { 'a/b': 'Hel' }, parts: [{ text: 'x' }] };
-
-    expect(
-      readAll(reader, [
-        whole('message.create', 's1', opened),
-        patch('s1', 's1:v1', { '/delta/a~1b': 'lo' }),
-        patch('s1', 's1:v2', { '/parts/0/text': 'yz' }),
-        whole('message.update', 's1', { ...opened, delta: { 'a/b': 'Hello!' }, parts: [{ text: 'xyz' }] }, 's1:v3'),
-      ]),
-    ).toEqual([
-      opened,
-      // The reader learns where a stream's text is from the appends it reads.
-      { ...opened, delta: { 'a/b': 'lo' }, parts: [{ text: 'x' }] },
-      { ...opened, delta: { 'a/b': '' }, parts: [{ text: 'yz' }] },
-      { ...opened, delta: { 'a/b': '!' }, parts: [{ text: '' }] },
-    ]);
-  });
-
-  it('follows two fields a stream appends to, each delta carrying only what its delivery added to either', () => {
-    const reader = createEventReader<object>(TEST_MESSAGE_NAME);
-
-    expect(
-      readAll(reader, [
-        whole('message.create', 's1', { type: 'both', text: 'a', notes: 'x' }),
-        patch('s1', 's1:v1', { '/text': 'b', '/notes': 'y' }),
-        whole('message.update', 's1', { type: 'both', text: 'abc', notes: 'xyz' }, 's1:v2'),
-        patch('s1', 's1:v3', { '/text': 'd' }),
-      ]),
-    ).toEqual([
-      { type: 'both', text: 'a', notes: 'x' },
-      { type: 'both', text: 'b', notes: 'y' },
-      { type: 'both', text: 'c', notes: 'z' },
-      { type: 'both', text: 'd', notes: '' },
-    ]);
-  });
-
-  it('gives nothing for an update or a patch that adds no text', () => {
+  it('gives nothing for an update or a patch that adds no text to a delta', () => {
     const reader = readerWith();
     reader.read(whole('message.create', 's1', { type: 'text-delta', id: 't1', delta: 'Hel' }));
 
@@ -219,19 +400,14 @@ describe('createEventReader', () => {
     expect(reader.read(patch('s1', 's1:v3', {}))).toBeUndefined();
   });
 
-  it.each([
-    ['replaces text', { type: 'text-delta', id: 't1', delta: 'Howdy' }],
-    ['changes another field', { type: 'text-delta', id: 't2', delta: 'Hello' }],
-    ['adds a field', { type: 'text-delta', id: 't1', delta: 'Hello', more: true }],
-    ['takes a field away', { type: 'text-delta', delta: 'Hello' }],
-  ])('warns of an update that %s, gives nothing for it, and carries on from what it holds', (_, data) => {
-    const { logger, messages: warnings } = recordingLogger(LogLevel.Warn);
-    const reader = readerWith({ logger });
-    reader.read(whole('message.create', 's1', { type: 'text-delta', id: 't1', delta: 'Hello' }));
+  it('carries on from an update that replaces a delta’s text: nothing for it, then the text appended to it', () => {
+    const reader = readerWith();
+    reader.read(whole('message.create', 's1', delta('t1', 'Hello')));
 
-    expect(reader.read(whole('message.update', 's1', data, 's1:v1'))).toBeUndefined();
-    expect(warnings).toEqual(['EventReader.read(); an update changed more than the text a stream appends']);
-    expect(reader.read(patch('s1', 's1:v2', { '/delta': '!' }))?.event).toEqual({ ...data, delta: '!' });
+    expect(reader.read(whole('message.update', 's1', delta('t1', 'Howdy'), 's1:v1'))).toBeUndefined();
+    const read = reader.read(patch('s1', 's1:v2', { '/delta': '!' }));
+    expect(read?.event).toEqual(delta('t1', '!'));
+    expect(read?.message.data).toEqual(delta('t1', 'Howdy!'));
   });
 
   it.each(['complete', 'aborted'])(
@@ -323,7 +499,7 @@ describe('createEventReader', () => {
     expect(warnings).toEqual(['EventReader.read(); passing over a patch with no version']);
   });
 
-  it('hands on a message with no serial as it is, each time it arrives', () => {
+  it('reads a message with no serial as its first delivery, each time it arrives', () => {
     const reader = readerWith();
     const note = withFields(whole('message.create', 's1', { type: 'note', text: 'n' }), { serial: undefined });
 
@@ -331,30 +507,21 @@ describe('createEventReader', () => {
     expect(reader.read(note)?.event).toEqual({ type: 'note', text: 'n' });
   });
 
-  it('throws MessageDecodeFailed for a message of the adapter’s that holds no object', () => {
-    expect(() => readerWith().read(whole('message.create', 's1', 'not an event'))).toThrowErrorInfo({
-      code: ErrorCode.MessageDecodeFailed,
-      statusCode: 500,
-      message: 'unable to read message; its data is not an object',
-    });
-  });
-
   it.each([
-    ['appends where the message holds no string', { op: 'append', path: '/id/x', data: 'x' }],
-    ['appends to a value that is not a string', { op: 'append', path: '/count', data: 'x' }],
-    ['appends something other than text', { op: 'append', path: '/delta', data: 1 }],
-    ['sets a field', { op: 'set', path: '/delta', data: 'x' }],
-    ['names no path', { op: 'append', data: 'x' }],
-  ])('throws MessageDecodeFailed for a patch that %s', (_, operation) => {
-    const reader = readerWith();
-    reader.read(whole('message.create', 's1', { type: 'text-delta', id: 't1', delta: 'Hel', count: 1 }));
-
-    expect(() =>
-      reader.read(withFields(patch('s1', 's1:v1', {}), { patches: { data: [operation] } })),
-    ).toThrowErrorInfo({
-      code: ErrorCode.MessageDecodeFailed,
-      statusCode: 500,
-      message: 'unable to read message; a patch to message s1 does not append to a string it holds',
+    ['no name', { read: testFormat.read }, 'unable to create event reader; the format needs a name'],
+    ['an empty name', { name: '', read: testFormat.read }, 'unable to create event reader; the format needs a name'],
+    ['no read', { name: TEST_MESSAGE_NAME }, 'unable to create event reader; the format needs a read function'],
+    [
+      'a read that is not a function',
+      { name: TEST_MESSAGE_NAME, read: 'read' },
+      'unable to create event reader; the format needs a read function',
+    ],
+  ])('throws InvalidArgument for a format with %s', (_, format, message) => {
+    // CAST: a format an untyped caller could pass.
+    expect(() => createEventReader(format as ReadableFormat<TestEvent>)).toThrowErrorInfo({
+      code: ErrorCode.InvalidArgument,
+      statusCode: 400,
+      message,
     });
   });
 });

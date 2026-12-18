@@ -3,18 +3,19 @@
 export type {
   AgentAdapter,
   AgentAdapterOptions,
-  AppendOperation,
   ChannelWriter,
   EventFormat,
   EventWriter,
   EventWriterResult,
   HeaderPrimitive,
+  MessageDelivery,
   MessageHeaders,
   MessageWriter,
   PipeOptions,
   PipeResult,
   PipeSource,
   PublishOptions,
+  ReadEvent,
   RelayAdapter,
   RelayAdapterFactory,
   RelayAdapterOptions,
@@ -36,7 +37,7 @@ export { createAgentAdaptor } from './core/adapter/index.js';
 
 // The reader of what an agent adapter wrote, for an application that reads
 // the channel itself.
-export type { EventDelivery, EventReader, EventReaderOptions } from './core/client/event-reader.js';
+export type { EventDelivery, EventReader, EventReaderOptions, ReadableFormat } from './core/client/event-reader.js';
 export { createEventReader } from './core/client/event-reader.js';
 
 // Errors

@@ -16,6 +16,7 @@ import { ErrorCode } from '../../errors.js';
 import type { Logger } from '../../logger.js';
 import { wrapReadError } from '../../utils.js';
 import { AG_UI_MESSAGE_NAME } from '../events.js';
+import { readEvent } from '../read.js';
 
 /** Options for {@link ChannelRead}. */
 export interface ChannelReadOptions {
@@ -102,7 +103,7 @@ export class ChannelRead {
     this._logger = options.logger.withContext({ component: 'ChannelRead', channel: options.channel.name });
     // A reader of its own, so it holds no stream from before this read, and
     // hands on whole the first delivery of every stream it reads.
-    this._events = createEventReader(AG_UI_MESSAGE_NAME, { logger: this._logger });
+    this._events = createEventReader({ name: AG_UI_MESSAGE_NAME, read: readEvent }, { logger: this._logger });
     // Not awaited: `_start` reports its own failure through `onEnd`.
     void this._start();
   }

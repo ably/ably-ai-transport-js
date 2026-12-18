@@ -101,10 +101,36 @@ describe('createEventReader', () => {
     expect(first?.message).toBe(live[1]);
     expect(second?.event).toEqual({ type: 'text-delta', id: 't1', delta: 'lo' });
     expect(second?.message).toMatchObject({
+      action: 'message.update',
       serial: live[1]?.serial,
       version: live[2]?.version,
       data: { type: 'text-delta', id: 't1', delta: 'Hello' },
       extras: { headers: { requestId: 'r1' } },
+    });
+  });
+
+  it('applies a patch’s header operations to the message it hands on', () => {
+    const reader = readerWith();
+    reader.read(
+      withFields(whole('message.create', 's1', delta('t1', 'Hel')), { extras: { headers: { requestId: 'r1' } } }),
+    );
+    const patched = withFields(patch('s1', 's1:v1', { '/delta': 'lo' }), {
+      patches: {
+        data: [{ op: 'append', path: '/delta', data: 'lo' }],
+        extras: { headers: [{ op: 'set', key: 'status', value: 'streaming' }] },
+      },
+    });
+
+    expect(reader.read(patched)?.message.extras).toEqual({ headers: { requestId: 'r1', status: 'streaming' } });
+  });
+
+  it('gives MessageDecodeFailed the Pub/Sub error as its cause when a patch does not apply', () => {
+    const reader = readerWith();
+    reader.read(whole('message.create', 's1', delta('t1', 'Hel')));
+
+    expect(() => reader.read(patch('s1', 's1:v1', { '/missing': 'x' }))).toThrowErrorInfo({
+      code: ErrorCode.MessageDecodeFailed,
+      cause: { code: 40013, statusCode: 400 },
     });
   });
 

@@ -223,8 +223,8 @@ importers:
         specifier: link:../../node_modules/@ably/pubsub-device
         version: link:../../node_modules/@ably/pubsub-device
       '@ably/pubsub-server':
-        specifier: ^3.4.0
-        version: 3.4.0(@temporalio/activity@1.27.0(long@5.3.2)(protobufjs@8.8.1))(@temporalio/common@1.27.0(long@5.3.2)(protobufjs@8.8.1))(@temporalio/plugin@1.27.0)(@temporalio/workflow-streams@1.27.0(long@5.3.2)(protobufjs@8.8.1))(@temporalio/workflow@1.27.0(long@5.3.2)(protobufjs@8.8.1))
+        specifier: ^3.4.1
+        version: 3.4.1(@temporalio/activity@1.27.0(long@5.3.2)(protobufjs@8.8.1))(@temporalio/common@1.27.0(long@5.3.2)(protobufjs@8.8.1))(@temporalio/plugin@1.27.0)(@temporalio/workflow-streams@1.27.0(long@5.3.2)(protobufjs@8.8.1))(@temporalio/workflow@1.27.0(long@5.3.2)(protobufjs@8.8.1))
       '@ai-sdk/anthropic':
         specifier: ^4.0.49
         version: 4.0.106(zod@4.6.7)
@@ -295,12 +295,12 @@ importers:
 
 packages:
 
-  '@ably/pubsub-core@3.4.0':
-    resolution: {integrity: sha512-whR/CRr/keCftZqBK13kOMaxTTcgN04Z65dsTBO/cM6uttoWpKqawWjc/BsgzbMArPYj5FwQTQ3ZHVNBpV+bgg==}
+  '@ably/pubsub-core@3.4.1':
+    resolution: {integrity: sha512-7l98YzhVVrMuq5Rtl9oou3WPoRfZmZNLb7faZFc9rzm0vnqt2ou/CWeH89rRiI45gCZp7GORubThV0Q5RMtKpQ==}
     engines: {node: '>=22'}
 
-  '@ably/pubsub-server@3.4.0':
-    resolution: {integrity: sha512-YxAV92VY7k5juVT0ShaR035oy1lKjIDrG8SEPaMiF83u8suyX8PrF8czyq93y75OwZtxe9yMSaDMHVGQ8H5y1A==}
+  '@ably/pubsub-server@3.4.1':
+    resolution: {integrity: sha512-BtXYCs5nBUVA680An1jF+8O/exdXAGwEvHyn7pwknt3bf2gcP/pxL06aqlEbVUHGSTPfzHu1V9yzFaBJKdomRQ==}
     engines: {node: '>=22'}
     peerDependencies:
       '@temporalio/activity': 1.27.0
@@ -3125,11 +3125,11 @@ packages:
 
 snapshots:
 
-  '@ably/pubsub-core@3.4.0': {}
+  '@ably/pubsub-core@3.4.1': {}
 
-  '@ably/pubsub-server@3.4.0(@temporalio/activity@1.27.0(long@5.3.2)(protobufjs@8.8.1))(@temporalio/common@1.27.0(long@5.3.2)(protobufjs@8.8.1))(@temporalio/plugin@1.27.0)(@temporalio/workflow-streams@1.27.0(long@5.3.2)(protobufjs@8.8.1))(@temporalio/workflow@1.27.0(long@5.3.2)(protobufjs@8.8.1))':
+  '@ably/pubsub-server@3.4.1(@temporalio/activity@1.27.0(long@5.3.2)(protobufjs@8.8.1))(@temporalio/common@1.27.0(long@5.3.2)(protobufjs@8.8.1))(@temporalio/plugin@1.27.0)(@temporalio/workflow-streams@1.27.0(long@5.3.2)(protobufjs@8.8.1))(@temporalio/workflow@1.27.0(long@5.3.2)(protobufjs@8.8.1))':
     dependencies:
-      '@ably/pubsub-core': 3.4.0
+      '@ably/pubsub-core': 3.4.1
       dequal: 2.0.3
       got: 11.8.6
       ws: 8.23.0

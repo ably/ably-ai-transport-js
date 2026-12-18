@@ -14,7 +14,7 @@ A chat's workflow takes one turn at a time, as the chat transport needs, and end
 
 ## Run it
 
-The relay ships in `@ably/pubsub-server` 3.4.0, which the demo installs from npm. Build this repository, so the demo gets the adapter:
+The relay ships in `@ably/pubsub-server` 3.4.1, which the demo installs from npm. Build this repository, so the demo gets the adapter:
 
 ```bash
 cd ../.. && pnpm install && pnpm run build

@@ -51,7 +51,7 @@ export interface ChannelReadOptions {
  * @param channel - The channel.
  * @returns Resolves once the channel's state has changed.
  */
-const nextStateChange = async (channel: Ably.RealtimeChannel): Promise<void> => {
+export const nextStateChange = async (channel: Ably.RealtimeChannel): Promise<void> => {
   await new Promise<void>((resolve) => {
     const changed = (): void => {
       channel.off(changed);
@@ -77,7 +77,7 @@ const eventsOf = (deliveries: Delivery<AGUI.Event>[]): AGUI.Event[] =>
  * @param stateChange - The state change.
  * @returns The error, or `undefined` when continuity holds.
  */
-const continuityLost = (stateChange: Ably.ChannelStateChange): Ably.ErrorInfo | undefined => {
+export const continuityLost = (stateChange: Ably.ChannelStateChange): Ably.ErrorInfo | undefined => {
   const { current, resumed, reason } = stateChange;
   let how: string;
   if (current === 'failed' || current === 'suspended') how = `the channel became ${current}`;

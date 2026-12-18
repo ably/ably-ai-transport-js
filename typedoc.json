@@ -6,6 +6,7 @@
     "./src/openai/index.ts",
     "./src/ag-ui/index.ts",
     "./src/ag-ui/client/index.ts",
+    "./src/ag-ui/tanstack/index.ts",
     "./src/anthropic/index.ts"
   ],
   "out": "typedoc/generated",

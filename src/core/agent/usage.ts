@@ -3,15 +3,15 @@
  * agent runs, through the Ably-Agent string that Ably's analytics already
  * count.
  *
- * An adapter only publishes and writes to message streams, and a publish does not
- * attach the channel, so an agent sends no attach that could carry the
+ * An adapter only publishes and writes to message streams, and a publish does
+ * not attach the channel, so an agent sends no attach that could carry the
  * string. Instead, on its first write the adapter adds its agents to the
- * channel's client options and sends one `/time` request through the
- * client's `request()`, which signs it with the client's key or token, so the
- * Ably-Agent header it carries counts against the client's app. (The client's
- * own `time()` sends no credentials.) The agents stay on the client, so its later
- * requests and connections carry them too, and a client that already carries
- * them sends no second request.
+ * channel's client options and sends one `/time` request through the client's
+ * `request()`, which signs it with the client's key or token, so the Ably-Agent
+ * header it carries counts against the client's app. (The client's own `time()`
+ * sends no credentials.) The agents stay on the client, so its later requests
+ * and connections carry them too, and a client that already carries them sends
+ * no second request.
  *
  * This reads `client`, an ably-js internal, off the channel. A channel
  * without a client that looks like ably-js's (a test double, a wrapper) is
@@ -21,7 +21,7 @@
 import type * as Ably from '@ably/pubsub-core';
 
 import { type Logger } from '../../logger.js';
-import { errorMessage } from '../../utils.js';
+import { errorMessage, isRecord } from '../../utils.js';
 import { VERSION } from '../../version.js';
 import type { ChannelWriter } from './channel-writer.js';
 
@@ -44,8 +44,6 @@ interface AgentClient {
   request(method: string, path: string, version: number): Promise<TimeResponse>;
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-
 /**
  * The ably-js client behind a channel, if the channel has one.
  * @param channel - The channel the adapter writes to.
@@ -54,9 +52,9 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 const clientOf = (channel: ChannelWriter): AgentClient | undefined => {
   // CAST: `client` is an ably-js internal the public channel type does not name; its shape is checked below.
   const client = (channel as { client?: unknown }).client;
-  if (!isObject(client) || typeof client.request !== 'function' || !isObject(client.options)) return undefined;
+  if (!isRecord(client) || typeof client.request !== 'function' || !isRecord(client.options)) return undefined;
   const { agents } = client.options;
-  if (agents !== undefined && !isObject(agents)) return undefined;
+  if (agents !== undefined && !isRecord(agents)) return undefined;
   // CAST: checked above: `request` is a function, and `options.agents` is absent or an object.
   return client as unknown as AgentClient;
 };

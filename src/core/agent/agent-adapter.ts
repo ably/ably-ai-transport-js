@@ -2,22 +2,23 @@
  * The agent adapter: the publish side of the SDK, over a channel the
  * application got from ably-js.
  *
- * An adapter knows one provider's events and one channel, and holds nothing else. A
- * stream of events is written through an event writer, which `newWriter`
- * gives out: it owns the table
- * of its open streams, from its first `write` to its `close`, over message streams of its own (`./message-streams.ts`). The adapter's
- * other three operations are shorthand: `pipeEach` and `pipe` for common uses
- * of a writer, and `send` for one whole message, which needs none.
+ * An adapter knows one provider's events and one channel, and holds nothing
+ * else. A stream of events is written through an event writer, which
+ * `newWriter` gives out: it owns the table of its open streams, from its
+ * first `write` to its `close`, over message streams of its own
+ * (`./message-streams.ts`). The adapter's other three operations are
+ * shorthand: `pipeEach` and `pipe` for common uses of a writer, and `send`
+ * for one whole message, which needs none.
  *
- * - `pipeEach(source)` writes each event the source yields through message streams of its own,
- *   hands it back, and closes them when the loop ends or leaves early.
+ * - `pipeEach(source)` writes each event the source yields through message
+ *   streams of its own, hands it back, and closes them when the loop ends or
+ *   leaves early.
  * - `pipe(source)` is `pipeEach` run to its end, resolving with the serial of
  *   the last publish as `lastPublishSerial`. Everywhere else, a `serial` the
  *   adapter returns is the message an event landed on.
  * - `send(event)` publishes one whole message, such as the user's prompt. It
- *   keeps no table of streams, so it refuses a
- *   delta, and reports a
- *   publish failure under its own codes.
+ *   keeps no table of streams, so it refuses a delta, and reports a publish
+ *   failure under its own codes.
  *
  * Every message carries the call's headers over the adapter's default
  * headers.
@@ -27,8 +28,8 @@
  * (`./usage.ts`).
  *
  * The adapter holds no resource of its own, so it has no `close`. A pipe
- * flushes and repairs what it wrote on every exit: its source ending,
- * its signal, a failure, and for `pipeEach` the loop leaving early.
+ * flushes and repairs what it wrote on every exit: its source ending, its
+ * signal, a failure, and for `pipeEach` the loop leaving early.
  */
 
 import * as Ably from '@ably/pubsub-core';
@@ -48,11 +49,11 @@ export interface AgentAdapterOptions {
   logger?: Logger;
   /**
    * Headers for every message the adapter publishes, under `extras.headers`.
-   * A call's headers win over these where both name a key.
-   * A call cannot remove a default: a call's key
-   * with an `undefined` value is dropped, so the default stays, and a call
-   * replaces it only with another value, `null` included. Checked as
-   * {@link SendOptions.headers}, when the adapter is created.
+   * A call's headers win over these where both name a key. A call cannot
+   * remove a default: a call's key with an `undefined` value is dropped, so
+   * the default stays, and a call replaces it only with another value, `null`
+   * included. Checked as {@link SendOptions.headers}, when the adapter is
+   * created.
    */
   headers?: MessageHeaders;
 }
@@ -74,11 +75,10 @@ export interface SendOptions {
   /**
    * Headers for the message the call publishes, under `extras.headers`, the
    * key Ably provides for a publisher's own fields. They win over the
-   * adapter's default headers where both name a key.
-   * An `undefined` value is dropped; any other value outside
-   * string, number, boolean and null rejects the call with `InvalidArgument`
-   * before anything is published. A subscriber reads them off
-   * `message.extras.headers`.
+   * adapter's default headers where both name a key. An `undefined` value is
+   * dropped; any other value outside string, number, boolean and null rejects
+   * the call with `InvalidArgument` before anything is published. A
+   * subscriber reads them off `message.extras.headers`.
    */
   headers?: MessageHeaders;
 }
@@ -125,13 +125,12 @@ export type PipeSource<E> = ReadableStream<E> | AsyncIterable<E>;
 export interface PipeResult {
   /**
    * The ack serial of the last publish the pipe made, including the publish
-   * that opens a stream, or `undefined` when it published nothing. It is
-   * the newest message the pipe created, so the latest point in channel order
-   * it wrote: a client that rewinds to it misses nothing the pipe published
-   * before it. It is not always the message the last event landed on, which
-   * is an earlier one when that event appended to a stream opened
-   * before the last publish; `pipeEach` hands that serial back for each
-   * event.
+   * that opens a stream, or `undefined` when it published nothing. It is the
+   * newest message the pipe created, so the latest point in channel order it
+   * wrote: a client that rewinds to it misses nothing the pipe published
+   * before it. It is not always the message the last event landed on, which is
+   * an earlier one when that event appended to a stream opened before the last
+   * publish; `pipeEach` hands that serial back for each event.
    */
   lastPublishSerial: string | undefined;
   /**
@@ -144,12 +143,11 @@ export interface PipeResult {
 
 /**
  * One event, once the adapter has written it: what a `pipeEach` loop is
- * handed. Written means the adapter accepted the event and made the write it needs,
- * not that everything reached the channel or was
- * acknowledged: the event may have published a message, appended to
- * a stream's message, or, when the adapter keeps it off the channel,
- * made no write at all. A publish is handed back once acknowledged, an append
- * before its ack.
+ * handed. Written means the adapter accepted the event and made the write it
+ * needs, not that everything reached the channel or was acknowledged: the
+ * event may have published a message, appended to a stream's message, or,
+ * when the adapter keeps it off the channel, made no write at all. A publish
+ * is handed back once acknowledged, an append before its ack.
  * @template E - The adapter's event union.
  */
 export interface WrittenEvent<E> {
@@ -157,8 +155,8 @@ export interface WrittenEvent<E> {
   event: E;
   /**
    * The serial of the message the event landed on: a publish's ack serial,
-   * and for a delta, the serial of its stream's message. `undefined` when
-   * the adapter keeps the event off the channel.
+   * and for a delta, the serial of its stream's message. `undefined` when the
+   * adapter keeps the event off the channel.
    */
   serial: string | undefined;
 }
@@ -201,8 +199,8 @@ export interface EventWriterResult {
 }
 
 /**
- * Writes one caller's events on a channel, with
- * one table of open streams for its life. Disposable, so `await using` closes it as
+ * Writes one caller's events on a channel, with one table of open streams
+ * for its life. Disposable, so `await using` closes it as
  * {@link EventWriter.close} does.
  * @template E - The adapter's event union.
  */
@@ -210,9 +208,9 @@ export interface EventWriter<E> extends AsyncDisposable {
   /**
    * Hand over one event to be written. Returns without waiting for the
    * channel: the event's type is checked at the call, and its write is made
-   * after those of the events handed over before it, in order.
-   * Call {@link EventWriter.flush} to wait until it is on the channel and
-   * learn the serial of the message it landed on. A failed append is repaired
+   * after those of the events handed over before it, in order. Call
+   * {@link EventWriter.flush} to wait until it is on the channel and learn
+   * the serial of the message it landed on. A failed append is repaired
    * before the event that ends its stream, or at the next `flush` or `close`.
    *
    * A stream whose end event has not been written stays open for the writer's
@@ -223,11 +221,11 @@ export interface EventWriter<E> extends AsyncDisposable {
    * message is left as it is, with no end, and the new stream's deltas open a
    * message of their own.
    *
-   * An event of a type the adapter does not know throws at the call, publishes nothing,
-   * and leaves the writer running. A failure to get a write onto the channel
-   * stops the writer: the events handed over behind it are not written, nothing
-   * more is published, and the next `write`, `flush` and `close` throw or
-   * reject with it.
+   * An event of a type the adapter does not know throws at the call,
+   * publishes nothing, and leaves the writer running. A failure to get a
+   * write onto the channel stops the writer: the events handed over behind it
+   * are not written, nothing more is published, and the next `write`, `flush`
+   * and `close` throw or reject with it.
    * @param event - The event.
    * @throws {Ably.ErrorInfo} `InvalidArgument` for an event of a type the adapter does not know. After the writer stops, this is the error that stopped it: the channel's own error, as thrown by the channel or by the message stream, when a publish or an append was refused; `StreamedMessageFinalizeFailed` when the stream an event starts afresh or ends could not be repaired; or `InternalError` when a publish's ack had no serial, or when the channel threw a value that is not an `Ably.ErrorInfo`. After `close` or `abort` has been called, the error is `StreamClosed`.
    */
@@ -247,16 +245,16 @@ export interface EventWriter<E> extends AsyncDisposable {
    */
   flush(): Promise<EventWriterResult>;
   /**
-   * Stop the writer. It does what {@link EventWriter.flush} does, lets go of the message streams it holds, and then
-   * refuses every later `write`. It ends no stream: subscribers see a stream
-   * that was part-way through stay open, and a writer the adapter's
-   * `adoptWriter` opens from the handoff carries it on in the same message,
-   * so a subscriber reads the same events, on the same serial, as from one
-   * writer. Await `close` before writing through the new writer, or its writes
-   * can reach the channel ahead of this one's. After a write has stopped the writer, `close` still settles the streams it holds
-   * and then rejects with
-   * the error that stopped it. A second call settles as
-   * the first did, its failure included.
+   * Stop the writer. It does what {@link EventWriter.flush} does, lets go of
+   * the message streams it holds, and then refuses every later `write`. It
+   * ends no stream: subscribers see a stream that was part-way through stay
+   * open, and a writer the adapter's `adoptWriter` opens from the handoff
+   * carries it on in the same message, so a subscriber reads the same events,
+   * on the same serial, as from one writer. Await `close` before writing
+   * through the new writer, or its writes can reach the channel ahead of this
+   * one's. After a write has stopped the writer, `close` still settles the
+   * streams it holds and then rejects with the error that stopped it. A
+   * second call settles as the first did, its failure included.
    * @returns As {@link EventWriter.flush}.
    * @throws {Ably.ErrorInfo} As {@link EventWriter.flush}.
    */
@@ -268,15 +266,19 @@ export interface EventWriter<E> extends AsyncDisposable {
    * stays missing. Like {@link EventWriter.close}, it ends no stream.
    *
    * A pending or later `flush` or `close` rejects with `OperationCancelled`,
-   * or with the failure that stopped the writer first. A `close` that had already settled keeps its outcome, so calling `close` again still gives its handoff. A later `write` throws
-   * `StreamClosed`. Calling it again does nothing.
+   * or with the failure that stopped the writer first. A `close` that had
+   * already settled keeps its outcome, so calling `close` again still gives
+   * its handoff. A later `write` throws `StreamClosed`. Calling it again does
+   * nothing.
    */
   abort(): void;
   /**
    * Close the writer as {@link EventWriter.close} does, for `await using`, so
    * the writer is closed however the block is left, and the error that
-   * stopped it is thrown when the block exits. An error a `write`, `flush` or `close` inside the block already reported is not thrown again, so it leaves the block as it is, not inside a `SuppressedError`. After the writer was aborted,
-   * it does nothing.
+   * stopped it is thrown when the block exits. An error a `write`, `flush` or
+   * `close` inside the block already reported is not thrown again, so it
+   * leaves the block as it is, not inside a `SuppressedError`. After the
+   * writer was aborted, it does nothing.
    * @throws {Ably.ErrorInfo} As {@link EventWriter.close}.
    */
   [Symbol.asyncDispose](): Promise<void>;
@@ -298,12 +300,12 @@ export interface AgentAdapter<E> {
    */
   send(event: E, options?: SendOptions): Promise<SendResult>;
   /**
-   * Read a source of events and write each one,
-   * unattended. Resolves when the source ends, with the ack serial of the
-   * last publish as `lastPublishSerial`. Before it settles either way the pipe flushes and repairs
-   * what it wrote, so every message it wrote holds its full text. A stream
-   * the source had not ended gets no closing message, so a subscriber sees it
-   * stay open.
+   * Read a source of events and write each one, unattended. Resolves when the
+   * source ends, with the ack serial of the last publish as
+   * `lastPublishSerial`. Before it settles either way the pipe flushes and
+   * repairs what it wrote, so every message it wrote holds its full text. A
+   * stream the source had not ended gets no closing message, so a subscriber
+   * sees it stay open.
    * @param source - The events to write, a ReadableStream or an async iterable.
    * @param options - The pipe's abort signal and the call's headers.
    * @returns The serial of the last publish, as `lastPublishSerial`; see {@link PipeResult}.
@@ -311,10 +313,10 @@ export interface AgentAdapter<E> {
    */
   pipe(source: PipeSource<E>, options?: PipeOptions): Promise<PipeResult>;
   /**
-   * Read a source of events, write each one, and hand
-   * each back once it is written. Nothing is read or written until the loop
-   * asks for the first event, and the next event is read only when the loop
-   * body has finished with the last one.
+   * Read a source of events, write each one, and hand each back once it is
+   * written. Nothing is read or written until the loop asks for the first
+   * event, and the next event is read only when the loop body has finished
+   * with the last one.
    *
    * A publish is yielded once acked. An append to an open stream is yielded
    * at once, before its ack, so nothing caps the appends in flight: a source
@@ -327,16 +329,15 @@ export interface AgentAdapter<E> {
    * Leaving the loop early (`break`, `return`, a throw in the loop body) or
    * the signal firing stops reading, and the pipe then flushes and repairs
    * what it wrote before the loop exits, as `pipe` does on its signal. No
-   * open stream is ended, so subscribers see those streams stay open.
-   * The signal throws `OperationCancelled`, or
-   * `PipeFailed` when the repair fails. A repair that fails after a `break` or
-   * a `return` throws `PipeFailed` from the loop's exit; after a throw in the
-   * loop body, that throw is the error and the repair failure is logged.
-   * Leaving early does not stop the source: a `ReadableStream` is released,
-   * not cancelled, so its producer (a model call, say) keeps running until
-   * the caller stops it, for example by aborting the model call with the
-   * same signal. Track the last serial inside the loop if it is needed after
-   * it.
+   * open stream is ended, so subscribers see those streams stay open. The
+   * signal throws `OperationCancelled`, or `PipeFailed` when the repair
+   * fails. A repair that fails after a `break` or a `return` throws
+   * `PipeFailed` from the loop's exit; after a throw in the loop body, that
+   * throw is the error and the repair failure is logged. Leaving early does
+   * not stop the source: a `ReadableStream` is released, not cancelled, so
+   * its producer (a model call, say) keeps running until the caller stops it,
+   * for example by aborting the model call with the same signal. Track the
+   * last serial inside the loop if it is needed after it.
    * @param source - The events to write, a ReadableStream or an async iterable.
    * @param options - The pipe's abort signal and the call's headers.
    * @returns The events, each with the serial of the message it landed on.
@@ -348,22 +349,21 @@ export interface AgentAdapter<E> {
    * caller is handed them one at a time and owns no source to pipe. `write`
    * hands an event over and returns without waiting for the channel, as the
    * Pub/Sub message stream's `append` does; `pipe` and `pipeEach` are loops
-   * over message streams of their own. The writer keeps one table of open streams for its life,
-   * and nothing is published until the first `write`. Its `flush` waits until
-   * what was written is on the channel, keeps the writer open and resolves
-   * with the serial of the message the last event landed on; its `close`
-   * does the same, then rejects later writes. It ends no open stream. Its
-   * `abort` stops it immediately. It waits for nothing and ends no stream.
-   * `await using` closes the writer too. An event of a type the adapter does not know
-   * throws at its `write` and the writer carries on; a failure to get a write
-   * onto the channel stops the writer, so `flush` and `close` resolve only
-   * when nothing handed over was lost. Both also resolve with a handoff naming
-   * the streams left open: to carry a stream on in another writer, in
-   * another process for instance, give the handoff to
-   * {@link AgentAdapter.adoptWriter}, which writes the stream's later events
-   * to the same message. A new writer given those events without the handoff
-   * opens new messages for them.
-   * See {@link EventWriter}.
+   * over message streams of their own. The writer keeps one table of open
+   * streams for its life, and nothing is published until the first `write`.
+   * Its `flush` waits until what was written is on the channel, keeps the
+   * writer open and resolves with the serial of the message the last event
+   * landed on; its `close` does the same, then rejects later writes. It ends
+   * no open stream. Its `abort` stops it immediately. It waits for nothing
+   * and ends no stream. `await using` closes the writer too. An event of a
+   * type the adapter does not know throws at its `write` and the writer
+   * carries on; a failure to get a write onto the channel stops the writer,
+   * so `flush` and `close` resolve only when nothing handed over was lost.
+   * Both also resolve with a handoff naming the streams left open: to carry
+   * a stream on in another writer, in another process for instance, give the
+   * handoff to {@link AgentAdapter.adoptWriter}, which writes the stream's
+   * later events to the same message. A new writer given those events
+   * without the handoff opens new messages for them. See {@link EventWriter}.
    * @param options - The writer's headers.
    * @returns The writer.
    * @throws {Ably.ErrorInfo} `InvalidArgument` when a header value is not a string, number, boolean or null.
@@ -375,13 +375,13 @@ export interface AgentAdapter<E> {
    * `flush` or `close`, and may have been stored and read back as JSON. A
    * later event of an adopted stream appends to the message the other writer
    * opened, and its end event ends that message, so each stream stays on one
-   * serial. The first write to an
-   * adopted stream reads its message back with the channel's `getMessage` and adopts it with `adoptMessageStream`,
-   * so its message stream carries on from the message's content and sequence number; a
-   * failed read stops the writer with the channel's error. Adopt a handoff
-   * once the writer it came from has closed or been aborted. Otherwise both
-   * writers write to the same messages. An empty handoff returns the same
-   * writer as `newWriter`.
+   * serial. The first write to an adopted stream reads its message back with
+   * the channel's `getMessage` and adopts it with `adoptMessageStream`, so
+   * its message stream carries on from the message's content and sequence
+   * number; a failed read stops the writer with the channel's error. Adopt a
+   * handoff once the writer it came from has closed or been aborted.
+   * Otherwise both writers write to the same messages. An empty handoff
+   * returns the same writer as `newWriter`.
    * @param handoff - The handoff, from {@link EventWriterResult.handoff}.
    * @param options - The writer's headers.
    * @returns The writer.

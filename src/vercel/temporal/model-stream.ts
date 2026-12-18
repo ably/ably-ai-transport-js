@@ -26,18 +26,16 @@
  * and the shapes below are declared here rather than imported from
  * `@ai-sdk/provider`. A part the AI SDK gives no chunk for, `tool-input-end`,
  * `response-metadata`, `raw` and `ping`, and `source` by default, gives none
- * here either. Any other part type without a mapping throws the codec's
- * no-row error, which the relay adapter reports to the relay as an event it
- * cannot write, so the relay skips it, logs it and counts it.
+ * here either. Any other part type without a mapping throws the relay's
+ * unsupported event, so the relay skips it, logs it and counts it.
  */
 
 import * as Ably from '@ably/pubsub-core';
 import type * as AI from 'ai';
 
-import { noRowError } from '../../core/codec/define-codec.js';
-import { isRecord } from '../../core/wire.js';
+import { unsupportedRelayEvent } from '../../core/adapter/relay-adapter.js';
 import { ErrorCode } from '../../errors.js';
-import { errorMessage, stripUndefined } from '../../utils.js';
+import { errorMessage, isRecord, stripUndefined } from '../../utils.js';
 import type { VercelCrossMajorChunk } from '../codec/events.js';
 
 /** The error text a model's `error` part becomes, as the AI SDK's `toUIMessageStream` writes it by default, so a provider's error detail stays off the channel. */
@@ -183,7 +181,7 @@ const toolResultChunk = (part: Record<string, unknown>): AI.UIMessageChunk => {
  * The chunk for a part that has one.
  * @param part - The part, checked to have a string `type`.
  * @returns The chunk, or `undefined` for a part the AI SDK gives no chunk for.
- * @throws {Ably.ErrorInfo} `InvalidArgument` when a field the chunk needs is missing, or, marked as the codec's no-row error, for a part type with no mapping here.
+ * @throws {Ably.ErrorInfo} `InvalidArgument` when a field the chunk needs is missing, or, as the relay's unsupported event, for a part type with no mapping here.
  */
 const chunkOfPart = (
   part: Record<string, unknown> & { type: string },
@@ -253,10 +251,10 @@ const chunkOfPart = (
     }
     // Every other type, the ones the AI SDK gives a chunk for that is not
     // made here (`file`, `reasoning-file`, `tool-approval-request`)
-    // and the ones it does not know, is reported as having no row, so a relay
+    // and the ones it does not know, is reported as unsupported, so a relay
     // skips the part and counts it rather than dropping it unseen.
     default: {
-      throw noRowError(part.type);
+      throw unsupportedRelayEvent(`no chunk for model stream part type '${part.type}'`);
     }
   }
 };
@@ -265,7 +263,7 @@ const chunkOfPart = (
  * The `UIMessageChunk` for one model stream part, as the plugin publishes it.
  * @param bytes - The part, JSON encoded to bytes.
  * @returns The chunk, or `undefined` for a part the AI SDK gives no chunk for.
- * @throws {Ably.ErrorInfo} `InvalidArgument` when the bytes are not JSON of an object with a string `type`, or a part lacks a field its chunk needs; marked as the codec's no-row error for a part type with no mapping here.
+ * @throws {Ably.ErrorInfo} `InvalidArgument` when the bytes are not JSON of an object with a string `type`, or a part lacks a field its chunk needs; the relay's unsupported event for a part type with no mapping here.
  */
 export const chunkOfModelStreamPart = (bytes: Uint8Array): AI.UIMessageChunk | VercelCrossMajorChunk | undefined => {
   let part: unknown;

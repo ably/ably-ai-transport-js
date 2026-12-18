@@ -50,13 +50,16 @@ export const streamOf = <T>(...events: T[]): ReadableStream<T> =>
   });
 
 /**
- * Build a stream that never enqueues or closes — a pipe on it only ends via
- * cancel or abort.
- * @returns The paused stream.
+ * The value a promise rejects with. The call handles the rejection at once,
+ * so a promise a test settles later is never an unhandled one.
+ * @param promise - A promise expected to reject.
+ * @returns Its rejection.
  */
-export const pausedStream = <T>(): ReadableStream<T> =>
-  new ReadableStream<T>({
-    start: () => {
-      /* never enqueues or closes */
-    },
-  });
+export const rejectionOf = async (promise: Promise<unknown>): Promise<unknown> => {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error('expected a rejection');
+};

@@ -2,7 +2,7 @@ import * as Ably from '@ably/pubsub-core';
 import { describe, expect, it } from 'vitest';
 
 import { ErrorCode } from '../src/errors.js';
-import { errorCause, errorMessage, responseText, stripUndefined, wrapReadError } from '../src/utils.js';
+import { errorCause, errorMessage, responseText, settled, stripUndefined, wrapReadError } from '../src/utils.js';
 
 describe('errorMessage', () => {
   it('returns the message of an Error', () => {
@@ -120,6 +120,18 @@ describe('responseText', () => {
     await response.text();
 
     expect(await responseText(response)).toBe('Bad Gateway');
+  });
+});
+
+describe('settled', () => {
+  it('resolves once the promise resolves', async () => {
+    await expect(settled(Promise.resolve('x'))).resolves.toBeUndefined();
+  });
+
+  it('resolves when the promise rejects, and the promise still rejects for its own awaiter', async () => {
+    const failing = Promise.reject(new Error('boom'));
+    await expect(settled(failing)).resolves.toBeUndefined();
+    await expect(failing).rejects.toThrow('boom');
   });
 });
 

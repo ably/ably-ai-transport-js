@@ -1,5 +1,5 @@
 /**
- * Shared utilities used by the codec, adapter and decoder layers, and by the
+ * Shared utilities used by the agent adapters, and by the
  * client adapters. They live at the top level so no layer or provider depends
  * on another for them.
  */
@@ -73,6 +73,26 @@ export const responseText = async (response: Response): Promise<string> => {
   }
   if (text === '') return response.statusText;
   return text.length > RESPONSE_EXCERPT_CHARS ? `${text.slice(0, RESPONSE_EXCERPT_CHARS)}…` : text;
+};
+
+/**
+ * Whether a value is a non-null object, so its properties can be read.
+ * @param value - The value to check.
+ * @returns True for an object, an array included.
+ */
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
+/**
+ * Wait for a promise to settle, whichever way it settles. Its failure is not
+ * dropped by this call: the promise still rejects for whoever awaits it
+ * directly, and this gives a caller that only needs the ordering, or that
+ * will never await it, a promise that cannot reject.
+ * @param promise - The promise to wait for.
+ * @returns Resolves once it has resolved or rejected.
+ */
+export const settled = async (promise: Promise<unknown>): Promise<void> => {
+  await Promise.allSettled([promise]);
 };
 
 /**

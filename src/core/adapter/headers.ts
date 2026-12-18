@@ -3,9 +3,7 @@
  * message it publishes, over the defaults an agent adapter was created with.
  *
  * They ride under `extras.headers`, the key Ably provides for a publisher's
- * own fields, alongside the headers the codec's encode row wrote. Where two
- * sources name a key, the row's value wins over the call's, and the call's
- * over the adapter's default, so a row keeps a header it sets.
+ * own fields.
  * Ably admits only a flat map of string, number, boolean and null values under
  * that key, so the type admits the same, and `prepareHeaders` checks it once
  * per call, before anything is published, for a caller outside TypeScript or
@@ -15,7 +13,12 @@
 import * as Ably from '@ably/pubsub-core';
 
 import { ErrorCode } from '../../errors.js';
-import { type HeaderPrimitive, HEADERS_KEY, isHeaderPrimitive, isRecord } from '../wire.js';
+
+/** A value Ably admits under `extras.headers` as it is. */
+export type HeaderPrimitive = string | number | boolean | null;
+
+const isHeaderPrimitive = (value: unknown): value is HeaderPrimitive =>
+  value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
 
 /**
  * The headers a `send` or `pipe` call, or an event writer, attaches to every
@@ -26,7 +29,7 @@ export type MessageHeaders = Record<string, HeaderPrimitive>;
 
 /**
  * Check a call's headers before anything is published. An `undefined` value is
- * dropped, as the builder drops an `undefined` row header; any other value
+ * dropped; any other value
  * outside string, number, boolean and null is rejected.
  * @param headers - The call's headers, or `undefined` for none.
  * @param operation - The call, for the error message.
@@ -51,23 +54,6 @@ export const prepareHeaders = (
     prepared[key] = value;
   }
   return Object.keys(prepared).length === 0 ? undefined : prepared;
-};
-
-/**
- * A copy of `message` with `headers` upserted into its `extras.headers`,
- * preferring the header keys already in the message. `extras.ai` and every
- * other extras key are untouched; an `extras.headers` that is not an object is
- * treated as absent. Neither `message` nor its `extras` is mutated.
- * @param message - The message to stamp.
- * @param headers - The call's headers.
- * @returns The stamped copy.
- */
-export const withHeaders = (message: Ably.Message, headers: MessageHeaders): Ably.Message => {
-  // CAST: Ably types `extras` as `any`; the guards narrow it.
-  const current = message.extras as unknown;
-  const extras = isRecord(current) ? current : {};
-  const own = isRecord(extras[HEADERS_KEY]) ? extras[HEADERS_KEY] : {};
-  return { ...message, extras: { ...extras, [HEADERS_KEY]: { ...headers, ...own } } };
 };
 
 /**

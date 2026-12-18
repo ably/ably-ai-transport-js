@@ -1,18 +1,21 @@
 /**
- * The Anthropic Messages codec's event union.
+ * The Anthropic adapter's event union.
  *
  * The union is the Messages API's own stream events, as the SDK declares them,
  * and the API's `error` event, which the SDK throws rather than yields. One
- * event of the codec's own joins them: `input`, the messages a client
+ * event of the adapter's own joins them: `input`, the messages a client
  * publishes to start a turn or answer a tool call, so both directions of a
- * conversation share one codec.
+ * conversation share one adapter.
  */
 
 import type * as Anthropic from '@anthropic-ai/sdk/resources/messages';
 import type * as Shared from '@anthropic-ai/sdk/resources/shared';
 
+/** The name of every message the Anthropic adapter publishes. */
+export const ANTHROPIC_MESSAGE_NAME = 'anthropic-messages';
+
 /**
- * A Messages stream event as the codec carries it: the SDK's own event, with
+ * A Messages stream event as the adapter carries it: the SDK's own event, with
  * every field it declares.
  */
 export type AnthropicStreamEvent = Anthropic.RawMessageStreamEvent;
@@ -26,7 +29,7 @@ export type AnthropicStreamEvent = Anthropic.RawMessageStreamEvent;
 export interface AnthropicInput {
   /** Discriminator, distinct from every Messages stream event type. */
   type: 'input';
-  /** The messages, carried as the Ably message's `data`. */
+  /** The messages. */
   messages: Anthropic.MessageParam[];
 }
 
@@ -48,5 +51,5 @@ export interface AnthropicErrorEvent extends Omit<Shared.ErrorResponse, 'error'>
   error: Omit<Shared.ErrorObject, 'type'> & { type: Shared.ErrorType };
 }
 
-/** Every event the Anthropic codec encodes and decodes. */
+/** Every event the Anthropic adapter publishes. */
 export type AnthropicEvent = AnthropicStreamEvent | AnthropicInput | AnthropicErrorEvent;

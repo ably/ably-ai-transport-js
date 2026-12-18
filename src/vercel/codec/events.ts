@@ -1,18 +1,21 @@
 /**
- * The Vercel codec's event union.
+ * The Vercel adapter's event union.
  *
- * The codec carries the AI SDK's own `UIMessageChunk` unchanged, so an agent
+ * The adapter carries the AI SDK's own `UIMessageChunk` unchanged, so an agent
  * pipes the stream `toUIMessageStream` gives it and a client folds what it
- * decodes with the SDK's own reducer. One event of the codec's own joins the
+ * reads with the SDK's own reducer. One event of the adapter's own joins the
  * union: `user-message`, a whole `UIMessage` a client publishes to start a
- * turn, so both directions of a conversation share one codec.
+ * turn, so both directions of a conversation share one adapter.
  */
 
 import type * as AI from 'ai';
 
+/** The name of every message the Vercel adapter publishes. */
+export const VERCEL_MESSAGE_NAME = 'vercel-ai-sdk-ui-message';
+
 /**
  * Chunk types some supported AI SDK releases lack, declared structurally so
- * the codec's row table is the same on every one of them: the three v7 adds,
+ * the adapter's `switch` names the same types on every one of them: the three v7 adds,
  * and `reset-step` and `steering-message`, added within v7. On a release that has them they coincide
  * with the SDK's own members; on one that does not, they are members nothing
  * produces.
@@ -46,12 +49,12 @@ export interface VercelUserMessage<
 > {
   /** Discriminator. */
   type: 'user-message';
-  /** The message, carried as the Ably message's `data`. */
+  /** The message. */
   message: AI.UIMessage<TMetadata, TDataParts, TTools>;
 }
 
 /**
- * Every event the Vercel codec encodes and decodes: the AI SDK's
+ * Every event the Vercel adapter publishes: the AI SDK's
  * `UIMessageChunk` for the consumer's `UIMessage` type, the chunk types one
  * supported major lacks, and {@link VercelUserMessage}.
  * @template TMetadata - Per-message metadata type on lifecycle chunks and the user message.

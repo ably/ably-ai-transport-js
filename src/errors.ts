@@ -14,8 +14,8 @@ export enum ErrorCode {
 
   /**
    * The operation was cancelled (Ably 40033): a caller-supplied `AbortSignal`
-   * fired during a history load or a history page wait, or a pipe's signal
-   * fired, `close()` included. A cancelled pipe has flushed and repaired what
+   * fired during a history load or a history page wait, a pipe's signal
+   * fired, or an agent adapter was aborted. A cancelled pipe has flushed and repaired what
    * it wrote before it rejects with this. The useChat transport ends a reply
    * with this when `useChat` stops it, when `close()` is called, or when a
    * later call reads the channel again after the channel lost continuity. It
@@ -26,19 +26,20 @@ export enum ErrorCode {
   OperationCancelled = 40033,
 
   /**
-   * A write was made to a stream or writer after it was closed (Ably 40036,
-   * `stream_closed`): here, an event writer's `write` after its `close`.
-   * Nothing is published for the event, and a closed writer does not reopen:
-   * open a new one and hand it the event. The code is in Ably's shared range
+   * A write was made to a stream or an agent adapter after it was closed (Ably 40036,
+   * `stream_closed`): here, an agent adapter's `write` after its `close`.
+   * Nothing is published for the event, and a closed adapter does not reopen:
+   * create a new one and write the event through it. The code is in Ably's shared range
    * rather than this SDK's, so the Pub/Sub SDK's `MessageStream` can report a
    * write after its `close` with the same code.
    */
   StreamClosed = 40036,
 
   /**
-   * Operation not permitted with the provided capability (Ably 40160).
-   * Used when the Ably channel rejects a publish through `send`, or a publish
-   * or update an event writer makes, for a capability reason.
+   * Operation not permitted with the provided capability (Ably 40160). The
+   * SDK does not create this error: it is the code of the channel's own
+   * error when the channel refuses an agent adapter's write for want of a
+   * capability, which the adapter passes on as the channel threw it.
    */
   InsufficientCapability = 40160,
 
@@ -52,12 +53,12 @@ export enum ErrorCode {
   // 104000 - 104999 are reserved for AI Transport SDK errors
 
   /**
-   * Completing or cancelling a streamed message failed — one of its appends was
-   * not published, and the follow-up `updateMessage` that would have repaired it
+   * Completing a streamed message failed — one of its appends was
+   * not published, and the update the Pub/Sub message stream sends to repair it
    * by re-sending the accumulated content also failed. The partial is left on
-   * the channel. The first recovery failure is the `cause`. It stops an event
-   * writer, whose `flush` and `close` reject with it and whose next `write`
-   * throws it; a pipe rejects with `PipeFailed` and this as the `cause`.
+   * the channel. The message stream's error is the `cause`. It stops an agent
+   * adapter, whose `write`, `flush` and `close` then reject with it; a pipe
+   * rejects with `PipeFailed` and this as the `cause`.
    */
   StreamedMessageFinalizeFailed = 104000,
 
@@ -67,13 +68,11 @@ export enum ErrorCode {
   SessionSendFailed = 104005,
 
   /**
-   * A write failed (Ably 104005, `write_failed`): a publish through an agent
-   * adapter's `send` was rejected. A capability rejection surfaces as
-   * {@link ErrorCode.InsufficientCapability} instead. The underlying Ably
-   * failure is the `cause`. The useChat transport and the AG-UI agent use it
-   * too, when the POST of a turn or a run fails or answers with a status
-   * outside 2xx. That error has no `cause`, and for an answer outside 2xx its
-   * `statusCode` is that status.
+   * A write failed (Ably 104005, `write_failed`): the useChat transport and
+   * the AG-UI agent use it when the POST of a turn or a run fails or answers
+   * with a status outside 2xx. The error has no `cause`, and for an answer
+   * outside 2xx its `statusCode` is that status. An agent adapter reports a
+   * write the channel refused with the channel's own error, as thrown.
    */
   // eslint-disable-next-line @typescript-eslint/no-duplicate-enum-values -- replaces the deprecated SessionSendFailed, which keeps the code so code naming it still compiles
   WriteFailed = 104005,
@@ -90,8 +89,8 @@ export enum ErrorCode {
 
   /**
    * A pipe rejected (Ably 104008, `pipe_failed`): the source stream threw (a
-   * provider rate limit, a model error, a network failure), the codec could
-   * not encode an event, a publish or update failed mid-stream, or the repair
+   * provider rate limit, a model error, a network failure), an event was of a
+   * type the adapter does not know, a write failed mid-stream, or the repair
    * of a stream whose append failed also failed. The underlying failure is the
    * `cause`.
    */
@@ -103,13 +102,14 @@ export enum ErrorCode {
   SessionMessageProcessingFailed = 104009,
 
   /**
-   * The codec threw while the decoder decoded a channel message (Ably 104009,
-   * `message_decode_failed`). The message is still delivered with no event,
-   * and the decoder carries on. The thrown value is the `cause`. The useChat
+   * A channel message could not be read (Ably 104009,
+   * `message_decode_failed`): a message of an adapter's whose `data` is not
+   * one of its events, or a patch that does anything but append to a stream's
+   * text. The useChat
    * transport ends a reply that is reading a turn with this when a message
-   * arrives live during that turn and cannot be decoded, and the AG-UI agent
+   * arrives live during that turn and cannot be read, and the AG-UI agent
    * ends the run it reads the same way. A message the useChat transport reads
-   * from history that cannot be decoded is only logged, and the reply goes on
+   * from history that cannot be read is only logged, and the reply goes on
    * without it.
    */
   // eslint-disable-next-line @typescript-eslint/no-duplicate-enum-values -- replaces the deprecated SessionMessageProcessingFailed, which keeps the code so code naming it still compiles

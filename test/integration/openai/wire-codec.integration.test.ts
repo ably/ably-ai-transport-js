@@ -18,7 +18,7 @@ import { uniqueChannelName } from '../../helper/identifier.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
 import { streamOf } from '../../helper/test-codec.js';
 import { at, decodedOf, textResponse, toolCallResponse } from '../../openai/codec/fixtures.js';
-import { createMessageRecorder, drainHistory } from '../helpers.js';
+import { createMessageRecorder, drainHistory, withoutStateUpdates } from '../helpers.js';
 
 const adapterOn = (name: string): AgentAdapter<OpenAIEvent> => openaiAdapter(pubsubClient().channels.get(name));
 
@@ -32,7 +32,7 @@ const adapterOn = (name: string): AgentAdapter<OpenAIEvent> => openaiAdapter(pub
  */
 const eventsOf = (messages: Ably.InboundMessage[]): OpenAIEvent[] => {
   const opened = new Map<string | undefined, OpenAIEvent>();
-  return messages
+  return withoutStateUpdates(messages)
     .filter((m) => m.name === OPENAI_MESSAGE_NAME)
     .map((m): OpenAIEvent => {
       if (m.action !== 'message.patch') {

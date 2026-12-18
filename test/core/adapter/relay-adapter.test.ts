@@ -80,6 +80,7 @@ describe('createRelayAdapter', () => {
       ['open', 'serial-2'],
       ['adopt', 'serial-2'],
       ['patch', 'serial-2'],
+      ['update', 'serial-2'],
       ['close', 'serial-2'],
       ['publish', 'serial-3'],
     ]);

@@ -22,9 +22,12 @@
  *
  * The reader holds each message it reads by its serial, with the
  * `version.serial` it has read up to, which drops a delivery it has already
- * read, so history can overlap live delivery. A delivery does not say whether
- * its message will be patched, so every message is held, up to a cap, and the
- * one read longest ago is let go first.
+ * read, so history can overlap live delivery. A stream's message says when
+ * the stream has ended, under `extras.ai.streamState`, and the reader then
+ * lets go of the message's content and keeps only its version. A stream
+ * whose writer stopped without ending it never says so, and a message
+ * published whole carries no state, so the reader holds the content of both,
+ * up to a cap, and lets go of the message read longest ago first.
  *
  * The Pub/Sub message stream numbers its writes, so the server applies none
  * after one that failed, and the text a repair carries always begins with the
@@ -37,6 +40,7 @@ import * as Ably from '@ably/pubsub-core';
 import { ErrorCode } from '../../errors.js';
 import { type Logger, LogLevel, makeLogger } from '../../logger.js';
 import { isRecord } from '../../utils.js';
+import { hasEnded } from '../stream-state.js';
 
 /** The number of messages a reader holds unless told otherwise. */
 const DEFAULT_MAX_HELD = 1000;
@@ -48,7 +52,8 @@ export interface EventReaderOptions {
   /**
    * The most messages the reader holds at once. A patch to a message it has
    * let go is passed over, so the cap must cover the messages that can still
-   * be growing at one time. Defaults to 1000.
+   * be growing at one time. A stream that has ended counts as one message,
+   * though the reader keeps none of its content. Defaults to 1000.
    */
   maxHeld?: number;
 }
@@ -73,7 +78,7 @@ export interface EventReader<E> {
    * Read one message the channel delivered, live or from history. Pass every
    * message in the order the channel delivers it.
    * @param message - The message.
-   * @returns The event it carries with its message, or `undefined` when it carries none: a message the adapter did not publish, a delivery already read, one that adds no text, a patch to a message the reader does not hold, or a delete.
+   * @returns The event it carries with its message, or `undefined` when it carries none: a message the adapter did not publish, a delivery already read, one that adds no text, a patch to a message the reader does not hold or to a stream that has ended, or a delete.
    * @throws {Ably.ErrorInfo} `MessageDecodeFailed` when a message of the adapter's does not hold an object, or a patch does anything but append to a string the message holds.
    */
   read(message: Ably.InboundMessage): EventDelivery<E> | undefined;
@@ -81,12 +86,15 @@ export interface EventReader<E> {
 
 /** What the reader keeps for one message. */
 interface Held {
-  /** The message as it stands, its `data` with every append applied. */
-  message: Ably.InboundMessage;
   /** The `version.serial` read up to. A message never changed has its own serial as its version. */
   version: string;
-  /** The JSON Pointer paths appended to so far: where the stream's text is. */
-  grown: Set<string>;
+  /** The message's content, or `undefined` once its stream has ended. */
+  content?: {
+    /** The message as it stands, its `data` with every append applied. */
+    message: Ably.InboundMessage;
+    /** The JSON Pointer paths appended to so far: where the stream's text is. */
+    grown: Set<string>;
+  };
 }
 
 /**
@@ -178,20 +186,48 @@ class DefaultEventReader<E> implements EventReader<E> {
     if (serial === undefined) return { event: this._asEvent(data), message };
     const version = message.version.serial ?? serial;
     const held = this._held.get(serial);
+    // CAST: Ably types `extras` as `any`; `hasEnded` checks what it reads.
+    const ended = hasEnded(message.extras as unknown);
     if (held === undefined) {
-      this._hold(serial, { message, version, grown: new Set() });
+      this._holdWhole(serial, message, version, new Set(), ended);
       return { event: this._asEvent(data), message };
     }
     if (version <= held.version) return undefined;
-    const appended = new Map<string, string>();
-    if (!onlyAppends(held.message.data, data, '', appended)) {
-      this._logger.warn('EventReader.read(); an update changed more than the text a stream appends', { serial });
-      this._hold(serial, { message, version, grown: new Set() });
+    const { content } = held;
+    if (content === undefined) {
+      this._logger.warn('EventReader.read(); passing over an update to a stream that has ended', { serial });
+      this._hold(serial, { version });
       return undefined;
     }
-    for (const path of appended.keys()) held.grown.add(path);
-    this._hold(serial, { message, version, grown: held.grown });
-    return this._delta(message, held.grown, appended);
+    const appended = new Map<string, string>();
+    if (!onlyAppends(content.message.data, data, '', appended)) {
+      this._logger.warn('EventReader.read(); an update changed more than the text a stream appends', { serial });
+      this._holdWhole(serial, message, version, new Set(), ended);
+      return undefined;
+    }
+    for (const path of appended.keys()) content.grown.add(path);
+    this._holdWhole(serial, message, version, content.grown, ended);
+    return this._delta(message, content.grown, appended);
+  }
+
+  /**
+   * Hold a message delivered whole: its content while its stream may still
+   * grow, and only its version once the message says the stream has ended.
+   * @param serial - The message's serial.
+   * @param message - The message.
+   * @param version - The `version.serial` read up to.
+   * @param grown - The paths its stream has appended to.
+   * @param ended - Whether the message says its stream has ended.
+   */
+  private _holdWhole(
+    serial: string,
+    message: Ably.InboundMessage,
+    version: string,
+    grown: Set<string>,
+    ended: boolean,
+  ): void {
+    if (ended) this._logger.debug('EventReader.read(); stream ended, letting go of its content', { serial });
+    this._hold(serial, ended ? { version } : { version, content: { message, grown } });
   }
 
   /**
@@ -213,6 +249,11 @@ class DefaultEventReader<E> implements EventReader<E> {
       return undefined;
     }
     if (version <= held.version) return undefined;
+    const { content } = held;
+    if (content === undefined) {
+      this._logger.warn('EventReader.read(); passing over a patch to a stream that has ended', { serial });
+      return undefined;
+    }
     const refusal = `a patch to message ${serial} does not append to a string it holds`;
     const appended = new Map<string, string>();
     for (const operation of message.patches?.data ?? []) {
@@ -226,14 +267,14 @@ class DefaultEventReader<E> implements EventReader<E> {
     }
     let patched: Ably.InboundMessage;
     try {
-      patched = Ably.applyMessagePatch(held.message, message);
+      patched = Ably.applyMessagePatch(content.message, message);
     } catch (error) {
       // CAST: `applyMessagePatch` throws an ErrorInfo for a patch it cannot apply.
       throw unreadable(refusal, error as Ably.ErrorInfo);
     }
-    for (const path of appended.keys()) held.grown.add(path);
-    this._hold(serial, { message: patched, version, grown: held.grown });
-    return this._delta(patched, held.grown, appended);
+    for (const path of appended.keys()) content.grown.add(path);
+    this._hold(serial, { version, content: { message: patched, grown: content.grown } });
+    return this._delta(patched, content.grown, appended);
   }
 
   /**

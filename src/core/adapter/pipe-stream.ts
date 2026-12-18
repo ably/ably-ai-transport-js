@@ -159,8 +159,9 @@ const pullNext = async <E>(
  * Every exit releases the source and then closes the message streams, which waits until what was written is on the channel and repairs
  * it: the source ending, the pipe failing (the
  * source throws, a write fails), the signal, and
- * a `break`, a `return` or a throw in the loop body. A stop writes nothing
- * more and ends no open stream, so a subscriber sees those streams stay open. The pipe logs a source that fails, and the message streams log a write or a repair that does.
+ * a `break`, a `return` or a throw in the loop body. A stop writes no further
+ * event, and a stream still open is given up: its message is set `aborted`,
+ * so a subscriber knows no more text is coming. The pipe logs a source that fails, and the message streams log a write or a repair that does.
  * A failure stays the pipe's error, whatever the close after it does.
  * Otherwise a failed repair is thrown, cancelled or not: the caller
  * that cancelled knows it did, and what it does not know is that the channel
@@ -216,7 +217,7 @@ export async function* pipeEach<E>(
   } finally {
     puller.release();
     try {
-      await streams.close();
+      await streams.closeAborting();
     } catch (error) {
       // A failure the pipe already has stays its error: a write that stopped
       // the message streams rejects this close with the same failure, and a

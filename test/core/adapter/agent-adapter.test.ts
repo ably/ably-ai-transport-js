@@ -215,7 +215,7 @@ describe('an agent adapter', () => {
         lastPublishSerial: 'serial-3',
         serial: 'serial-3',
       });
-      expect(channel.writes.map((w) => w.kind)).toEqual(['publish', 'open', 'patch', 'close', 'publish']);
+      expect(channel.writes.map((w) => w.kind)).toEqual(['publish', 'open', 'patch', 'update', 'close', 'publish']);
       expect(channel.streams[0]?.message.data).toEqual(delta('ab'));
     });
 
@@ -325,12 +325,17 @@ describe('an agent adapter', () => {
       await expect(writer.flush()).resolves.toEqual({ serial: 'serial-3', handoff: { streams: [] } });
       expect(channel.writes).toEqual([
         { kind: 'publish', serial: 'serial-1', message: { name: TEST_MESSAGE_NAME, data: start } },
-        { kind: 'open', serial: 'serial-2', message: { name: TEST_MESSAGE_NAME, data: delta('Hel') } },
+        {
+          kind: 'open',
+          serial: 'serial-2',
+          message: { name: TEST_MESSAGE_NAME, data: delta('Hel'), extras: { ai: { streamState: 'streaming' } } },
+        },
         {
           kind: 'patch',
           serial: 'serial-2',
           message: { patches: { data: [{ op: 'append', path: '/delta', data: 'lo' }] } },
         },
+        { kind: 'update', serial: 'serial-2', message: { extras: { ai: { streamState: 'complete' } } } },
         { kind: 'close', serial: 'serial-2' },
         { kind: 'publish', serial: 'serial-3', message: { name: TEST_MESSAGE_NAME, data: end } },
       ]);
@@ -340,7 +345,15 @@ describe('an agent adapter', () => {
       for (const event of [start, delta('Hel'), delta('lo'), end, note('after')]) writer.write(event);
       expect(channel.writes.map((w) => w.kind)).toEqual([]);
       await writer.flush();
-      expect(channel.writes.map((w) => w.kind)).toEqual(['publish', 'open', 'patch', 'close', 'publish', 'publish']);
+      expect(channel.writes.map((w) => w.kind)).toEqual([
+        'publish',
+        'open',
+        'patch',
+        'update',
+        'close',
+        'publish',
+        'publish',
+      ]);
     });
 
     it('leaves the serial a flush reports as it was after an event it keeps off the channel', async () => {
@@ -525,6 +538,7 @@ describe('an agent adapter', () => {
         ['close', 'serial-2'],
         ['adopt', 'serial-2'],
         ['patch', 'serial-2'],
+        ['update', 'serial-2'],
         ['close', 'serial-2'],
         ['publish', 'serial-3'],
       ]);
@@ -603,9 +617,9 @@ describe('an agent adapter', () => {
       expect(messages.filter((message) => /^(AgentAdapter|EventWriter)\.\w+\(\);$/.test(message))).toEqual([
         'AgentAdapter.send();',
         'AgentAdapter.pipe();',
-        'EventWriter.close();',
+        'EventWriter.closeAborting();',
         'AgentAdapter.pipeEach();',
-        'EventWriter.close();',
+        'EventWriter.closeAborting();',
         'AgentAdapter.newWriter();',
         'EventWriter.write();',
         'EventWriter.flush();',
@@ -625,7 +639,15 @@ describe('createAgentAdapter', () => {
     await adapter.send(note('hi'));
     await adapter.pipe(streamOf(...textEvents('a', 'Hel', 'lo')));
 
-    expect(channel.writes.map((w) => w.kind)).toEqual(['publish', 'publish', 'open', 'patch', 'close', 'publish']);
+    expect(channel.writes.map((w) => w.kind)).toEqual([
+      'publish',
+      'publish',
+      'open',
+      'patch',
+      'update',
+      'close',
+      'publish',
+    ]);
     expect(channel.writes.flatMap((w) => (w.kind === 'publish' || w.kind === 'open' ? [w.message.name] : []))).toEqual(
       Array.from({ length: 4 }, () => 'my-events'),
     );

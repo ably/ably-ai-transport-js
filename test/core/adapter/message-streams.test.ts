@@ -17,6 +17,7 @@ import {
   type MockChannel,
   type MockMessageStream,
   streamAt,
+  streamStateOf,
 } from '../../helper/mock-channel.js';
 import { nextMacrotask, rejectionOf } from '../../helper/streams.js';
 
@@ -197,17 +198,26 @@ describe('message streams', () => {
   });
 
   describe('a delta', () => {
-    it('opens a message stream with the first delta as its message, and resolves with its serial', async () => {
+    it('opens a message stream with the first delta as its message, set streaming, and resolves with its serial', async () => {
       const headed = streamsOn(channel, { headers: { turn: 't-1' } });
       await expect(append(headed, 'Hel')).resolves.toBe('serial-1');
       expect(channel.writes).toEqual([
         {
           kind: 'open',
           serial: 'serial-1',
-          message: { name: NAME, data: delta('Hel'), extras: { headers: { turn: 't-1' } } },
+          message: {
+            name: NAME,
+            data: delta('Hel'),
+            extras: { headers: { turn: 't-1' }, ai: { streamState: 'streaming' } },
+          },
         },
       ]);
       expect(headed.lastPublishSerial).toBe('serial-1');
+    });
+
+    it('opens a message with no headers carrying the state alone under extras', async () => {
+      await append(out, 'Hel');
+      expect(channel.writes[0]).toMatchObject({ message: { extras: { ai: { streamState: 'streaming' } } } });
     });
 
     it('patches each later delta into the message at its path, and resolves with the same serial', async () => {
@@ -281,12 +291,35 @@ describe('message streams', () => {
   });
 
   describe('an event that ends a stream', () => {
-    it('closes the stream, then is published as a message of its own', async () => {
+    it('sets the stream’s message complete and closes the stream, then is published as a message of its own', async () => {
       await append(out, 'a');
       await expect(out.publish(end(), { ends: 't1' })).resolves.toBe('serial-2');
       expect(channel.writes.slice(1)).toEqual([
+        { kind: 'update', serial: 'serial-1', message: { extras: { ai: { streamState: 'complete' } } } },
         { kind: 'close', serial: 'serial-1' },
         { kind: 'publish', serial: 'serial-2', message: { name: NAME, data: end() } },
+      ]);
+    });
+
+    it('keeps the message’s headers in the update that sets it complete, and leaves its data as it is', async () => {
+      const headed = streamsOn(channel, { headers: { turn: 't-1' } });
+      await append(headed, 'a');
+      await append(headed, 'b');
+      await headed.publish(end(), { ends: 't1' });
+      expect(channel.writes[2]).toEqual({
+        kind: 'update',
+        serial: 'serial-1',
+        message: { extras: { headers: { turn: 't-1' }, ai: { streamState: 'complete' } } },
+      });
+      expect(streamAt(channel, 0).message.data).toEqual(delta('ab'));
+    });
+
+    it('sets the message aborted with the stream’s abort message when the stream could not be repaired', async () => {
+      failNextStream(channel, new Ably.ErrorInfo('still down', 50000, 500));
+      await append(out, 'a');
+      await rejectionOf(out.publish(end(), { ends: 't1' }));
+      expect(channel.writes.slice(1)).toEqual([
+        { kind: 'abort', serial: 'serial-1', message: { extras: { ai: { streamState: 'aborted' } } } },
       ]);
     });
 
@@ -319,7 +352,7 @@ describe('message streams', () => {
       await append(out, 'a');
       await out.publish(end(), { ends: 't1' });
       await expect(append(out, 'b')).resolves.toBe('serial-3');
-      expect(channel.writes.map((w) => w.kind)).toEqual(['open', 'close', 'publish', 'open']);
+      expect(channel.writes.map((w) => w.kind)).toEqual(['open', 'update', 'close', 'publish', 'open']);
       await expect(out.flush()).resolves.toEqual({
         serial: 'serial-3',
         handoff: { streams: [{ key: 't1', serial: 'serial-3' }] },
@@ -361,10 +394,11 @@ describe('message streams', () => {
       expect(channel.writes).toEqual([{ kind: 'publish', serial: 'serial-1', message: { name: NAME, data: start() } }]);
     });
 
-    it('closes a stream cut off before its end, with no message, before it is published', async () => {
+    it('sets the message of a stream cut off before its end aborted, and closes the stream, before it is published', async () => {
       await append(out, 'cut');
       await expect(out.publish(start(), { starts: 't1' })).resolves.toBe('serial-2');
       expect(channel.writes.slice(1)).toEqual([
+        { kind: 'update', serial: 'serial-1', message: { extras: { ai: { streamState: 'aborted' } } } },
         { kind: 'close', serial: 'serial-1' },
         { kind: 'publish', serial: 'serial-2', message: { name: NAME, data: start() } },
       ]);
@@ -386,7 +420,7 @@ describe('message streams', () => {
       await append(out, 'cut');
       await out.publish(start(), { starts: 't1' });
       await expect(append(out, 'next')).resolves.toBe('serial-3');
-      expect(channel.writes.map((w) => w.kind)).toEqual(['open', 'close', 'publish', 'open']);
+      expect(channel.writes.map((w) => w.kind)).toEqual(['open', 'update', 'close', 'publish', 'open']);
       await expect(out.flush()).resolves.toEqual({
         serial: 'serial-3',
         handoff: { streams: [{ key: 't1', serial: 'serial-3' }] },
@@ -419,7 +453,9 @@ describe('message streams', () => {
       await append(logged, 'cut');
       await logged.publish(start(), { starts: 't1' });
       expect(logHandler).toHaveBeenCalledWith(
-        expect.stringContaining('EventWriter.write(); stream left without its end, another starts under its key'),
+        expect.stringContaining(
+          'EventWriter.write(); stream left without its end, aborted as another starts under its key',
+        ),
         LogLevel.Warn,
         expect.objectContaining({ key: 't1', serial: 'serial-1' }),
       );
@@ -482,6 +518,7 @@ describe('message streams', () => {
       expect(channel.writes.map((w) => [w.kind, w.serial])).toEqual([
         ['open', 'serial-1'],
         ['patch', 'serial-1'],
+        ['update', 'serial-1'],
         ['close', 'serial-1'],
         ['publish', 'serial-2'],
       ]);
@@ -763,8 +800,60 @@ describe('message streams', () => {
     });
   });
 
+  describe('a pipe’s close', () => {
+    it('sets the message of each stream still open aborted, closes it, and names none in the handoff', async () => {
+      await append(out, 'a', 't1');
+      await append(out, 'x', 't2');
+      const written = channel.writes.length;
+      await expect(out.closeAborting()).resolves.toEqual({ serial: 'serial-2', handoff: { streams: [] } });
+      const aborted = { extras: { ai: { streamState: 'aborted' } } };
+      expect(channel.writes.slice(written)).toEqual([
+        { kind: 'update', serial: 'serial-1', message: aborted },
+        { kind: 'close', serial: 'serial-1' },
+        { kind: 'update', serial: 'serial-2', message: aborted },
+        { kind: 'close', serial: 'serial-2' },
+      ]);
+    });
+
+    it('writes nothing when every stream has ended', async () => {
+      await append(out, 'a');
+      await out.publish(end(), { ends: 't1' });
+      const written = channel.writes.length;
+      await out.closeAborting();
+      expect(channel.writes.slice(written)).toEqual([]);
+    });
+
+    it('logs the streams it gives up at warn, with their serials', async () => {
+      const { logger, logHandler } = spyLogger(LogLevel.Warn);
+      const logged = streamsOn(channel, { logger });
+      await append(logged, 'cut');
+      await logged.closeAborting();
+      expect(logHandler).toHaveBeenCalledWith(
+        expect.stringContaining('EventWriter.close(); streams left without their end, aborted'),
+        LogLevel.Warn,
+        expect.objectContaining({ serials: ['serial-1'] }),
+      );
+    });
+
+    it('sets a stream that could not be repaired aborted with its abort message, and rejects', async () => {
+      failNextStream(channel, new Ably.ErrorInfo('still down', 50000, 500));
+      await append(out, 'a');
+      await expect(out.closeAborting()).rejects.toBeErrorInfo({ code: ErrorCode.StreamedMessageFinalizeFailed });
+      expect(channel.writes.at(-1)).toEqual({
+        kind: 'abort',
+        serial: 'serial-1',
+        message: { extras: { ai: { streamState: 'aborted' } } },
+      });
+    });
+
+    it('refuses a later write with StreamClosed, as close does', async () => {
+      await out.closeAborting();
+      await expect(out.publish(note('late'))).rejects.toBeErrorInfo({ code: ErrorCode.StreamClosed });
+    });
+  });
+
   describe('abort', () => {
-    it('aborts every stream it holds, and does it once', async () => {
+    it('aborts every stream it holds with no message, so each stays streaming, and does it once', async () => {
       await append(out, 'a', 't1');
       await append(out, 'x', 't2');
       out.abort();
@@ -1001,33 +1090,43 @@ describe('message streams', () => {
       expect(streamAt(channel, 1).message.data).toEqual(delta('Hello'));
     });
 
-    it('has an adopted stream closed by the event that ends it, before that event is published', async () => {
+    it('has an adopted stream set complete and closed by the event that ends it, before that event is published', async () => {
       const carried = await adopting(channel);
       await append(carried, 'lo');
       await carried.publish(end(), { ends: 't1' });
       expect(channel.writes.map((w) => [w.kind, w.serial])).toEqual([
         ['adopt', 'serial-1'],
         ['patch', 'serial-1'],
+        ['update', 'serial-1'],
         ['close', 'serial-1'],
         ['publish', 'serial-2'],
       ]);
       await expect(carried.flush()).resolves.toEqual({ serial: 'serial-2', handoff: { streams: [] } });
     });
 
-    it('has a stream forgotten without being read back when the event that ends it comes first', async () => {
+    it('has a stream read back and set complete when the event that ends it comes first', async () => {
       const carried = await adopting(channel);
       await carried.publish(end(), { ends: 't1' });
-      expect(channel.getMessage).not.toHaveBeenCalled();
-      expect(channel.writes.map((w) => w.kind)).toEqual(['publish']);
+      expect(channel.getMessage).toHaveBeenCalledExactlyOnceWith('serial-1');
+      expect(channel.writes.map((w) => [w.kind, w.serial])).toEqual([
+        ['adopt', 'serial-1'],
+        ['update', 'serial-1'],
+        ['close', 'serial-1'],
+        ['publish', 'serial-2'],
+      ]);
+      expect(streamStateOf(streamAt(channel, 1).message)).toBe('complete');
       await expect(carried.flush()).resolves.toEqual({ serial: 'serial-2', handoff: { streams: [] } });
     });
 
-    it('has a stream forgotten without being read back when an event opens a new one under its key', async () => {
+    it('has a stream read back and set aborted when an event opens a new one under its key', async () => {
       const carried = await adopting(channel);
       await carried.publish(start(), { starts: 't1' });
       await expect(append(carried, 'next')).resolves.toBe('serial-3');
-      expect(channel.getMessage).not.toHaveBeenCalled();
+      expect(streamStateOf(streamAt(channel, 1).message)).toBe('aborted');
       expect(channel.writes.map((w) => [w.kind, w.serial])).toEqual([
+        ['adopt', 'serial-1'],
+        ['update', 'serial-1'],
+        ['close', 'serial-1'],
         ['publish', 'serial-2'],
         ['open', 'serial-3'],
       ]);

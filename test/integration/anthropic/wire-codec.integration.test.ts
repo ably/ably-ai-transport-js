@@ -20,7 +20,7 @@ import { foldWithMessageStream } from '../../helper/anthropic-fold.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
 import { streamOf } from '../../helper/test-codec.js';
-import { createMessageRecorder, drainHistory } from '../helpers.js';
+import { createMessageRecorder, drainHistory, withoutStateUpdates } from '../helpers.js';
 
 const adapterOn = (name: string): AgentAdapter<AnthropicEvent> => anthropicAdapter(pubsubClient().channels.get(name));
 
@@ -34,7 +34,7 @@ const adapterOn = (name: string): AgentAdapter<AnthropicEvent> => anthropicAdapt
  */
 const eventsOf = (messages: Ably.InboundMessage[]): AnthropicEvent[] => {
   const opened = new Map<string | undefined, AnthropicEvent>();
-  return messages
+  return withoutStateUpdates(messages)
     .filter((m) => m.name === ANTHROPIC_MESSAGE_NAME)
     .map((m): AnthropicEvent => {
       if (m.action !== 'message.patch') {
@@ -121,11 +121,11 @@ describe('Anthropic adapter over Ably', () => {
     );
 
     // The raw shape: a block's first delta is a message carrying the event
-    // whole, with nothing under extras, and each later one a patch that
-    // appends its text at the delta's text field.
+    // whole, with only its stream's state under extras, and each later one a
+    // patch that appends its text at the delta's text field.
     const opened = recorder.messages.find((m) => typeOf(m) === 'content_block_delta');
     expect(opened?.data).toStrictEqual(at(toolTurn, 2));
-    expect(opened?.extras).toBeUndefined();
+    expect(opened?.extras).toStrictEqual({ ai: { streamState: 'streaming' } });
     const patch = recorder.messages.find((m) => m.action === 'message.patch' && m.serial === opened?.serial);
     expect(patch?.patches?.data).toEqual([{ op: 'append', path: '/delta/thinking', data: 'the weather.' }]);
   });

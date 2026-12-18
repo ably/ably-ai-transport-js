@@ -31,7 +31,7 @@ import { foldWithAGUIReducer } from '../../helper/ag-ui-fold.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';
 import { streamOf } from '../../helper/test-codec.js';
-import { createMessageRecorder, drainHistory } from '../helpers.js';
+import { createMessageRecorder, drainHistory, withoutStateUpdates } from '../helpers.js';
 
 const adapterOn = (name: string): AgentAdapter<AGUI.Event> => agUiAdapter(pubsubClient().channels.get(name));
 
@@ -64,7 +64,7 @@ const withDelta = (event: AGUI.Event, delta: string): AGUI.Event => {
  */
 const eventsOf = (messages: Ably.InboundMessage[]): AGUI.Event[] => {
   const opened = new Map<string | undefined, AGUI.Event>();
-  return messages
+  return withoutStateUpdates(messages)
     .filter((m) => m.name === AG_UI_MESSAGE_NAME)
     .map((m): AGUI.Event => {
       if (m.action !== 'message.patch') {
@@ -148,7 +148,7 @@ describe('AG-UI adapter over Ably', () => {
     // the second appends its fragment on the same serial. The start, the end
     // and the result are each a message of their own, and every message the
     // pipe published carries the caller's header.
-    expect(wireOf(recorder.messages)).toStrictEqual([
+    expect(wireOf(withoutStateUpdates(recorder.messages))).toStrictEqual([
       {
         action: 'message.create',
         serial: 's1',
@@ -168,7 +168,7 @@ describe('AG-UI adapter over Ably', () => {
         serial: 's3',
         name: AG_UI_MESSAGE_NAME,
         data: { type: 'TOOL_CALL_ARGS', toolCallId: 't1', delta: '{"city":' },
-        extras: { headers: { runId: 'r2' } },
+        extras: { headers: { runId: 'r2' }, ai: { streamState: 'streaming' } },
       },
       {
         action: 'message.patch',
@@ -222,7 +222,7 @@ describe('AG-UI adapter over Ably', () => {
         serial: 's3',
         name: AG_UI_MESSAGE_NAME,
         data: { type: 'TOOL_CALL_ARGS', toolCallId: 't1', delta: '{"city":"London"}' },
-        extras: { headers: { runId: 'r2' } },
+        extras: { headers: { runId: 'r2' }, ai: { streamState: 'complete' } },
       },
       {
         action: 'message.create',
@@ -269,7 +269,7 @@ describe('AG-UI adapter over Ably', () => {
     // Live, the three text deltas share one message: the first creates it
     // and the other two append their fragments on the same serial. The run's
     // start carries its input whole, the prompt on its messages included.
-    expect(wireOf(recorder.messages)).toStrictEqual([
+    expect(wireOf(withoutStateUpdates(recorder.messages))).toStrictEqual([
       {
         action: 'message.create',
         serial: 's1',
@@ -301,7 +301,7 @@ describe('AG-UI adapter over Ably', () => {
         serial: 's3',
         name: AG_UI_MESSAGE_NAME,
         data: { type: 'TEXT_MESSAGE_CONTENT', messageId: 'm1', delta: 'It is ', timestamp: 1 },
-        extras: undefined,
+        extras: { ai: { streamState: 'streaming' } },
       },
       {
         action: 'message.patch',
@@ -367,7 +367,7 @@ describe('AG-UI adapter over Ably', () => {
         serial: 's3',
         name: AG_UI_MESSAGE_NAME,
         data: { type: 'TEXT_MESSAGE_CONTENT', messageId: 'm1', delta: 'It is 21°C in London.', timestamp: 1 },
-        extras: undefined,
+        extras: { ai: { streamState: 'complete' } },
       },
       {
         action: 'message.create',
@@ -470,7 +470,7 @@ describe('AG-UI adapter over Ably', () => {
     // Live, the reasoning deltas and the text deltas interleave, and each
     // stream appends to its own message: the prefixes in the stream keys keep
     // one messageId's two streams on two serials.
-    expect(wireOf(recorder.messages)).toStrictEqual([
+    expect(wireOf(withoutStateUpdates(recorder.messages))).toStrictEqual([
       {
         action: 'message.create',
         serial: 's1',
@@ -497,7 +497,7 @@ describe('AG-UI adapter over Ably', () => {
         serial: 's4',
         name: AG_UI_MESSAGE_NAME,
         data: { type: 'REASONING_MESSAGE_CONTENT', messageId: 'm3', delta: 'The user ' },
-        extras: undefined,
+        extras: { ai: { streamState: 'streaming' } },
       },
       {
         action: 'message.create',
@@ -511,7 +511,7 @@ describe('AG-UI adapter over Ably', () => {
         serial: 's6',
         name: AG_UI_MESSAGE_NAME,
         data: { type: 'TEXT_MESSAGE_CONTENT', messageId: 'm3', delta: 'Let me ' },
-        extras: undefined,
+        extras: { ai: { streamState: 'streaming' } },
       },
       {
         action: 'message.patch',
@@ -586,7 +586,7 @@ describe('AG-UI adapter over Ably', () => {
         serial: 's4',
         name: AG_UI_MESSAGE_NAME,
         data: { type: 'REASONING_MESSAGE_CONTENT', messageId: 'm3', delta: 'The user wants weather.' },
-        extras: undefined,
+        extras: { ai: { streamState: 'complete' } },
       },
       {
         action: 'message.create',
@@ -600,7 +600,7 @@ describe('AG-UI adapter over Ably', () => {
         serial: 's6',
         name: AG_UI_MESSAGE_NAME,
         data: { type: 'TEXT_MESSAGE_CONTENT', messageId: 'm3', delta: 'Let me check.' },
-        extras: undefined,
+        extras: { ai: { streamState: 'complete' } },
       },
       {
         action: 'message.create',
@@ -715,14 +715,16 @@ describe('AG-UI adapter over Ably', () => {
       { id: 'm1', role: 'assistant', content: 'It is 21°C in London.', metadata: { model: 'm-1' } },
     ]);
 
-    // All three text deltas, from both adapters, land on one message, so
-    // history holds the text as one delta, and AG-UI's reducer merges it into
-    // the message the live subscriber built.
+    // All three text deltas, from both adapters, land on one message, which
+    // the second adapter sets complete, so history holds the text as one
+    // delta, and AG-UI's reducer merges it into the message the live
+    // subscriber built.
     const opened = recorder.messages[2];
     expect(recorder.messages.filter((m) => m.serial === opened?.serial).map((m) => m.action)).toStrictEqual([
       'message.create',
       'message.patch',
       'message.patch',
+      'message.update',
     ]);
     const stored = eventsOf(await drainHistory(pubsubClient().channels.get(name)));
     expect(stored).toStrictEqual(storedTextRun);

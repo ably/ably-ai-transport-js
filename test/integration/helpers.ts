@@ -123,3 +123,18 @@ export const failFirstPatch = (channel: Ably.RealtimeChannel, error: Error): voi
     return real(message, action, ...rest);
   };
 };
+
+/**
+ * The deliveries that carry an event, for a subscriber that reads each whole
+ * message as one. The update that sets the state a stream ends in repeats
+ * the content of a message the subscriber has already read, so it is left
+ * out. An update to a message not yet read, as a late joiner or history
+ * gives, stays.
+ * @param messages - The deliveries, in channel order.
+ * @returns The deliveries, less each update to a message already read.
+ */
+export const withoutStateUpdates = (messages: Ably.InboundMessage[]): Ably.InboundMessage[] =>
+  messages.filter(
+    (message, index) =>
+      message.action !== 'message.update' || !messages.slice(0, index).some((m) => m.serial === message.serial),
+  );

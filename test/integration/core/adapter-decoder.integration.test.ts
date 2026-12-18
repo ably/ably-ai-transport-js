@@ -4,8 +4,9 @@
  *
  * Every scenario here needs the platform: `message.patch` delivery, the
  * whole message a late joiner receives for a stream in flight, `untilAttach`
- * paging, the serial an ack returns, rewind, and the update a message stream
- * repairs its message with.
+ * paging, the serial an ack returns, rewind, the update a message stream
+ * repairs its message with, and the update that sets the state a stream ends
+ * in, with the stored message that keeps it.
  *
  * The adapter is built with the test helper's `testAdapter`, composed from
  * the SDK's internals as each provider composes its own: every public adapter factory belongs to a
@@ -56,9 +57,11 @@ describe('agent adapter over Ably', () => {
     await recorder.waitFor(isTextEnd);
 
     // Each event travels whole as a message's data, except a stream's later
-    // deltas, which patch the message its first delta opened.
-    const [note, start, opened, patch, end] = recorder.messages;
-    expect(recorder.messages).toHaveLength(5);
+    // deltas, which patch the message its first delta opened. That message
+    // says its stream is streaming, and an update of it, carrying the whole
+    // message, says the stream is complete before the end event arrives.
+    const [note, start, opened, patch, ended, end] = recorder.messages;
+    expect(recorder.messages).toHaveLength(6);
     expect(note).toMatchObject({
       action: 'message.create',
       name: TEST_MESSAGE_NAME,
@@ -69,10 +72,17 @@ describe('agent adapter over Ably', () => {
     expect(opened).toMatchObject({
       action: 'message.create',
       data: { type: 'text-delta', id: 'm1', delta: 'The weather' },
+      extras: { ai: { streamState: 'streaming' } },
     });
     expect(patch?.action).toBe('message.patch');
     expect(patch?.serial).toBe(opened?.serial);
     expect(patch?.patches?.data).toEqual([{ op: 'append', path: '/delta', data: ' is mild.' }]);
+    expect(ended).toMatchObject({
+      action: 'message.update',
+      serial: opened?.serial,
+      data: { type: 'text-delta', id: 'm1', delta: 'The weather is mild.' },
+      extras: { ai: { streamState: 'complete' } },
+    });
     expect(end).toMatchObject({ action: 'message.create', data: { type: 'text-end', id: 'm1' } });
     expect(serials).toEqual([start?.serial, opened?.serial, opened?.serial, end?.serial]);
   });
@@ -130,8 +140,9 @@ describe('agent adapter over Ably', () => {
 
     // The late subscriber's first delivery for the stream's message is the
     // whole message so far, which a later patch applies to.
-    const [whole, patch, end] = late.messages;
-    expect(late.messages).toHaveLength(3);
+    const [whole, patch, ended, end] = late.messages;
+    expect(late.messages).toHaveLength(4);
+    expect(ended).toMatchObject({ action: 'message.update', extras: { ai: { streamState: 'complete' } } });
     expect(whole).toMatchObject({
       action: 'message.update',
       serial: early.messages[1]?.serial,
@@ -269,7 +280,7 @@ describe('agent adapter over Ably', () => {
     ]);
   });
 
-  it('stops a pipe on its signal and writes nothing more', async () => {
+  it('stops a pipe on its signal, writes no further event, and sets the stream it left open aborted', async () => {
     const name = uniqueChannelName();
     const controller = new AbortController();
     const source = new ReadableStream<TestEvent>({
@@ -293,12 +304,14 @@ describe('agent adapter over Ably', () => {
     await outcome;
 
     // The start, and the message the first delta opened, are all that reached
-    // the channel; no message ends the stream.
+    // the channel. No event ends the stream, so the pipe set its message
+    // aborted, and history keeps that.
     const history = await drainHistory(pubsubClient().channels.get(name));
     expect(history.map((m) => eventOf(m))).toEqual([
       { type: 'text-start', id: 'm1' },
       { type: 'text-delta', id: 'm1', delta: 'partial' },
     ]);
+    expect(history[1]?.extras).toMatchObject({ ai: { streamState: 'aborted' } });
   });
 
   it('catches up mid-reply by rewinding to the prompt serial, reading the reply whole and in order', async () => {
@@ -376,7 +389,8 @@ describe('agent adapter over Ably', () => {
     await recorder.waitFor(isTextEnd);
 
     // Every delta, from either writer, lands on the message the first delta
-    // opened: one create, then a patch per later delta.
+    // opened: one create, then a patch per later delta, then the update that
+    // sets it complete.
     expect(closedOn).toBe(opened.serial);
     expect(carried.serial).toBe(opened.serial);
     const onStream = recorder.messages.filter((m) => m.serial === opened.serial);
@@ -385,6 +399,7 @@ describe('agent adapter over Ably', () => {
       'message.patch',
       'message.patch',
       'message.patch',
+      'message.update',
     ]);
     expect(onStream.flatMap((m) => m.patches?.data?.map((op) => op.data as unknown) ?? [])).toEqual([
       ' is mild',

@@ -35,7 +35,7 @@ const adapterOn = (channel: ChannelWriter) => agUiAdapter(channel);
 
 const written = async (events: AGUI.Event[]) => writtenThrough(adapterOn, events);
 
-const { publish, open, close, ...writes } = writesNamed(AG_UI_MESSAGE_NAME);
+const { publish, open, close, ended, ...writes } = writesNamed(AG_UI_MESSAGE_NAME);
 
 /**
  * The mock channel's record of a later content event appending its text to
@@ -101,6 +101,7 @@ describe('the AG-UI agent adapter', () => {
         open('serial-3', at(textRun, 2)),
         patch('serial-3', '21°C in '),
         patch('serial-3', 'London.'),
+        ended('serial-3'),
         close('serial-3'),
         publish('serial-4', at(textRun, 5)),
         publish('serial-5', at(textRun, 6)),
@@ -111,7 +112,8 @@ describe('the AG-UI agent adapter', () => {
     it('publishes an end whole, metadata included, and ends its key', async () => {
       // A delta under the same id after the end opens a message of its own.
       const { channel } = await written([...textRun.slice(0, 6), at(textRun, 2)]);
-      expect(channel.writes.slice(-3)).toEqual([
+      expect(channel.writes.slice(-4)).toEqual([
+        ended('serial-3'),
         close('serial-3'),
         publish('serial-4', { type: 'TEXT_MESSAGE_END', messageId: 'm1', metadata: { model: 'm-1' } }),
         open('serial-5', at(textRun, 2)),
@@ -125,6 +127,7 @@ describe('the AG-UI agent adapter', () => {
         publish('serial-2', at(toolRun, 1)),
         open('serial-3', at(toolRun, 2)),
         patch('serial-3', '"London"}'),
+        ended('serial-3'),
         close('serial-3'),
         publish('serial-4', at(toolRun, 4)),
         publish('serial-5', at(toolRun, 5)),
@@ -143,9 +146,11 @@ describe('the AG-UI agent adapter', () => {
         open('serial-6', at(reasoningRun, 5)),
         patch('serial-4', 'wants weather.'),
         patch('serial-6', 'check.'),
+        ended('serial-4'),
         close('serial-4'),
         publish('serial-7', at(reasoningRun, 8)),
         publish('serial-8', at(reasoningRun, 9)),
+        ended('serial-6'),
         close('serial-6'),
         publish('serial-9', at(reasoningRun, 10)),
         publish('serial-10', at(reasoningRun, 11)),
@@ -171,6 +176,7 @@ describe('the AG-UI agent adapter', () => {
         const { channel } = await written([delta, start, delta]);
         expect(channel.writes).toEqual([
           open('serial-1', delta),
+          ended('serial-1', 'aborted'),
           close('serial-1'),
           publish('serial-2', start),
           open('serial-3', delta),
@@ -297,7 +303,7 @@ describe('the AG-UI agent adapter', () => {
       expect(eventsOf([update])).toEqual([{ ...at(textRun, 2), delta: 'It is 21°C in ' }]);
     });
 
-    it('delivers a create per message and a patch per later delta, on the serial the first delta opened', async () => {
+    it('delivers a create per message, a patch per later delta on the serial the first delta opened, and an update that ends the stream', async () => {
       const deliveries = await deliveriesThrough(adapterOn, textRun);
       expect(deliveries.every((d) => d.name === AG_UI_MESSAGE_NAME)).toBe(true);
       expect(deliveries.map((d) => d.action)).toEqual([
@@ -306,6 +312,7 @@ describe('the AG-UI agent adapter', () => {
         'message.create',
         'message.patch',
         'message.patch',
+        'message.update',
         'message.create',
         'message.create',
       ]);
@@ -382,10 +389,11 @@ describe('the AG-UI agent adapter', () => {
       const adapter = agUiAdapter(channel, { headers: { turn: 't1' } });
       await adapter.pipe(streamOf(at(textRun, 0), streamedDelta('a')));
       expect(
-        channel.writes.map((w): [string, unknown] => [w.kind, 'message' in w ? w.message.extras : undefined]),
+        channel.writes.map((w): [string, unknown] => [w.kind, 'message' in w ? w.message?.extras : undefined]),
       ).toEqual([
         ['publish', { headers: { turn: 't1' } }],
-        ['open', { headers: { turn: 't1' } }],
+        ['open', { headers: { turn: 't1' }, ai: { streamState: 'streaming' } }],
+        ['update', { headers: { turn: 't1' }, ai: { streamState: 'aborted' } }],
         ['close', undefined],
       ]);
     });
@@ -396,10 +404,11 @@ describe('the AG-UI agent adapter', () => {
       await adapter.send(at(textRun, 0), { headers: { turn: 't2' } });
       await adapter.pipe(streamOf(streamedDelta('a')), { headers: { requestId: 'r1' } });
       expect(
-        channel.writes.map((w): [string, unknown] => [w.kind, 'message' in w ? w.message.extras : undefined]),
+        channel.writes.map((w): [string, unknown] => [w.kind, 'message' in w ? w.message?.extras : undefined]),
       ).toEqual([
         ['publish', { headers: { turn: 't2', region: 'eu' } }],
-        ['open', { headers: { turn: 't1', region: 'eu', requestId: 'r1' } }],
+        ['open', { headers: { turn: 't1', region: 'eu', requestId: 'r1' }, ai: { streamState: 'streaming' } }],
+        ['update', { headers: { turn: 't1', region: 'eu', requestId: 'r1' }, ai: { streamState: 'aborted' } }],
         ['close', undefined],
       ]);
     });

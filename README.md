@@ -42,8 +42,9 @@ This SDK supports the following platforms:
 | OpenAI        | The Responses API, through `@ably/ai-transport/openai`.                                                              |
 | AG-UI         | Version 1 events, through `@ably/ai-transport/ag-ui`, and an AG-UI agent, through `@ably/ai-transport/ag-ui/client`. |
 | Anthropic     | The Messages API, `@anthropic-ai/sdk` version 1, through `@ably/ai-transport/anthropic`.                             |
+| TanStack AI   | A connection for `useChat`, `@tanstack/ai-client` 1.2 or newer, through `@ably/ai-transport/tanstack`.               |
 
-The Ably Pub/Sub SDK version 3 is required in every case: `@ably/pubsub-server` or `@ably/pubsub-device` to build the client. `ai`, `openai`, `@anthropic-ai/sdk`, `@ag-ui/core`, `@ag-ui/client` and `rxjs` are optional peer dependencies, each needed only by the entry point that uses it.
+The Ably Pub/Sub SDK version 3 is required in every case: `@ably/pubsub-server` or `@ably/pubsub-device` to build the client. `ai`, `openai`, `@anthropic-ai/sdk`, `@ag-ui/core`, `@ag-ui/client`, `@tanstack/ai-client` and `rxjs` are optional peer dependencies, each needed only by the entry point that uses it.
 
 ---
 
@@ -363,6 +364,43 @@ Your backend pipes each run's AG-UI events onto the thread's channel with `agUiA
 `abortRun()` aborts the run's request, as `HttpAgent`'s does, and ends the run in this tab with `RUN_ERROR` and the code `abort`. An agent that runs past the request goes on, and other tabs read on to the run's end. Pass `logger` to see what the agent logs, such as a run whose request failed.
 
 `AblyAgent` is a class, as AG-UI's own agents are, so you can extend it. `connectAgent()` reads nothing, as `HttpAgent`'s does, until your subclass overrides `connect()`: it then applies the events `connect()` returns. A subclass reads the thread's channel as `this.channel`.
+
+### TanStack AI
+
+`@ably/ai-transport/tanstack` ships `createAblyConnection()`, a [TanStack AI](https://tanstack.com/ai) connection whose runs arrive over the thread's Ably channel. It wraps the connection you pass to `useChat` today, such as `fetchServerSentEvents()`, which still sends each request to your server, and reads every run from the channel rather than from the response. TanStack AI's `useChat` builds the messages, and with `live: true` a run that one tab starts shows in every tab on the thread.
+
+```tsx
+import { createAblyConnection } from '@ably/ai-transport/tanstack';
+import { createClient } from '@ably/pubsub-device';
+import { fetchServerSentEvents, useChat } from '@tanstack/ai-react';
+import { useMemo } from 'react';
+
+const client = createClient({ authUrl: '/api/ably-token' });
+
+function Chat({ threadId }: { threadId: string }) {
+  // One connection per thread, kept across renders.
+  const connection = useMemo(
+    () =>
+      createAblyConnection({
+        // The thread's channel, the one your server pipes the thread's runs onto.
+        channel: client.channels.get(`ai:${threadId}`),
+        // Your TanStack AI connection, which sends each request as it does today.
+        connection: fetchServerSentEvents('/api/chat', { cancelUrl: '/api/chat/cancel' }),
+      }),
+    [threadId],
+  );
+  const { messages, sendMessage, stop } = useChat({ threadId, connection, persistence: true, live: true });
+  // Render the messages as with any TanStack AI connection.
+}
+```
+
+The connection reads every run from the channel it's created with, so create one for each thread. It attaches the channel if it isn't attached yet, and leaves it attached. Detach it yourself when you're done with the thread.
+
+Your server pipes the events of `chat()` onto the thread's channel with `agUiAdapter`, in place of `toServerSentEventsResponse()`, and answers the request with a 2xx response that your connection reads to its end, such as `200` with an empty `text/event-stream` body. Nothing on the wire beyond the events says which run an event belongs to, so the server publishes a thread's runs one at a time, and ends every run with `RUN_FINISHED` or `RUN_ERROR`. `chat()` returns no end event for a run it aborts, so the server publishes the `RUN_ERROR` of a run it cancels itself.
+
+`hydrate()` and `cancelRun()` are your connection's, so `persistence: true` loads the thread from your server, and `stop()` sends your connection's cancel request. The rest of a stopped run stops reaching the tab that stopped it, and other tabs read on to the run's end.
+
+`useChat` shows a run in progress, on a reload or in a second tab, through `joinRun()`. By default that is your connection's `joinRun()`, which for `fetchServerSentEvents()` reads the run from your server's run log. Pass your own `joinRun`, with TanStack AI's type for it, to read the run another way, such as from the channel's history. The connection leaves the run that `joinRun()` returns out of the runs it reads from the channel, so each event applies once. Pass `logger` to see what the connection logs, such as a read that lost the channel.
 
 ### Anthropic
 

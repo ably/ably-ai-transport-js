@@ -8,7 +8,7 @@
 
 import type * as Ably from '@ably/pubsub-core';
 
-import type { AgentAdapter, ChannelWriter } from '../../src/core/adapter/index.js';
+import type { AgentAdapter, ChannelWriter } from '../../src/core/agent/index.js';
 import { createEventReader } from '../../src/core/client/event-reader.js';
 import { createMockChannel, type MockChannel, type MockWrite } from './mock-channel.js';
 

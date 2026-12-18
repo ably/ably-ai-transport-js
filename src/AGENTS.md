@@ -6,7 +6,7 @@ Each part's contract is in its module doc comment or the JSDoc of what it export
 
 - `src/core/` is provider-agnostic. It never imports a provider directory or provider SDK, and never refers to a provider's event types.
 - A provider directory depends on `src/core/` and its own SDK, and never on another provider.
-- An agent adapter writes the channel and a client adapter reads it. Neither imports the other, so a backend never loads a client's framework and a browser bundle never carries an adapter.
+- In the core and in each provider, `agent/` writes the channel and `client/` reads it. Neither imports the other, so a backend never loads a client's framework and a browser bundle never carries an adapter.
 - A new provider gets a new entry point. So does a client adapter that loads its framework at runtime, so that backends importing the agent adapter never load the framework.
 
 ## Boundaries

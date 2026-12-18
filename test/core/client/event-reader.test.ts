@@ -5,7 +5,7 @@ import { createEventReader, type EventReader, type EventReaderOptions } from '..
 import { ErrorCode } from '../../../src/errors.js';
 import { LogLevel } from '../../../src/logger.js';
 import { recordingLogger } from '../../helper/logger.js';
-import { TEST_MESSAGE_NAME, testAdapter, type TestEvent, textEvents } from '../../helper/test-codec.js';
+import { TEST_MESSAGE_NAME, testAdapter, type TestEvent, textEvents } from '../../helper/test-events.js';
 import { channelWireOf } from '../../helper/wire.js';
 
 const readerWith = (options?: EventReaderOptions): EventReader<TestEvent> =>

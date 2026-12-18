@@ -286,7 +286,7 @@ describe('TurnReader', () => {
       expect(waiting.ends()).toBe(0);
     });
 
-    it('logs a message it cannot read, and fails the streams reading the turn, when a patch does not append to the stream’s text', async () => {
+    it('logs a message it cannot read, and fails the streams reading the turn, when a patch does not apply to the stream’s message', async () => {
       const wire = await wireAcross(first.slice(0, 3), first.slice(3));
       const { logger, messages: errors } = recordingLogger(LogLevel.Error);
       const fixture = channelWith(wire.stored);
@@ -297,13 +297,16 @@ describe('TurnReader', () => {
       const [appended] = wire.live;
       if (appended?.action !== 'message.patch') throw new Error('expected the turn’s next delta as a patch');
 
-      fixture.deliver([{ ...appended, patches: { data: [{ op: 'set', path: '/delta', data: 'lo' }] } }]);
+      fixture.deliver([{ ...appended, patches: { data: [{ op: 'append', path: '/missing', data: 'lo' }] } }]);
 
       await expect(drain(reading.stream.readable)).rejects.toBeErrorInfo({
         code: ErrorCode.MessageDecodeFailed,
-        message: `unable to read message; a patch to message ${String(appended.serial)} does not append to a string it holds`,
+        message: `unable to read message; a patch to message ${String(appended.serial)} does not apply to it`,
       });
-      expect(errors).toEqual(['TurnReader._take(); unable to read a message']);
+      expect(errors).toEqual([
+        'EventReader.read(); a patch does not apply to the message held',
+        'TurnReader._take(); unable to read a message',
+      ]);
     });
 
     it('ends no stream when a message that cannot be decoded arrives while no turn runs', async () => {
@@ -616,7 +619,10 @@ describe('TurnReader', () => {
       fixture.deliver(wire.live);
 
       expect(await drain(stream.readable)).toEqual(first.filter((chunk) => chunk.type !== 'text-start'));
-      expect(errors).toEqual(['TurnReader._take(); unable to read a message']);
+      expect(errors).toEqual([
+        "EventReader.read(); the format's read threw",
+        'TurnReader._take(); unable to read a message',
+      ]);
       expect(stream.reading).toBe(false);
     });
   });

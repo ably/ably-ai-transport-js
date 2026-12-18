@@ -6,10 +6,18 @@ import type { ChannelWriter } from '../../../src/core/adapter/index.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { openaiAdapter } from '../../../src/openai/adapter.js';
 import { OPENAI_MESSAGE_NAME } from '../../../src/openai/codec/events.js';
+import { openaiFormat } from '../../../src/openai/format.js';
 import type { OpenAIEvent } from '../../../src/openai/index.js';
 import { createMockChannel } from '../../helper/mock-channel.js';
 import { streamOf } from '../../helper/streams.js';
-import { deliveriesThrough, eventsRead, historyOf, writesNamed, writtenThrough } from '../../helper/wire.js';
+import {
+  asWholeUpdates,
+  deliveriesThrough,
+  eventsRead,
+  historyOf,
+  writesNamed,
+  writtenThrough,
+} from '../../helper/wire.js';
 import { at, decodedOf, functionCall, message, textResponse, toolCallResponse } from './fixtures.js';
 
 /**
@@ -58,7 +66,7 @@ const publishedData = async (event: OpenAIEvent): Promise<unknown> => {
   return data;
 };
 
-const eventsOf = (deliveries: Ably.InboundMessage[]): OpenAIEvent[] => eventsRead(deliveries, OPENAI_MESSAGE_NAME);
+const eventsOf = (deliveries: Ably.InboundMessage[]): OpenAIEvent[] => eventsRead(deliveries, openaiFormat);
 
 /**
  * A response's events with the later deltas of each stream carrying the
@@ -550,6 +558,17 @@ describe('the OpenAI agent adapter', () => {
       expect(eventsOf(await deliveriesThrough(adapterOn, textResponse))).toStrictEqual(
         withOpenerSequence(decodedOf(textResponse), [[3, 2]]),
       );
+    });
+
+    it('reads the same events when every patch arrives instead as a whole update of its message', async () => {
+      for (const response of [toolCallResponse, textResponse]) {
+        const deliveries = await deliveriesThrough(adapterOn, response);
+        const updates = asWholeUpdates(deliveries);
+
+        expect(deliveries.map((d) => d.action)).toContain('message.patch');
+        expect(updates.map((d) => d.action)).not.toContain('message.patch');
+        expect(eventsOf(updates)).toStrictEqual(eventsOf(deliveries));
+      }
     });
 
     it('reads back history as the sequence the agent produced, with the text deltas joined', async () => {

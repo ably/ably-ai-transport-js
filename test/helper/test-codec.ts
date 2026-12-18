@@ -8,6 +8,8 @@
 import { createProviderAdapter } from '../../src/core/adapter/agent-adapter.js';
 import type { AgentAdapter, AgentAdapterOptions, ChannelWriter, EventFormat } from '../../src/core/adapter/index.js';
 import type { MessageWriter } from '../../src/core/adapter/message-streams.js';
+import type { MessageDelivery } from '../../src/core/format.js';
+import { eventOf, readDelta } from '../../src/core/format-read.js';
 
 /** The test events. */
 export type TestEvent =
@@ -55,8 +57,17 @@ const writeEvent = (out: MessageWriter, event: TestEvent): Promise<string | unde
   }
 };
 
+const readEvent = (delivery: MessageDelivery): TestEvent | undefined => {
+  const event = eventOf<TestEvent>(delivery.message);
+  return event.type === 'text-delta' ? readDelta(delivery, '/delta', event, (delta) => ({ ...event, delta })) : event;
+};
+
 /** The test events as an application's own format, for the factories that take one. */
-export const testFormat: EventFormat<TestEvent> = { name: TEST_MESSAGE_NAME, write: writeEvent };
+export const testFormat: Required<EventFormat<TestEvent>> = {
+  name: TEST_MESSAGE_NAME,
+  write: writeEvent,
+  read: readEvent,
+};
 
 /**
  * An adapter over the test events, written as each provider writes its own:

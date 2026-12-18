@@ -6,10 +6,10 @@
  * message streams.
  */
 
-import type * as Ably from '@ably/pubsub-core';
+import * as Ably from '@ably/pubsub-core';
 
 import type { AgentAdapter, ChannelWriter } from '../../src/core/adapter/index.js';
-import { createEventReader } from '../../src/core/client/event-reader.js';
+import { createEventReader, type ReadableFormat } from '../../src/core/client/event-reader.js';
 import { createMockChannel, type MockChannel, type MockWrite } from './mock-channel.js';
 
 /** An agent adapter's factory, as the wire helpers call it: the adapter over a channel. */
@@ -91,15 +91,35 @@ export const writesNamed = (name: string) => ({
 /**
  * The events a subscriber reads off deliveries with an event reader.
  * @param deliveries - The deliveries, in order.
- * @param name - The adapter's message name.
+ * @param format - The adapter's format.
  * @returns The events, leaving out the deliveries that carry none.
  */
-export const eventsRead = <E>(deliveries: Ably.InboundMessage[], name: string): E[] => {
-  const reader = createEventReader<E>(name);
+export const eventsRead = <E>(deliveries: Ably.InboundMessage[], format: ReadableFormat<E>): E[] => {
+  const reader = createEventReader(format);
   return deliveries.flatMap((delivery) => {
     const read = reader.read(delivery);
     return read === undefined ? [] : [read.event];
   });
+};
+
+/**
+ * A patch's operations as the channel delivers them: a `set` of a value that
+ * is not a string arrives as JSON text with an `encoding` of `json`.
+ * @param patches - The patch operations an adapter wrote.
+ * @returns The operations as a subscriber receives them.
+ */
+const asDelivered = (patches: Ably.Message['patches']): Ably.Message['patches'] => {
+  if (patches?.data === undefined) return structuredClone(patches);
+  return {
+    ...structuredClone(patches),
+    data: patches.data.map((operation) => {
+      // CAST: Ably types an operation's `data` as `any`; the check narrows it.
+      const value = operation.data as unknown;
+      return operation.op === 'set' && typeof value !== 'string'
+        ? { ...operation, data: JSON.stringify(value), encoding: 'json' }
+        : structuredClone(operation);
+    }),
+  };
 };
 
 /**
@@ -152,9 +172,9 @@ export const deliveriesOf = (writes: MockWrite[]): Ably.InboundMessage[] => {
       action: 'message.patch',
       serial: message.serial,
       version,
-      patches: structuredClone(write.message.patches),
+      patches: asDelivered(write.message.patches),
     } as Ably.InboundMessage;
-    message.data = patched(message.data, delivery);
+    message.data = Ably.applyMessagePatch({ serial: message.serial, data: message.data }, delivery).data;
     messages.push(delivery);
   }
   return messages;
@@ -171,31 +191,10 @@ export const deliveriesThrough = async <E>(adapterOn: AdapterOn<E>, events: E[])
   return live;
 };
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-
-/**
- * Apply a fixture patch's appends to a message's data.
- * @param data - The stored data.
- * @param patch - The `message.patch` delivery.
- * @returns The data with the appends applied.
- */
-const patched = (data: unknown, patch: Ably.InboundMessage): unknown => {
-  const next: unknown = structuredClone(data);
-  for (const operation of patch.patches?.data ?? []) {
-    const segments = (operation.path ?? '').split('/').slice(1);
-    const last = segments.pop();
-    let target: unknown = next;
-    for (const segment of segments) target = isRecord(target) ? target[segment] : undefined;
-    if (last === undefined || !isRecord(target)) throw new Error(`no string at ${String(operation.path)}`);
-    target[last] = String(target[last]) + String(operation.data);
-  }
-  return next;
-};
-
 /**
  * What history holds after a sequence of deliveries: one stored message per
  * serial, in publish order. A message that was patched or updated is stored
- * whole, every append applied, as a `message.update` under its last version.
+ * whole, every patch applied, as a `message.update` under its last version.
  * @param deliveries - What a live subscriber received, in order.
  * @returns The stored messages, oldest first.
  */
@@ -208,20 +207,36 @@ export const historyOf = (deliveries: Ably.InboundMessage[]): Ably.InboundMessag
       stored.set(serial, delivery);
       continue;
     }
-    if (delivery.action === 'message.update') {
-      stored.set(serial, delivery);
-      continue;
-    }
-    // CAST: `data` is typed `any`; the fixture applies the appends to it.
-    const data: unknown = patched(previous.data as unknown, delivery);
-    stored.set(serial, { ...previous, data, action: 'message.update', version: delivery.version });
+    stored.set(serial, delivery.action === 'message.update' ? delivery : Ably.applyMessagePatch(previous, delivery));
   }
   return [...stored.values()];
 };
 
+/**
+ * The same deliveries with every `message.patch` delivered instead as a
+ * whole `message.update`: the message with that patch, and every one before
+ * it, applied. It is what a subscriber receives when the channel sends each
+ * change whole, as it does to repair a stream.
+ * @param deliveries - What a live subscriber received, in order.
+ * @returns The deliveries, none of them a patch.
+ */
+export const asWholeUpdates = (deliveries: Ably.InboundMessage[]): Ably.InboundMessage[] => {
+  const current = new Map<string, Ably.InboundMessage>();
+  return deliveries.map((delivery) => {
+    const serial = delivery.serial ?? '';
+    const previous = current.get(serial);
+    const next =
+      previous === undefined || delivery.action !== 'message.patch'
+        ? delivery
+        : Ably.applyMessagePatch(previous, delivery);
+    current.set(serial, next);
+    return next;
+  });
+};
+
 /** Events on a channel: what history stores and what a live subscriber receives. */
 export interface ChannelWire {
-  /** What history holds for the events, oldest first: one stored message per serial, appends joined. */
+  /** What history holds for the events, oldest first: one stored message per serial, its patches applied. */
   stored: Ably.InboundMessage[];
   /** What a live subscriber receives for the events, in order: a create per message, then a stream's patches. */
   live: Ably.InboundMessage[];

@@ -4,13 +4,21 @@ import { describe, expect, it } from 'vitest';
 
 import { anthropicAdapter } from '../../../src/anthropic/adapter.js';
 import { ANTHROPIC_MESSAGE_NAME } from '../../../src/anthropic/codec/events.js';
+import { anthropicFormat } from '../../../src/anthropic/format.js';
 import type { AnthropicEvent } from '../../../src/anthropic/index.js';
 import type { ChannelWriter } from '../../../src/core/adapter/index.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { foldWithMessageStream } from '../../helper/anthropic-fold.js';
 import { createMockChannel } from '../../helper/mock-channel.js';
 import { streamOf } from '../../helper/streams.js';
-import { deliveriesThrough, eventsRead, historyOf, writesNamed, writtenThrough } from '../../helper/wire.js';
+import {
+  asWholeUpdates,
+  deliveriesThrough,
+  eventsRead,
+  historyOf,
+  writesNamed,
+  writtenThrough,
+} from '../../helper/wire.js';
 import { at, citation, emptyText, failedTurn, openedMessage, searchTurn, toolResult, toolTurn } from './fixtures.js';
 
 /**
@@ -24,8 +32,7 @@ const written = async (events: AnthropicEvent[]) => writtenThrough(adapterOn, ev
 
 const { publish, open, patch, close, ended } = writesNamed(ANTHROPIC_MESSAGE_NAME);
 
-const eventsOf = (deliveries: Ably.InboundMessage[]): AnthropicEvent[] =>
-  eventsRead(deliveries, ANTHROPIC_MESSAGE_NAME);
+const eventsOf = (deliveries: Ably.InboundMessage[]): AnthropicEvent[] => eventsRead(deliveries, anthropicFormat);
 
 /**
  * What a subscriber that reads history reads for `events`.
@@ -309,6 +316,17 @@ describe('the Anthropic agent adapter', () => {
   });
 
   describe('folded with the SDK’s MessageStream', () => {
+    it('reads the same events, and builds the same Messages, when every patch arrives instead as a whole update of its message', async () => {
+      const turns = [...toolTurn, ...searchTurn];
+      const deliveries = await deliveriesThrough(adapterOn, turns);
+      const updates = asWholeUpdates(deliveries);
+
+      expect(deliveries.map((d) => d.action)).toContain('message.patch');
+      expect(updates.map((d) => d.action)).not.toContain('message.patch');
+      expect(eventsOf(updates)).toStrictEqual(eventsOf(deliveries));
+      expect(await foldWithMessageStream(eventsOf(updates))).toStrictEqual(await foldWithMessageStream(turns));
+    });
+
     it('builds the Messages the agent’s stream built, live and from history', async () => {
       const turns = [...toolTurn, ...searchTurn];
       const expected = await foldWithMessageStream(turns);

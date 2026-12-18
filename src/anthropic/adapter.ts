@@ -29,7 +29,14 @@ const blockDelta = (out: MessageWriter, e: Anthropic.RawContentBlockDeltaEvent):
   }
 };
 
-const writeEvent = (out: MessageWriter, e: AnthropicEvent): Promise<string | undefined> | undefined => {
+/**
+ * Write one event on a writer's message streams, as {@link anthropicAdapter}
+ * writes it.
+ * @param out - The writes the event is made on.
+ * @param e - The event.
+ * @returns The write, or `undefined`, with nothing written, for an event of a type the adapter does not know.
+ */
+export const writeEvent = (out: MessageWriter, e: AnthropicEvent): Promise<string | undefined> | undefined => {
   switch (e.type) {
     case 'message_start': {
       return out.publish({ ...e, message: { ...e.message, content: [] } });

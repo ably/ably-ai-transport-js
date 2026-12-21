@@ -53,9 +53,3 @@ export const vercelAdapter = <
     writeChunk,
     options,
   );
-
-/**
- * The same function as {@link vercelAdapter}.
- * @deprecated Use {@link vercelAdapter}. Ably spells the term "adapter".
- */
-export const vercelAdaptor = vercelAdapter;

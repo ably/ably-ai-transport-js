@@ -59,12 +59,6 @@ export interface AgentAdapterOptions {
   headers?: MessageHeaders;
 }
 
-/**
- * The same type as {@link AgentAdapterOptions}.
- * @deprecated Use {@link AgentAdapterOptions}. Ably spells the term "adapter".
- */
-export type AgentAdaptorOptions = AgentAdapterOptions;
-
 /** The result of {@link AgentAdapter.send}. */
 export interface SendResult {
   /** The ack serial of the message published for the event, or `undefined` when the adapter keeps the event off the channel. */
@@ -394,13 +388,6 @@ export interface AgentAdapter<E> {
 }
 
 /**
- * The same type as {@link AgentAdapter}.
- * @deprecated Use {@link AgentAdapter}. Ably spells the term "adapter".
- * @template E - The adapter's event union.
- */
-export type AgentAdaptor<E> = AgentAdapter<E>;
-
-/**
  * Wrap a publish failure. A capability rejection gets its own code so an
  * application can tell a missing channel capability from a transient failure.
  * @param error - The thrown value.
@@ -696,9 +683,3 @@ export const createAgentAdapter = <E>(
   checkFormat(format, 'create agent adapter');
   return createProviderAdapter(channel, format.name, CUSTOM_ADAPTER_AGENT, format.write, options);
 };
-
-/**
- * The same function as {@link createAgentAdapter}.
- * @deprecated Use {@link createAgentAdapter}. Ably spells the term "adapter".
- */
-export const createAgentAdaptor = createAgentAdapter;

@@ -49,9 +49,3 @@ import { writeEvent } from '../write.js';
  */
 export const agUiAdapter = (channel: ChannelWriter, options?: AgentAdapterOptions): AgentAdapter<AGUI.Event> =>
   createProviderAdapter(channel, AG_UI_MESSAGE_NAME, 'ai-transport-ag-ui', writeEvent, options);
-
-/**
- * The same function as {@link agUiAdapter}.
- * @deprecated Use {@link agUiAdapter}. Ably spells the term "adapter".
- */
-export const agUiAdaptor = agUiAdapter;

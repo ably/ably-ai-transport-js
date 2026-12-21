@@ -8,6 +8,7 @@ Each part's contract is in its module doc comment or the JSDoc of what it export
 - A provider directory depends on `src/core/` and its own SDK, and never on another provider.
 - In the core and in each provider, `agent/` writes the channel and `client/` reads it. Neither imports the other, so a backend never loads a client's framework and a browser bundle never carries an adapter.
 - What both sides are built on sits beside them and imports neither: the core's `format.ts`, `format-read.ts` and `stream-state.ts`, and a provider's `events.ts`, `write.ts`, `read.ts` and `format.ts`. A module there that imported a side would carry that side to the other.
+- A provider's agent adapter imports its `events.ts` and `write.ts`, and its client adapter its `events.ts` and `read.ts`. Only the entry point imports the provider's `format.ts`: it names both switches, so a side that imported it would ship the other's.
 - A new provider gets a new entry point. So does a client adapter that loads its framework at runtime, so that backends importing the agent adapter never load the framework.
 
 ## Boundaries

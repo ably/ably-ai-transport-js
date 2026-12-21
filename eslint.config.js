@@ -7,6 +7,7 @@ import simpleImportSort from 'eslint-plugin-simple-import-sort';
 import unicorn from 'eslint-plugin-unicorn';
 import globals from 'globals';
 import tsParser from '@typescript-eslint/parser';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import js from '@eslint/js';
@@ -20,6 +21,48 @@ const compat = new FlatCompat({
   recommendedConfig: js.configs.recommended,
   allConfig: js.configs.all,
 });
+
+// The layers `src/AGENTS.md` sets out, held by the text of each import: the
+// import plugin's path zones need a resolver to take a `.js` specifier to its
+// `.ts` file. A provider is any directory of `src/` but `core`, so a new one
+// is covered.
+const providers = fs
+  .readdirSync(path.join(__dirname, 'src'), { withFileTypes: true })
+  .filter((entry) => entry.isDirectory() && entry.name !== 'core')
+  .map((entry) => entry.name);
+const providerDirectory = `^(\\.\\./)+(${providers.join('|')})/`;
+const coreLayer = [
+  { regex: '^(?!@ably/pubsub-core$)[^.]', message: 'The core imports no provider SDK.' },
+  { regex: providerDirectory, message: 'The core imports no provider.' },
+];
+const providerLayer = [{ regex: providerDirectory, message: 'A provider imports no other provider.' }];
+const noSide = { regex: '/(agent|client)/', message: 'What both sides are built on imports neither side.' };
+const noClient = { regex: '/client/', message: 'The agent side imports nothing of the client side.' };
+const noAgent = { regex: '/agent/', message: 'The client side imports nothing of the agent side.' };
+const noRead = {
+  regex: '^(\\.\\./)+(read|format)\\.js$',
+  message: "An agent adapter imports its provider's events and write, so it carries no read.",
+};
+const noWrite = {
+  regex: '^(\\.\\./)+(write|format)\\.js$',
+  message: "A client adapter imports its provider's events and read, so it carries no write.",
+};
+// ESLint takes a rule's options from the last block that matches a file, so
+// no two layers match the same file.
+const layer = (files, patterns, ignores = []) => ({
+  files,
+  ignores,
+  rules: { 'no-restricted-imports': ['error', { patterns }] },
+});
+const layers = [
+  layer(['src/core/*.ts'], [...coreLayer, noSide]),
+  layer(['src/core/agent/**/*.ts'], [...coreLayer, noClient]),
+  layer(['src/core/client/**/*.ts'], [...coreLayer, noAgent]),
+  layer(['src/*/index.ts'], providerLayer, ['src/core/**']),
+  layer(['src/*/*.ts'], [...providerLayer, noSide], ['src/core/**', 'src/*/index.ts']),
+  layer(['src/*/agent/**/*.ts'], [...providerLayer, noClient, noRead], ['src/core/**']),
+  layer(['src/*/client/**/*.ts'], [...providerLayer, noAgent, noWrite], ['src/core/**']),
+];
 
 export default [
   unicorn.configs.recommended,
@@ -181,4 +224,5 @@ export default [
       ],
     },
   },
+  ...layers,
 ];

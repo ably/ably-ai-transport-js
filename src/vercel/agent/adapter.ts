@@ -1,6 +1,6 @@
 import type * as AI from 'ai';
 
-import { createProviderAdapter } from '../../core/agent/agent-adapter.js';
+import { createProviderAdapter } from '../../core/agent/adapter.js';
 import { type AgentAdapter, type AgentAdapterOptions, type ChannelWriter } from '../../core/agent/index.js';
 import { VERCEL_MESSAGE_NAME, type VercelEvent } from '../events.js';
 import { writeChunk } from '../write.js';

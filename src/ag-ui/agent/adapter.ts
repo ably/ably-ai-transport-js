@@ -1,6 +1,6 @@
 import type * as AGUI from '@ag-ui/core';
 
-import { createProviderAdapter } from '../../core/agent/agent-adapter.js';
+import { createProviderAdapter } from '../../core/agent/adapter.js';
 import { type AgentAdapter, type AgentAdapterOptions, type ChannelWriter } from '../../core/agent/index.js';
 import { AG_UI_MESSAGE_NAME } from '../events.js';
 import { writeEvent } from '../write.js';

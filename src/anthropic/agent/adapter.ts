@@ -1,4 +1,4 @@
-import { createProviderAdapter } from '../../core/agent/agent-adapter.js';
+import { createProviderAdapter } from '../../core/agent/adapter.js';
 import { type AgentAdapter, type AgentAdapterOptions, type ChannelWriter } from '../../core/agent/index.js';
 import { ANTHROPIC_MESSAGE_NAME, type AnthropicEvent } from '../events.js';
 import { writeEvent } from '../write.js';

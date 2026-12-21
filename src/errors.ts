@@ -2,9 +2,6 @@ import * as Ably from '@ably/pubsub-core';
 
 /**
  * Error codes for the AI Transport SDK.
- *
- * A deprecated member shares its code with the member that replaces it, so
- * code that names it still compiles and matches the same errors.
  */
 export enum ErrorCode {
   /**
@@ -63,18 +60,12 @@ export enum ErrorCode {
   StreamedMessageFinalizeFailed = 104000,
 
   /**
-   * @deprecated Use {@link ErrorCode.WriteFailed}, which has the same code.
-   */
-  SessionSendFailed = 104005,
-
-  /**
    * A write failed (Ably 104005, `write_failed`): the useChat transport and
    * the AG-UI agent use it when the POST of a turn or a run fails or answers
    * with a status outside 2xx. The error has no `cause`, and for an answer
    * outside 2xx its `statusCode` is that status. An agent adapter reports a
    * write the channel refused with the channel's own error, as thrown.
    */
-  // eslint-disable-next-line @typescript-eslint/no-duplicate-enum-values -- replaces the deprecated SessionSendFailed, which keeps the code so code naming it still compiles
   WriteFailed = 104005,
 
   /**
@@ -97,11 +88,6 @@ export enum ErrorCode {
   PipeFailed = 104008,
 
   /**
-   * @deprecated Use {@link ErrorCode.MessageDecodeFailed}, which has the same code.
-   */
-  SessionMessageProcessingFailed = 104009,
-
-  /**
    * A channel message could not be read (Ably 104009, `message_decode_failed`):
    * a message of an adapter's whose `data` is not one of its events, or a patch
    * that does anything but append to a stream's text. The useChat transport
@@ -110,7 +96,6 @@ export enum ErrorCode {
    * reads the same way. A message the useChat transport reads from history that
    * cannot be read is only logged, and the reply goes on without it.
    */
-  // eslint-disable-next-line @typescript-eslint/no-duplicate-enum-values -- replaces the deprecated SessionMessageProcessingFailed, which keeps the code so code naming it still compiles
   MessageDecodeFailed = 104009,
 }
 

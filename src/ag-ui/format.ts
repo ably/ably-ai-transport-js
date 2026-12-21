@@ -1,9 +1,9 @@
 import type * as AGUI from '@ag-ui/core';
 
 import type { EventFormat } from '../core/format.js';
-import { writeEvent } from './agent/adapter.js';
 import { AG_UI_MESSAGE_NAME } from './events.js';
 import { readEvent } from './read.js';
+import { writeEvent } from './write.js';
 
 /**
  * The AG-UI adapter's event format: the name of its messages, the write

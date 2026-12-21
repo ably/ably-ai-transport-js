@@ -8,7 +8,7 @@ import {
 } from '../../../core/agent/relay-adapter.js';
 import { isRecord } from '../../../utils.js';
 import { VERCEL_MESSAGE_NAME, type VercelEvent } from '../../events.js';
-import { writeChunk } from '../adapter.js';
+import { writeChunk } from '../../write.js';
 import { chunkOfModelStreamPart } from './model-stream.js';
 
 const toEvent = (data: VercelEvent | Uint8Array): VercelEvent | undefined => {

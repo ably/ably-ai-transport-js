@@ -468,7 +468,7 @@ describe('AblyAgent', () => {
       expect(backend).not.toHaveBeenCalled();
     });
 
-    it('fails with SessionContinuityNotGuaranteed when the channel loses continuity during the run', async () => {
+    it('fails with ChannelContinuityNotGuaranteed when the channel loses continuity during the run', async () => {
       const { live } = await wireOf(reply);
       const fixture = channelWith();
       const agent = agentOn(fixture, acceptingBackend());
@@ -478,7 +478,7 @@ describe('AblyAgent', () => {
       fixture.deliver(live.slice(0, 3));
       fixture.channel.emitStateChange({ current: 'suspended', previous: 'attached', resumed: false });
 
-      await expect(running).rejects.toBeErrorInfo({ code: ErrorCode.SessionContinuityNotGuaranteed });
+      await expect(running).rejects.toBeErrorInfo({ code: ErrorCode.ChannelContinuityNotGuaranteed });
     });
 
     it('ends with no error and no end event when the channel becomes DETACHED, as when the page closes its client', async () => {

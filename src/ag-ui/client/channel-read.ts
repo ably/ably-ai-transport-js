@@ -73,7 +73,7 @@ const continuityLost = (stateChange: Ably.ChannelStateChange): Ably.ErrorInfo =>
   const how = current === 'attached' ? 'the channel attached again without resuming' : `the channel became ${current}`;
   return new Ably.ErrorInfo(
     `unable to read the channel; ${how}, so the run may be missing events`,
-    ErrorCode.SessionContinuityNotGuaranteed,
+    ErrorCode.ChannelContinuityNotGuaranteed,
     500,
     reason,
   );

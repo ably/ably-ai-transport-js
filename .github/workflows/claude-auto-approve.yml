@@ -222,6 +222,7 @@ jobs:
         run: .github/scripts/prefetch-pr-diff.sh "${{ github.event.pull_request.number }}" 8000
 
       - name: Run Claude assessment
+        id: assessment
         if: steps.assessed.outputs.already == 'false'
         uses: anthropics/claude-code-action@f87768c6d25f92ae6efa7175e223ef77d4cbf97f # v1
         env:
@@ -299,3 +300,28 @@ jobs:
             --max-turns 15
             --model claude-sonnet-4-6
             --allowedTools "Read,Glob,Grep,Bash(.github/scripts/post-auto-approve-verdict.sh:*),Bash(gh pr view:*),Bash(gh pr edit:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(ls:*),Bash(find:*)"
+
+      # The assessment answers only by posting its review, and the action
+      # succeeds whether or not it did: an assessor whose verdict command is
+      # refused uses up its turns and ends cleanly, which would leave this job
+      # green and the PR with no answer. The action hides the assessor's
+      # output, so the tool calls it was refused are printed here as the one
+      # account of why it posted nothing.
+      - name: Check a verdict was posted
+        if: steps.assessed.outputs.already == 'false'
+        env:
+          GH_TOKEN: ${{ steps.generate-token.outputs.token }}
+          EXECUTION_FILE: ${{ steps.assessment.outputs.execution_file }}
+        run: |
+          reviews=$(gh pr view "${{ github.event.pull_request.number }}" \
+            --repo "$GITHUB_REPOSITORY" --json reviews --jq '.reviews[].body')
+          if printf '%s' "$reviews" | grep -qF '<!-- claude-auto-approve -->'; then
+            exit 0
+          fi
+          if [ -f "$EXECUTION_FILE" ]; then
+            echo 'Tool calls the assessor was refused:'
+            jq -r '.[] | select(.type == "result") | .permission_denials[]?
+              | "  \(.tool_name): \(.tool_input | tojson)"' "$EXECUTION_FILE" || true
+          fi
+          echo '::error::The assessment ended without posting a verdict'
+          exit 1

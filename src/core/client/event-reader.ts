@@ -24,15 +24,18 @@
  * function the Pub/Sub SDK's own `Message.applyPatch` calls.
  *
  * The reader holds each message it reads by its serial, with the
- * `version.serial` it has read up to, which drops a delivery it has already
- * read, so history can overlap live delivery. A stream's message says when
- * the stream has ended, under `extras.ai.streamState`, and the reader then
- * lets go of the message's content and keeps only its version. A stream
- * whose writer stopped without ending it never says so, and a message
- * published whole carries no state, so the reader holds the content of both,
- * up to a cap, and lets go of the message read longest ago first. A delivery
- * the reader throws for is not held, so the reader stands as it did before
- * it, and a later delivery of the same version is read.
+ * `version.serial` it has read up to, and passes over a delivery of a message
+ * it holds at or before that version. A stream's message says when the
+ * stream has ended, under `extras.ai.streamState`, and the reader then lets
+ * go of the message and keeps nothing for it: a channel delivers each change
+ * to a subscriber once and in order, so nothing more is due for it. A later
+ * delivery of it is therefore read as its first, and a caller that reads
+ * history as well as a subscription must not give the reader the same
+ * message from both. A stream whose writer stopped without ending it never
+ * says so, and a message published whole carries no state, so the reader
+ * holds both, up to a cap, and lets go of the message read longest ago
+ * first. A delivery the reader throws for is not held, so the reader stands
+ * as it did before it, and a later delivery of the same version is read.
  */
 
 import * as Ably from '@ably/pubsub-core';
@@ -54,8 +57,8 @@ export interface EventReaderOptions {
   /**
    * The most messages the reader holds at once. A patch to a message it has
    * let go is passed over, so the cap must cover the messages that can still
-   * be growing at one time. A stream that has ended counts as one message,
-   * though the reader keeps none of its content. Defaults to 1000.
+   * be growing at one time. The reader keeps nothing for a stream that has
+   * ended, so it does not count towards the cap. Defaults to 1000.
    */
   maxHeld?: number;
 }
@@ -75,9 +78,11 @@ export interface EventDelivery<E> {
 export interface EventReader<E> {
   /**
    * Read one message the channel delivered, live or from history. Pass every
-   * message in the order the channel delivers it.
+   * message in the order the channel delivers it, and each delivery once: the
+   * reader passes over a repeat only of a message it holds, and it holds
+   * nothing of a stream that has ended.
    * @param message - The message.
-   * @returns The event it carries with its message, or `undefined` when it carries none: a message under another name, a delivery already read, one that changes nothing in the message's `data`, one the format's `read` returns nothing for, a patch to a message the reader does not hold or to a stream that has ended, or a delete.
+   * @returns The event it carries with its message, or `undefined` when it carries none: a message under another name, a delivery of a message the reader holds that it has already read, one that changes nothing in the message's `data`, one the format's `read` returns nothing for, a patch to a message the reader does not hold, or a delete.
    * @throws {Ably.ErrorInfo} `MessageDecodeFailed` when a patch does not apply to the message the reader holds, with the Pub/Sub error as `cause`, or when the format's `read` throws. An `Ably.ErrorInfo` that `read` throws is thrown as it is. The reader holds nothing of a delivery it throws for.
    */
   read(message: Ably.InboundMessage): EventDelivery<E> | undefined;
@@ -99,8 +104,8 @@ export interface ReadableFormat<E> {
 interface Held {
   /** The `version.serial` read up to. A message never changed has its own serial as its version. */
   version: string;
-  /** The message as it stands, with every patch applied, or `undefined` once its stream has ended. */
-  message?: Ably.InboundMessage;
+  /** The message as it stands, with every patch applied. */
+  message: Ably.InboundMessage;
 }
 
 /**
@@ -177,16 +182,11 @@ class DefaultEventReader<E> implements EventReader<E> {
     const version = message.version.serial ?? serial;
     const held = this._held.get(serial);
     if (held !== undefined && version <= held.version) return undefined;
-    if (held !== undefined && held.message === undefined) {
-      this._logger.warn('EventReader.read(); passing over an update to a stream that has ended', { serial });
-      this._hold(serial, { version });
-      return undefined;
-    }
-    const read = this._event(message, held?.message === undefined ? whole : diffMessage(held.message.data, data));
+    const read = this._event(message, held === undefined ? whole : diffMessage(held.message.data, data));
     // CAST: Ably types `extras` as `any`; `hasEnded` checks what it reads.
     if (hasEnded(message.extras as unknown)) {
-      this._logger.debug('EventReader.read(); stream ended, letting go of its content', { serial });
-      this._hold(serial, { version });
+      this._logger.debug('EventReader.read(); stream ended, letting go of its message', { serial });
+      this._held.delete(serial);
     } else {
       this._hold(serial, { version, message });
     }
@@ -212,10 +212,6 @@ class DefaultEventReader<E> implements EventReader<E> {
       return undefined;
     }
     if (version <= held.version) return undefined;
-    if (held.message === undefined) {
-      this._logger.warn('EventReader.read(); passing over a patch to a stream that has ended', { serial });
-      return undefined;
-    }
     let patched: Ably.InboundMessage;
     try {
       patched = Ably.applyMessagePatch(held.message, message);

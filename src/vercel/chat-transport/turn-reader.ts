@@ -18,7 +18,9 @@
  * History and live delivery go through the one chunk reader, history first
  * and oldest first. What arrives live while history is read is held and read
  * once history has been, so the chunk reader sees every stream in the order
- * it was written.
+ * it was written. History holds each message as it stood when its page was
+ * read, so a held delivery can be one history already carried, and the
+ * reader drops those by their version.
  *
  * Streams follow the reader. A stream waiting for its turn begins at the next
  * `start` chunk, and a stream reading a turn gets each chunk of it until the
@@ -312,10 +314,24 @@ export class TurnReader {
       // off, as `<ChannelProvider>` does, and history needs it attached.
       await channel.attach();
       const replayed = await this._readHistory(isClosed);
-      for (const message of replayed) this._take(message, false);
+      // The version history carried each message at. The chunk reader keeps
+      // nothing of a stream that has ended, so it would read a held delivery
+      // of one that history already carried as the stream's first.
+      const carried = new Map<string, string>();
+      for (const message of replayed) {
+        this._take(message, false);
+        const { serial } = message;
+        if (serial !== undefined) carried.set(serial, message.version.serial ?? serial);
+      }
       const held = this._held ?? [];
       this._held = undefined;
-      for (const message of held) this._take(message, true);
+      for (const message of held) {
+        const { serial } = message;
+        const carriedTo = serial === undefined ? undefined : carried.get(serial);
+        if (serial === undefined || carriedTo === undefined || (message.version.serial ?? serial) > carriedTo) {
+          this._take(message, true);
+        }
+      }
       this._logger.debug('TurnReader._start(); live', {
         replayed: replayed.length,
         held: held.length,

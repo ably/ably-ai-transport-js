@@ -588,6 +588,30 @@ describe('TurnReader', () => {
       ]);
     });
 
+    it('drops what it holds from live delivery of a stream that history carried ended', async () => {
+      const turn = textTurn('t1', ['Hel', 'lo', ' there']);
+      const { live } = await wireOf(turn);
+      const { stored } = await wireOf(turn.slice(0, 6));
+      const fixture = channelWith();
+      const page = Promise.withResolvers<Ably.PaginatedResult<Ably.InboundMessage>>();
+      fixture.channel.history.mockReturnValueOnce(page.promise);
+      const reader = readerOn(fixture);
+      await nextMacrotask();
+
+      // The stream ended before the history read, and its last patches and the update that ends it arrived live while it ran.
+      fixture.deliver(live.slice(3));
+      page.resolve(paginated([stored.toReversed()]));
+      await reader.ready;
+
+      expect(reader.latest?.chunks).toEqual([
+        { type: 'start' },
+        { type: 'text-start', id: 't1' },
+        { type: 'text-delta', id: 't1', delta: 'Hello there' },
+        { type: 'text-end', id: 't1' },
+        { type: 'finish' },
+      ]);
+    });
+
     it('knows no turn when history holds chunks but no start chunk', async () => {
       const { stored } = await wireOf(first.slice(1));
       const fixture = channelWith(stored);

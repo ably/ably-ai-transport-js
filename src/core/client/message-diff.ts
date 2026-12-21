@@ -47,9 +47,11 @@ const collect = (
   }
   if (Array.isArray(held) && Array.isArray(delivered) && held.length === delivered.length) {
     // CAST: `Array.isArray` narrows to `any[]`; the items are read as unknown.
-    const items = delivered as unknown[];
-    for (const [index, item] of (held as unknown[]).entries()) {
-      collect(item, items[index], `${path}/${String(index)}`, operations);
+    const heldItems = held as unknown[];
+    // CAST: as above.
+    const deliveredItems = delivered as unknown[];
+    for (const [index, item] of heldItems.entries()) {
+      collect(item, deliveredItems[index], `${path}/${String(index)}`, operations);
     }
     return;
   }

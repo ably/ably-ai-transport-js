@@ -383,14 +383,16 @@ cut -f1 "$WORK/api-gone" | sort -u | while IFS= read -r path; do
     "$count identifier(s) no longer exported from any entry point, so this is a public API change: $names"
 done
 
-## 14. The generic layer knows nothing about any codec (src/AGENTS.md).
-## src/AGENTS.md makes this the first boundary of the source layout. A
-## generic-layer file that imports a codec directory, or names a codec's wire
-## type, has broken it.
+## 14. The core knows no provider (src/AGENTS.md, Layers).
+## A provider is any directory of src/ but core, read off the tree so a new one
+## is covered. The core's one package is Pub/Sub, so any other is a provider's
+## SDK.
+providers=$(git ls-tree -d --name-only "$HEAD" src/ | sed 's#^src/##' | grep -vx core | paste -sd'|' -)
 grep -E '^src/core/' "$WORK/added" \
-  | grep -E "from '(\.\./)*(vercel|openai|temporal)/|from '@?ai\b|from 'openai'" \
+  | grep -E "from '(\.\./)+($providers)/|from '[^.']" \
+  | grep -vE "from '@ably/pubsub-core'" \
   | report_new_lines BLOCKER layer-violation \
-    'the generic layer imports from a codec; src/AGENTS.md requires src/core to know nothing about any specific codec'
+    'the core imports a provider; src/AGENTS.md requires src/core to know nothing of any provider'
 
 # --------------------------------------------------------------------- summary
 

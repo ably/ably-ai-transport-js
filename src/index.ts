@@ -34,8 +34,6 @@ export type {
   WrittenEvent,
 } from './core/agent/index.js';
 export { createAgentAdapter, createRelayAdapter } from './core/agent/index.js';
-// eslint-disable-next-line @typescript-eslint/no-deprecated -- Published stays exported as a deprecated alias of WrittenEvent, so code that names it still compiles
-export type { Published } from './core/agent/index.js';
 
 // The reader of what an agent adapter wrote, for an application that reads
 // the channel itself.

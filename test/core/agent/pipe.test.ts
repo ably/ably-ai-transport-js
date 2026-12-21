@@ -75,7 +75,7 @@ describe('pipe', () => {
       );
       // The start, the end and the note are publishes, and the first delta
       // opens the stream's message; only the second delta is a patch.
-      expect(result).toEqual({ lastPublishSerial: 'serial-4', serial: 'serial-4' });
+      expect(result).toEqual({ lastPublishSerial: 'serial-4' });
       expect(channel.writes).toEqual([
         { kind: 'publish', serial: 'serial-1', message: { name: TEST_MESSAGE_NAME, data: textEvents('m1')[0] } },
         {
@@ -114,7 +114,7 @@ describe('pipe', () => {
         channel,
       );
       // The last event patches the message the first delta opened; the last publish is the note.
-      expect(result).toEqual({ lastPublishSerial: 'serial-3', serial: 'serial-3' });
+      expect(result).toEqual({ lastPublishSerial: 'serial-3' });
       expect(channel.writes.findLast((w) => w.kind === 'patch')).toEqual(
         expect.objectContaining({ kind: 'patch', serial: 'serial-2' }),
       );
@@ -122,7 +122,7 @@ describe('pipe', () => {
 
     it('skips an event the adapter publishes nothing for', async () => {
       const result = await pipeStream(streamOf<TestEvent>({ type: 'ping' }, { type: 'ping' }), channel);
-      expect(result).toEqual({ lastPublishSerial: undefined, serial: undefined });
+      expect(result).toEqual({ lastPublishSerial: undefined });
       expect(channel.writes).toEqual([]);
     });
 
@@ -168,7 +168,7 @@ describe('pipe', () => {
         ),
         channel,
       );
-      expect(result).toEqual({ lastPublishSerial: 'serial-2', serial: 'serial-2' });
+      expect(result).toEqual({ lastPublishSerial: 'serial-2' });
       const stream = streamAt(channel, 0);
       expect(stream.closed).toBe(true);
       expect(stream.message.data).toEqual({ type: 'text-delta', id: 'm1', delta: 'kept too' });

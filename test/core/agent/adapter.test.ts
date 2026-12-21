@@ -213,7 +213,6 @@ describe('an agent adapter', () => {
     it('writes every event and resolves with the serial of the last publish', async () => {
       await expect(adapter.pipe(streamOf(...textEvents('t1', 'a', 'b')))).resolves.toEqual({
         lastPublishSerial: 'serial-3',
-        serial: 'serial-3',
       });
       expect(channel.writes.map((w) => w.kind)).toEqual(['publish', 'open', 'patch', 'update', 'close', 'publish']);
       expect(channel.streams[0]?.message.data).toEqual(delta('ab'));
@@ -262,7 +261,6 @@ describe('an agent adapter', () => {
       });
       await expect(adapter.pipe(streamOf(note('y')))).resolves.toEqual({
         lastPublishSerial: 'serial-1',
-        serial: 'serial-1',
       });
     });
   });

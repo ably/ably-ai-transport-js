@@ -128,12 +128,6 @@ export interface PipeResult {
    * publish; `pipeEach` hands that serial back for each event.
    */
   lastPublishSerial: string | undefined;
-  /**
-   * The same value as {@link PipeResult.lastPublishSerial}.
-   * @deprecated Use {@link PipeResult.lastPublishSerial}. Everywhere else in
-   * the SDK `serial` is the message an event landed on, which this is not.
-   */
-  serial: string | undefined;
 }
 
 /**

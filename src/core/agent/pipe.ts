@@ -254,5 +254,5 @@ export const pipeStream = async <E>(
   while (!step.done) step = await piped.next();
   const { lastPublishSerial } = streams;
   streams.logger.debug('AgentAdapter.pipe(); finished', { lastPublishSerial });
-  return { lastPublishSerial, serial: lastPublishSerial };
+  return { lastPublishSerial };
 };

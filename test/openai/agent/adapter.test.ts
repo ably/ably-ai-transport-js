@@ -45,7 +45,6 @@ describe('the OpenAI agent adapter', () => {
       const adapter = openaiAdapter(channel);
       await expect(adapter.pipe(streamOf(streamedDelta('a'), streamedDelta('b')))).resolves.toEqual({
         lastPublishSerial: 'serial-1',
-        serial: 'serial-1',
       });
       expect(channel.streams[0]?.message.data).toEqual(streamedDelta('ab'));
       expect(channel.streams[0]?.closed).toBe(true);

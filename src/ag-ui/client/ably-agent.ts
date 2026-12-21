@@ -229,7 +229,7 @@ const maxEntriesOf = (agent: AGUI.HttpAgent): number | undefined => {
  *
  * - with `WriteFailed` when its request gets no response, with the
  *   `statusCode` 500, or an answer outside 2xx, with that answer's status;
- * - with `SessionContinuityNotGuaranteed` when the channel becomes FAILED or
+ * - with `ChannelContinuityNotGuaranteed` when the channel becomes FAILED or
  *   SUSPENDED, or attaches again without resuming, while the run is read,
  *   since the run may have missed events;
  * - with the failure's own code when the channel refuses the attach, or is

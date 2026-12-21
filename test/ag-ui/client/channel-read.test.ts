@@ -172,7 +172,7 @@ describe('ChannelRead', () => {
       ['FAILED', 'failed'],
       ['SUSPENDED', 'suspended'],
     ] as const)(
-      'ends with SessionContinuityNotGuaranteed, carrying the reason, when the channel becomes %s after it attached',
+      'ends with ChannelContinuityNotGuaranteed, carrying the reason, when the channel becomes %s after it attached',
       async (_name, current) => {
         const fixture = channelWith();
         const { recorded } = readOn(fixture);
@@ -183,7 +183,7 @@ describe('ChannelRead', () => {
 
         expect(recorded.ends).toEqual([
           expect.toBeErrorInfo({
-            code: ErrorCode.SessionContinuityNotGuaranteed,
+            code: ErrorCode.ChannelContinuityNotGuaranteed,
             statusCode: 500,
             cause: { code: 80002 },
           }),
@@ -191,7 +191,7 @@ describe('ChannelRead', () => {
       },
     );
 
-    it('ends with SessionContinuityNotGuaranteed when the channel attaches again without resuming', async () => {
+    it('ends with ChannelContinuityNotGuaranteed when the channel attaches again without resuming', async () => {
       const fixture = channelWith();
       const { recorded } = readOn(fixture);
       await nextMacrotask();
@@ -202,7 +202,7 @@ describe('ChannelRead', () => {
         expect.toBeErrorInfo({
           message:
             'unable to read the channel; the channel attached again without resuming, so the run may be missing events',
-          code: ErrorCode.SessionContinuityNotGuaranteed,
+          code: ErrorCode.ChannelContinuityNotGuaranteed,
         }),
       ]);
     });

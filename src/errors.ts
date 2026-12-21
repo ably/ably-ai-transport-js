@@ -47,6 +47,19 @@ export enum ErrorCode {
    */
   InternalError = 50000,
 
+  /**
+   * The channel lost continuity (Ably 90003,
+   * `channel_continuity_not_guaranteed`) while a run was read from a thread's
+   * AG-UI channel: once attached for the read, it became FAILED or SUSPENDED,
+   * or attached again without resuming, so the run may be missing events. The
+   * read ends with this, and the run fails with it. The state change's reason,
+   * when it has one, is the `cause`. The code is Ably's own, which a channel
+   * reports when it attaches again without resuming. The SDK raises it for
+   * the other two states too, since each leaves the run possibly missing
+   * events.
+   */
+  ChannelContinuityNotGuaranteed = 90003,
+
   // 104000 - 104999 are reserved for AI Transport SDK errors
 
   /**
@@ -67,16 +80,6 @@ export enum ErrorCode {
    * write the channel refused with the channel's own error, as thrown.
    */
   WriteFailed = 104005,
-
-  /**
-   * The channel lost continuity (Ably 104006,
-   * `session_continuity_not_guaranteed`) while a run was read from a
-   * thread's AG-UI channel: once attached for the read, it became FAILED or
-   * SUSPENDED, or attached again without resuming, so the run may be missing
-   * events. The read ends with this, and the run fails with it. The state
-   * change's reason, when it has one, is the `cause`.
-   */
-  SessionContinuityNotGuaranteed = 104006,
 
   /**
    * A pipe rejected (Ably 104008, `pipe_failed`): the source stream threw (a

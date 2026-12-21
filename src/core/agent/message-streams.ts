@@ -5,7 +5,7 @@ import { type Logger, LogLevel, makeLogger } from '../../logger.js';
 import { errorCause, errorMessage, isRecord, settled } from '../../utils.js';
 import type { MessageWriter, PublishOptions } from '../format.js';
 import { extrasInState } from '../stream-state.js';
-import type { EventWriterResult, WriterHandoff } from './agent-adapter.js';
+import type { EventWriterResult, WriterHandoff } from './adapter.js';
 import type { ChannelWriter } from './channel-writer.js';
 import type { MessageHeaders } from './headers.js';
 import { usageReporter } from './usage.js';

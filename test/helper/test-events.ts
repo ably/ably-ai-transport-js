@@ -5,7 +5,7 @@
  * asserts is the adapter's behaviour and nothing else.
  */
 
-import { createProviderAdapter } from '../../src/core/agent/agent-adapter.js';
+import { createProviderAdapter } from '../../src/core/agent/adapter.js';
 import type { AgentAdapter, AgentAdapterOptions, ChannelWriter } from '../../src/core/agent/index.js';
 import type { EventFormat, MessageDelivery, MessageWriter } from '../../src/core/format.js';
 import { eventOf, readDelta } from '../../src/core/format-read.js';

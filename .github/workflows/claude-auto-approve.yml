@@ -280,6 +280,8 @@ jobs:
 
             The rationale must be concise: 1-4 sentences, no headers, no severity markers, no inline annotations.
 
+            Write it as plain prose on one line, and name a symbol or a file bare: no backticks, no `$` and no double quotes inside it. The command is checked against what you are permitted to run before it runs, and shell syntax inside the rationale, such as the command substitution a backtick opens, puts it outside that. If the command is refused, reword the rationale and run it again. A run that ends without a verdict fails this job.
+
             ## Action
 
             After posting the verdict:

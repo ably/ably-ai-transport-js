@@ -157,14 +157,6 @@ export interface WrittenEvent<E> {
 }
 
 /**
- * The same type as {@link WrittenEvent}.
- * @deprecated Use {@link WrittenEvent}. An event is not always published: it
- * can append to a stream's message, or be kept off the channel.
- * @template E - The adapter's event union.
- */
-export type Published<E> = WrittenEvent<E>;
-
-/**
  * What a new writer needs to carry on the streams a writer left open, in the
  * same messages: the writer's {@link EventWriterResult.handoff}, given to the
  * adapter's `adoptWriter`. It is plain JSON, so a caller can store it with a

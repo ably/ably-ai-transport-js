@@ -1,7 +1,7 @@
 import type { EventFormat } from '../core/format.js';
-import { writeEvent } from './agent/adapter.js';
 import { OPENAI_MESSAGE_NAME, type OpenAIEvent } from './events.js';
 import { readEvent } from './read.js';
+import { writeEvent } from './write.js';
 
 /**
  * The OpenAI adapter's event format: the name of its messages, the write

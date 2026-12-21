@@ -235,8 +235,7 @@ const maxEntriesOf = (agent: AGUI.HttpAgent): number | undefined => {
  * - with the failure's own code when the channel refuses the attach, or is
  *   FAILED, which ably-js subscribes on only once the application has
  *   attached it again;
- * - with `MessageDecodeFailed` when a message of the run cannot
- *   be decoded;
+ * - with `MessageReadFailed` when a message of the run cannot be read;
  * - with `InvalidArgument` when AG-UI refuses the input.
  *
  * A run ends with no end event, as `HttpAgent`'s run ends when its response
@@ -356,7 +355,7 @@ export class AblyAgent extends AGUI.HttpAgent {
         onEvent: (event) => {
           stream.follow(event);
         },
-        onUndecodable: (error) => {
+        onUnreadable: (error) => {
           if (stream.inRun) stream.end(error);
         },
         onEnd: (error) => {

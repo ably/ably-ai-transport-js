@@ -12,7 +12,7 @@ import type { PlainTyped } from './events.js';
  * message's `data` as it is.
  * @param delivery - The message as it now stands and the operations that brought it there.
  * @returns The event, or `undefined` for a delivery that appended no text to a content event's message.
- * @throws {Ably.ErrorInfo} `MessageDecodeFailed` when the message's `data` is not an object with a `type`.
+ * @throws {Ably.ErrorInfo} `MessageReadFailed` when the message's `data` is not an object with a `type`.
  */
 export const readEvent = (delivery: MessageDelivery): AGUI.Event | undefined => {
   const event = eventOf<AGUI.Event>(delivery.message);

@@ -15,8 +15,8 @@ interface Recorded {
   calls: string[];
   /** The events `onEvent` was given. */
   events: AGUI.Event[];
-  /** The errors `onUndecodable` was given. */
-  undecodable: Ably.ErrorInfo[];
+  /** The errors `onUnreadable` was given. */
+  unreadable: Ably.ErrorInfo[];
   /** What each `onEnd` call was given. */
   ends: (Ably.ErrorInfo | undefined)[];
 }
@@ -27,7 +27,7 @@ interface Recorded {
  * @returns The read and what its handlers recorded.
  */
 const readOn = (fixture: ChannelFixture): { read: ChannelRead; recorded: Recorded } => {
-  const recorded: Recorded = { calls: [], events: [], undecodable: [], ends: [] };
+  const recorded: Recorded = { calls: [], events: [], unreadable: [], ends: [] };
   const read = new ChannelRead({
     channel: fixture.channel,
     logger: silentLogger,
@@ -38,8 +38,8 @@ const readOn = (fixture: ChannelFixture): { read: ChannelRead; recorded: Recorde
       recorded.calls.push(`onEvent ${event.type}`);
       recorded.events.push(event);
     },
-    onUndecodable: (error) => {
-      recorded.undecodable.push(error);
+    onUnreadable: (error) => {
+      recorded.unreadable.push(error);
     },
     onEnd: (error) => {
       recorded.calls.push('onEnd');
@@ -54,7 +54,7 @@ const readOn = (fixture: ChannelFixture): { read: ChannelRead; recorded: Recorde
  * @param message - The message.
  * @returns The broken copy.
  */
-const undecodable = (message: Ably.InboundMessage | undefined): Ably.InboundMessage => {
+const unreadable = (message: Ably.InboundMessage | undefined): Ably.InboundMessage => {
   if (message === undefined) throw new Error('no message to break');
   return { ...message, data: 'not an event' };
 };
@@ -279,15 +279,15 @@ describe('ChannelRead', () => {
     });
   });
 
-  it('reports a message it cannot decode, and hands on no event for it', async () => {
+  it('reports a message it cannot read, and hands on no event for it', async () => {
     const { live } = await wireOf(run);
     const fixture = channelWith();
     const { recorded } = readOn(fixture);
     await nextMacrotask();
 
-    fixture.deliver([undecodable(live[0])]);
+    fixture.deliver([unreadable(live[0])]);
 
-    expect(recorded.undecodable).toEqual([expect.toBeErrorInfo({ code: ErrorCode.MessageDecodeFailed })]);
+    expect(recorded.unreadable).toEqual([expect.toBeErrorInfo({ code: ErrorCode.MessageReadFailed })]);
     expect(recorded.events).toEqual([]);
   });
 });

@@ -32,7 +32,7 @@ export class ChunkReader {
    * Read one message the channel delivered, live or from history.
    * @param message - The message.
    * @returns The chunk it carries for `useChat`, or `undefined` when it carries none: a message the Vercel adapter did not publish, a `user-message`, a delivery already read, one that adds no text, or a delete.
-   * @throws {Ably.ErrorInfo} `MessageDecodeFailed` when a message of the adapter's is not an object with a `type`, or a patch does not apply to the message it patches.
+   * @throws {Ably.ErrorInfo} `MessageReadFailed` when a message of the adapter's is not an object with a `type`, or a patch does not apply to the message it patches.
    */
   read(message: Ably.InboundMessage): AI.UIMessageChunk | undefined {
     const event = this._events.read(message)?.event;

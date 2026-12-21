@@ -16,7 +16,7 @@ import type { MessageDelivery } from './format.js';
  * @template E - The format's event union.
  * @param message - A message under the format's name.
  * @returns The event.
- * @throws {Ably.ErrorInfo} `MessageDecodeFailed` when the `data` is not an object with a `type`.
+ * @throws {Ably.ErrorInfo} `MessageReadFailed` when the `data` is not an object with a `type`.
  */
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- the caller names the event union its format's messages carry, which the wire cannot prove
 export const eventOf = <E extends { type: string }>(message: Ably.InboundMessage): E => {
@@ -24,7 +24,7 @@ export const eventOf = <E extends { type: string }>(message: Ably.InboundMessage
   if (!isRecord(data) || typeof data.type !== 'string') {
     throw new Ably.ErrorInfo(
       'unable to read message; its data is not an event with a type',
-      ErrorCode.MessageDecodeFailed,
+      ErrorCode.MessageReadFailed,
       500,
     );
   }

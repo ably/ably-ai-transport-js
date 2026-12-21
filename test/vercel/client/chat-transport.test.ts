@@ -243,7 +243,7 @@ describe('sendMessages', () => {
     expect(await drain(stream)).toEqual([failedToStart]);
   });
 
-  it('errors the stream with MessageDecodeFailed when a message of its turn cannot be decoded', async () => {
+  it('errors the stream with MessageReadFailed when a message of its turn cannot be read', async () => {
     const { transport, fixture } = setup();
     const stream = await transport.sendMessages(sendOptions());
     const { live: wire } = await wireOf(reply);
@@ -252,7 +252,7 @@ describe('sendMessages', () => {
     // CAST: the turn's finish message, its data replaced with what is not a chunk.
     fixture.deliver([{ ...wire.at(-1), data: 'not an object' } as Ably.InboundMessage]);
 
-    await expect(drain(stream)).rejects.toBeErrorInfoWithCode(ErrorCode.MessageDecodeFailed);
+    await expect(drain(stream)).rejects.toBeErrorInfoWithCode(ErrorCode.MessageReadFailed);
   });
 
   it('errors the stream with WriteFailed when the backend answers outside 2xx', async () => {

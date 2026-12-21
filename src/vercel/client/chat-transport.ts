@@ -138,9 +138,9 @@ export interface AblyChatTransport extends ChatTransport<AI.UIMessage> {
    * streamed anything, ends it too. The stream errors with
    * `WriteFailed` when the request fails, or answers with a status
    * outside 2xx, before the reply has ended; a failure after that is only
-   * logged. It errors with `MessageDecodeFailed` when a message
-   * that arrives while its turn runs cannot be decoded. It ends with
-   * `OperationCancelled` when `abortSignal` fires or `close()` is called.
+   * logged. It errors with `MessageReadFailed` when a message that arrives
+   * while its turn runs cannot be read. It ends with `OperationCancelled` when
+   * `abortSignal` fires or `close()` is called.
    * @param options - What `useChat` passes: the trigger, the chat's id, the message to regenerate, the conversation, the abort signal, and the request's `headers` and `body`.
    * @returns The reply's chunks.
    * @throws {Ably.ErrorInfo} `InvalidArgument` when `headers`, `body` or `messages` cannot be made into a request; `OperationCancelled` when `abortSignal` fires, or `close()` is called, before the turn is posted, and then nothing is posted; the failure's own code and status, `InternalError` when it has no code, with the failure as `cause`, when the channel cannot be read, such as an attach it refused or a history page that could not be fetched.
@@ -164,9 +164,8 @@ export interface AblyChatTransport extends ChatTransport<AI.UIMessage> {
    * When `close()` is called while the call is still looking, the call
    * returns `null` too. When `abortSignal` fires after the stream is
    * returned, or `close()` is called, the stream ends with
-   * `OperationCancelled`. The stream errors with
-   * `MessageDecodeFailed` when a message that arrives while it
-   * follows the turn cannot be decoded.
+   * `OperationCancelled`. The stream errors with `MessageReadFailed` when a
+   * message that arrives while it follows the turn cannot be read.
    *
    * A rejoined reply is `useChat`'s like any other, so every tab that rejoins
    * a turn runs `onToolCall` for its client-side tool calls, and may send the

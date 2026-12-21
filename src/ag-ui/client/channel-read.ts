@@ -33,10 +33,10 @@ export interface ChannelReadOptions {
    */
   onEvent: (event: AGUI.Event) => void;
   /**
-   * Called when a message that arrives cannot be decoded.
+   * Called when a message that arrives cannot be read.
    * @param error - The reader's error.
    */
-  onUndecodable: (error: Ably.ErrorInfo) => void;
+  onUnreadable: (error: Ably.ErrorInfo) => void;
   /**
    * Called once when the read cannot go on: with an error when the channel
    * could not be read or lost continuity, and without one when the channel
@@ -176,7 +176,7 @@ export class ChannelRead {
         serial: message.serial,
         error: failure.message,
       });
-      this._options.onUndecodable(failure);
+      this._options.onUnreadable(failure);
       return;
     }
     if (event !== undefined) this._options.onEvent(event);

@@ -256,7 +256,7 @@ describe('AblyAgent', () => {
       expect(replies(agent.messages)).toEqual(['Hi there']);
     });
 
-    it('passes over a message it cannot decode before its RUN_STARTED, as another run’s', async () => {
+    it('passes over a message it cannot read before its RUN_STARTED, as another run’s', async () => {
       const { live } = await wireOf([...textRun('r0', 'm0', ['Old']), ...reply]);
       const fixture = channelWith();
       const agent = agentOn(fixture, acceptingBackend());
@@ -497,7 +497,7 @@ describe('AblyAgent', () => {
       expect(replies(agent.messages)).toEqual(['Hi ']);
     });
 
-    it('fails with MessageDecodeFailed when a message of the run cannot be decoded', async () => {
+    it('fails with MessageReadFailed when a message of the run cannot be read', async () => {
       const { live } = await wireOf(reply);
       const fixture = channelWith();
       const agent = agentOn(fixture, acceptingBackend());
@@ -508,7 +508,7 @@ describe('AblyAgent', () => {
       fixture.deliver(started === undefined ? [] : [started]);
       fixture.deliver(opened === undefined ? [] : [{ ...opened, data: 'not an event' }]);
 
-      await expect(running).rejects.toBeErrorInfo({ code: ErrorCode.MessageDecodeFailed });
+      await expect(running).rejects.toBeErrorInfo({ code: ErrorCode.MessageReadFailed });
     });
 
     it('fails with InvalidArgument, posting nothing, when AG-UI refuses the input', async () => {

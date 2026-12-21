@@ -83,7 +83,7 @@ export interface EventReader<E> {
    * nothing of a stream that has ended.
    * @param message - The message.
    * @returns The event it carries with its message, or `undefined` when it carries none: a message under another name, a delivery of a message the reader holds that it has already read, one that changes nothing in the message's `data`, one the format's `read` returns nothing for, a patch to a message the reader does not hold, or a delete.
-   * @throws {Ably.ErrorInfo} `MessageDecodeFailed` when a patch does not apply to the message the reader holds, with the Pub/Sub error as `cause`, or when the format's `read` throws. An `Ably.ErrorInfo` that `read` throws is thrown as it is. The reader holds nothing of a delivery it throws for.
+   * @throws {Ably.ErrorInfo} `MessageReadFailed` when a patch does not apply to the message the reader holds, with the Pub/Sub error as `cause`, or when the format's `read` throws. An `Ably.ErrorInfo` that `read` throws is thrown as it is. The reader holds nothing of a delivery it throws for.
    */
   read(message: Ably.InboundMessage): EventDelivery<E> | undefined;
 }
@@ -115,7 +115,7 @@ interface Held {
  * @returns The error.
  */
 const unreadable = (reason: string, cause?: Ably.ErrorInfo): Ably.ErrorInfo =>
-  new Ably.ErrorInfo(`unable to read message; ${reason}`, ErrorCode.MessageDecodeFailed, 500, cause);
+  new Ably.ErrorInfo(`unable to read message; ${reason}`, ErrorCode.MessageReadFailed, 500, cause);
 
 /**
  * A delivered operation as a format's `read` sees it. The channel delivers a
@@ -197,7 +197,7 @@ class DefaultEventReader<E> implements EventReader<E> {
    * Read a patch to a message.
    * @param message - The `message.patch`.
    * @returns The event for the patch's operations, with the message it patches as it now stands, or `undefined` when it patches a message the reader does not hold.
-   * @throws {Ably.ErrorInfo} `MessageDecodeFailed` when the patch does not apply to the message held.
+   * @throws {Ably.ErrorInfo} `MessageReadFailed` when the patch does not apply to the message held.
    */
   private _readPatch(message: Ably.InboundMessage): EventDelivery<E> | undefined {
     const { serial } = message;
@@ -249,7 +249,7 @@ class DefaultEventReader<E> implements EventReader<E> {
    * @param message - The message as it now stands.
    * @param operations - The operations that brought it there.
    * @returns The event with its message, or `undefined` when the delivery changed nothing in the message's `data` or the format's `read` returns nothing for it.
-   * @throws {Ably.ErrorInfo} The `Ably.ErrorInfo` the format's `read` threw, or `MessageDecodeFailed` when it threw anything else.
+   * @throws {Ably.ErrorInfo} The `Ably.ErrorInfo` the format's `read` threw, or `MessageReadFailed` when it threw anything else.
    */
   private _event(
     message: Ably.InboundMessage,

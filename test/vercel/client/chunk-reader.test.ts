@@ -148,12 +148,12 @@ describe('ChunkReader', () => {
       ['null', null],
       ['an object with no type', { delta: 'Hel' }],
       ['an object whose type is not a string', { type: 7 }],
-    ])('throws MessageDecodeFailed for %s', (_name, data) => {
+    ])('throws MessageReadFailed for %s', (_name, data) => {
       const reader = new ChunkReader(silentLogger);
 
       for (const action of ['message.create', 'message.update'] as const) {
         expect(() => reader.read(whole(action, 's1', data))).toThrowErrorInfo({
-          code: ErrorCode.MessageDecodeFailed,
+          code: ErrorCode.MessageReadFailed,
           statusCode: 500,
           message: 'unable to read message; its data is not an event with a type',
         });
@@ -262,12 +262,12 @@ describe('ChunkReader', () => {
       ['an operation Pub/Sub does not have', { op: 'replace', path: '/delta', data: 'lo' }],
       ['an append where the chunk holds no string', append('missing', 'x')],
       ['an append of what is not text', { op: 'append', path: '/delta', data: 7 }],
-    ])('throws MessageDecodeFailed for %s, and reads nothing of the patch', (_name, operation) => {
+    ])('throws MessageReadFailed for %s, and reads nothing of the patch', (_name, operation) => {
       const reader = new ChunkReader(silentLogger);
       reader.read(whole('message.create', 's1', delta('Hel')));
 
       expect(() => reader.read(patch('s1', 's1:v1', [append('delta', 'lo'), operation]))).toThrowErrorInfo({
-        code: ErrorCode.MessageDecodeFailed,
+        code: ErrorCode.MessageReadFailed,
         statusCode: 500,
         message: 'unable to read message; a patch to message s1 does not apply to it',
       });

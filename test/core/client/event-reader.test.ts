@@ -260,7 +260,7 @@ describe('createEventReader', () => {
 
     it('throws the Ably.ErrorInfo read throws as it is, and logs it', () => {
       const { logger, messages } = recordingLogger(LogLevel.Error);
-      const thrown = new AblyErrors.ErrorInfo('unable to read message; not mine', ErrorCode.MessageDecodeFailed, 500);
+      const thrown = new AblyErrors.ErrorInfo('unable to read message; not mine', ErrorCode.MessageReadFailed, 500);
       const reader = createEventReader<TestEvent>(
         {
           name: TEST_MESSAGE_NAME,
@@ -275,7 +275,7 @@ describe('createEventReader', () => {
       expect(messages).toEqual(["EventReader.read(); the format's read threw"]);
     });
 
-    it('throws MessageDecodeFailed when read throws anything else', () => {
+    it('throws MessageReadFailed when read throws anything else', () => {
       const reader = createEventReader<TestEvent>({
         name: TEST_MESSAGE_NAME,
         read: () => {
@@ -284,7 +284,7 @@ describe('createEventReader', () => {
       });
 
       expect(() => reader.read(whole('message.create', 's1', delta('t1', 'Hel')))).toThrowErrorInfo({
-        code: ErrorCode.MessageDecodeFailed,
+        code: ErrorCode.MessageReadFailed,
         statusCode: 500,
         message: "unable to read message; the format's read threw: no such field",
       });
@@ -306,13 +306,13 @@ describe('createEventReader', () => {
     expect(reader.read(patched)?.message.extras).toEqual({ headers: { requestId: 'r1', status: 'streaming' } });
   });
 
-  it('gives MessageDecodeFailed the Pub/Sub error as its cause when a patch does not apply', () => {
+  it('gives MessageReadFailed the Pub/Sub error as its cause when a patch does not apply', () => {
     const { logger, messages } = recordingLogger(LogLevel.Error);
     const reader = readerWith({ logger });
     reader.read(whole('message.create', 's1', delta('t1', 'Hel')));
 
     expect(() => reader.read(patch('s1', 's1:v1', { '/missing': 'x' }))).toThrowErrorInfo({
-      code: ErrorCode.MessageDecodeFailed,
+      code: ErrorCode.MessageReadFailed,
       statusCode: 500,
       message: 'unable to read message; a patch to message s1 does not apply to it',
       cause: { code: 40013, statusCode: 400 },
@@ -353,10 +353,10 @@ describe('createEventReader', () => {
     reader.read(whole('message.create', 's1', delta('t1', 'Hel')));
 
     expect(() => reader.read(whole('message.create', 's2', 'not an event'))).toThrowErrorInfo({
-      code: ErrorCode.MessageDecodeFailed,
+      code: ErrorCode.MessageReadFailed,
     });
     expect(() => reader.read(patch('s1', 's1:v1', { '/missing': 'x' }))).toThrowErrorInfo({
-      code: ErrorCode.MessageDecodeFailed,
+      code: ErrorCode.MessageReadFailed,
     });
     expect(reader.read(whole('message.create', 's2', delta('t2', 'a')))?.event).toEqual(delta('t2', 'a'));
     expect(reader.read(patch('s1', 's1:v1', { '/delta': 'lo' }))?.event).toEqual(delta('t1', 'lo'));

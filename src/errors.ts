@@ -88,7 +88,7 @@ export enum ErrorCode {
   PipeFailed = 104008,
 
   /**
-   * A channel message could not be read (Ably 104009, `message_decode_failed`):
+   * A channel message could not be read (Ably 104009, `message_read_failed`):
    * a message of an adapter's whose `data` is not one of its events, or a patch
    * that does anything but append to a stream's text. The useChat transport
    * ends a reply that is reading a turn with this when a message arrives live
@@ -96,7 +96,7 @@ export enum ErrorCode {
    * reads the same way. A message the useChat transport reads from history that
    * cannot be read is only logged, and the reply goes on without it.
    */
-  MessageDecodeFailed = 104009,
+  MessageReadFailed = 104009,
 }
 
 /**

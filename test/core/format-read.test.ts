@@ -38,9 +38,9 @@ describe('eventOf', () => {
     ['nothing', undefined],
     ['an object with no type', { id: 't1' }],
     ['an object whose type is not a string', { type: 1 }],
-  ])('throws MessageDecodeFailed for data that is %s', (_, data) => {
+  ])('throws MessageReadFailed for data that is %s', (_, data) => {
     expect(() => eventOf(delivery(data, []).message)).toThrowErrorInfo({
-      code: ErrorCode.MessageDecodeFailed,
+      code: ErrorCode.MessageReadFailed,
       statusCode: 500,
       message: 'unable to read message; its data is not an event with a type',
     });

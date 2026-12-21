@@ -269,7 +269,7 @@ describe('TurnReader', () => {
       expect(warnings).toEqual(['TurnReader._receive(); passing over a chunk written outside any turn']);
     });
 
-    it('fails the streams reading the turn with MessageDecodeFailed when one of its messages cannot be decoded', async () => {
+    it('fails the streams reading the turn with MessageReadFailed when one of its messages cannot be read', async () => {
       const wire = await wireAcross(first.slice(0, 3), first.slice(3));
       const fixture = channelWith(wire.stored);
       const reader = readerOn(fixture);
@@ -282,7 +282,7 @@ describe('TurnReader', () => {
       // CAST: the turn's last message, its data replaced with what is not a chunk.
       fixture.deliver([{ ...wire.live.at(-1), data: 'not an object' } as Ably.InboundMessage]);
 
-      await expect(drain(reading.stream.readable)).rejects.toBeErrorInfoWithCode(ErrorCode.MessageDecodeFailed);
+      await expect(drain(reading.stream.readable)).rejects.toBeErrorInfoWithCode(ErrorCode.MessageReadFailed);
       expect(waiting.ends()).toBe(0);
     });
 
@@ -300,7 +300,7 @@ describe('TurnReader', () => {
       fixture.deliver([{ ...appended, patches: { data: [{ op: 'append', path: '/missing', data: 'lo' }] } }]);
 
       await expect(drain(reading.stream.readable)).rejects.toBeErrorInfo({
-        code: ErrorCode.MessageDecodeFailed,
+        code: ErrorCode.MessageReadFailed,
         message: `unable to read message; a patch to message ${String(appended.serial)} does not apply to it`,
       });
       expect(errors).toEqual([
@@ -309,7 +309,7 @@ describe('TurnReader', () => {
       ]);
     });
 
-    it('ends no stream when a message that cannot be decoded arrives while no turn runs', async () => {
+    it('ends no stream when a message that cannot be read arrives while no turn runs', async () => {
       const wire = await wireAcross(first, second);
       const fixture = channelWith(wire.stored);
       const reader = readerOn(fixture);
@@ -621,7 +621,7 @@ describe('TurnReader', () => {
       expect(reader.latest).toBeUndefined();
     });
 
-    it('only logs a message from history that cannot be decoded, and a reply that rejoins goes on without it', async () => {
+    it('only logs a message from history that cannot be read, and a reply that rejoins goes on without it', async () => {
       const errors: string[] = [];
       const logger = makeLogger({
         logLevel: LogLevel.Error,

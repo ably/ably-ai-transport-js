@@ -5,13 +5,74 @@
  * and an event reader is built on it. Both speak in Pub/Sub patch operations
  * on a message's `data`, so `read` undoes what `write` did.
  *
- * It sits beside the adapter and the client code so that neither imports the
- * other for it.
+ * This module holds everything a format is written against: the writes its
+ * `write` makes and the delivery its `read` is given. It sits beside the
+ * adapter and the client code and imports neither, so that neither imports
+ * the other for it.
  */
 
 import type * as Ably from '@ably/pubsub-core';
 
-import type { WriteEvent } from './agent/message-streams.js';
+/** How {@link MessageWriter.publish} publishes an event's message. */
+export interface PublishOptions {
+  /** The key of the stream the event opens. */
+  starts?: string;
+  /** The key of the stream the event ends. */
+  ends?: string;
+  /** Deliver the event to subscribers and do not store it. */
+  ephemeral?: boolean;
+}
+
+/**
+ * The writes a format's code makes for an event: `publish` for one that
+ * travels whole, `patch` for a delta of a stream, and `skip` for one kept off
+ * the channel. Each is made once the writes called before it are made, so the
+ * code returns the write without awaiting it. An event writer and a pipe make
+ * them on message streams of their own; an adapter's `send`, which holds no
+ * stream, refuses `patch`.
+ */
+export interface MessageWriter {
+  /**
+   * Publish an event whole, as a message of its own.
+   * @param data - The event, as the message's data.
+   * @param options - How the message is published.
+   * @returns The ack serial of the publish.
+   * @throws {Ably.ErrorInfo} The error that stops the writer: the channel's error, as thrown, when it refuses the publish; `StreamedMessageFinalizeFailed` when the stream the event starts afresh or ends could not be repaired; `InternalError` when the ack carries no serial. `OperationCancelled` once aborted, and `StreamClosed` once closed.
+   */
+  publish(data: unknown, options?: PublishOptions): Promise<string>;
+  /**
+   * Write a delta to its stream. The stream's first delta is published whole
+   * and opens the stream's message, through a Pub/Sub message stream. A later
+   * one is sent as a patch to that message, with the operations as they are.
+   * @param key - The format's key for the stream, unique among the streams open at once.
+   * @param data - The delta, which is the message's data when it opens the stream. It already holds what the operations produce: the text they append and the values they set.
+   * @param operations - The Pub/Sub patch operations that bring the stream's message up to the delta: an `append` of its text, and a `set` or a `remove` for any other field it changes.
+   * @returns The serial of the stream's message.
+   * @throws {Ably.ErrorInfo} The error that stops the writer: the channel's error, as thrown, when it refuses the write or the read of an adopted message. `OperationCancelled` once aborted, and `StreamClosed` once closed. `InvalidArgument` from `send`, which holds no stream.
+   */
+  patch(key: string, data: unknown, operations: Ably.MessagePatchDataOperation[]): Promise<string>;
+  /**
+   * Keep an event off the channel: write nothing for it.
+   * @param type - The event's type, for the log.
+   * @returns Nothing, as the event lands on no message.
+   * @throws {Ably.ErrorInfo} The error that stopped the writer. `OperationCancelled` once aborted, and `StreamClosed` once closed.
+   */
+  skip(type: string): Promise<undefined>;
+}
+
+/**
+ * A format's code for one event: its `switch` over the event's `type`, which
+ * makes the event's one write and returns its promise without awaiting it, so
+ * writes are made in the order of the calls. It returns `undefined`, with
+ * nothing written, for a type it has no case for, which each caller then
+ * reports its own way: `send` and a pipe reject, a writer's `write` throws,
+ * and a relay adapter has the relay skip the event.
+ * @template E - The adapter's event union.
+ * @param out - The writes to make the event's write on.
+ * @param event - The event.
+ * @returns The write, not awaited, or `undefined` for a type the code has no case for.
+ */
+export type WriteEvent<E> = (out: MessageWriter, event: E) => Promise<string | undefined> | undefined;
 
 /** One delivery of a message, as a format's `read` sees it. */
 export interface MessageDelivery {

@@ -1,7 +1,6 @@
 import type * as AI from 'ai';
 
-import type { WriteEvent } from '../core/agent/message-streams.js';
-import type { MessageDelivery } from '../core/format.js';
+import type { MessageDelivery, WriteEvent } from '../core/format.js';
 import { writeChunk } from './agent/adapter.js';
 import { VERCEL_MESSAGE_NAME, type VercelEvent } from './events.js';
 import { readChunk } from './read.js';

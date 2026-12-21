@@ -2,12 +2,8 @@ import * as Ably from '@ably/pubsub-core';
 import { beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 
 import type { ChannelWriter } from '../../../src/core/agent/index.js';
-import {
-  makeWrite,
-  MessageStreams,
-  type MessageStreamsOptions,
-  type MessageWriter,
-} from '../../../src/core/agent/message-streams.js';
+import { makeWrite, MessageStreams, type MessageStreamsOptions } from '../../../src/core/agent/message-streams.js';
+import type { MessageWriter } from '../../../src/core/format.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { LogLevel, makeLogger } from '../../../src/logger.js';
 import { recordingLogger } from '../../helper/logger.js';

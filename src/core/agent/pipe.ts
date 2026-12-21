@@ -21,8 +21,9 @@ import * as Ably from '@ably/pubsub-core';
 import { ErrorCode } from '../../errors.js';
 import type { Logger } from '../../logger.js';
 import { errorCause, errorMessage } from '../../utils.js';
+import type { WriteEvent } from '../format.js';
 import type { PipeResult, PipeSource, WrittenEvent } from './agent-adapter.js';
-import { makeWrite, type MessageStreams, type WriteEvent } from './message-streams.js';
+import { makeWrite, type MessageStreams } from './message-streams.js';
 
 /** One pull from a normalized source: an event, or the terminal marker. */
 type PullResult<E> = { done: false; value: E } | { done: true; value?: E };

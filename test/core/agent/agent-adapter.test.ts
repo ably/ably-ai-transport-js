@@ -4,12 +4,12 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   type AgentAdapter,
   createAgentAdapter,
-  type EventFormat,
   type EventWriter,
   type MessageHeaders,
   type WriterHandoff,
   type WrittenEvent,
 } from '../../../src/core/agent/index.js';
+import type { EventFormat } from '../../../src/core/format.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { LogLevel } from '../../../src/logger.js';
 import { recordingLogger } from '../../helper/logger.js';

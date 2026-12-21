@@ -36,10 +36,10 @@ import * as Ably from '@ably/pubsub-core';
 import { ErrorCode } from '../../errors.js';
 import { type Logger, LogLevel, makeLogger } from '../../logger.js';
 import { errorCause, errorMessage, settled } from '../../utils.js';
-import type { EventFormat } from '../format.js';
+import type { EventFormat, MessageWriter, WriteEvent } from '../format.js';
 import type { ChannelWriter } from './channel-writer.js';
 import { mergeHeaders, type MessageHeaders, prepareHeaders } from './headers.js';
-import { makeWrite, messageOf, MessageStreams, type MessageWriter, type WriteEvent } from './message-streams.js';
+import { makeWrite, messageOf, MessageStreams } from './message-streams.js';
 import { pipeEach as pipeEachDriver, pipeStream } from './pipe.js';
 import { usageReporter } from './usage.js';
 

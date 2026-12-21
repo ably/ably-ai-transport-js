@@ -1,6 +1,6 @@
 import { createProviderAdapter } from '../../core/agent/agent-adapter.js';
 import { type AgentAdapter, type AgentAdapterOptions, type ChannelWriter } from '../../core/agent/index.js';
-import { type MessageWriter } from '../../core/agent/message-streams.js';
+import { type MessageWriter } from '../../core/format.js';
 import { isRecord } from '../../utils.js';
 import { OPENAI_MESSAGE_NAME, type OpenAIEvent } from '../events.js';
 

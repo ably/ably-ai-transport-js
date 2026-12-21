@@ -1,8 +1,9 @@
 import * as Ably from '@ably/pubsub-core';
 import { describe, expect, it } from 'vitest';
 
-import type { EventFormat, MessageHeaders, RelayEvent } from '../../../src/core/agent/index.js';
+import type { MessageHeaders, RelayEvent } from '../../../src/core/agent/index.js';
 import { createRelayAdapter, unsupportedRelayEvent } from '../../../src/core/agent/relay-adapter.js';
+import type { EventFormat } from '../../../src/core/format.js';
 import { ErrorCode } from '../../../src/errors.js';
 import { createMockChannel, headersOf, type MockChannel } from '../../helper/mock-channel.js';
 import { nextMacrotask } from '../../helper/streams.js';

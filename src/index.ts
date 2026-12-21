@@ -1,21 +1,26 @@
+// An event format: what an adapter and a reader are both built on, and what
+// its `write` and its `read` are each given.
+export type {
+  EventFormat,
+  MessageDelivery,
+  MessageWriter,
+  PublishOptions,
+  ReadEvent,
+  WriteEvent,
+} from './core/format.js';
 // The agent adapter's contract, and the factories for an application's own
 // event format. Each provider entry point has the factory for its own.
 export type {
   AgentAdapter,
   AgentAdapterOptions,
   ChannelWriter,
-  EventFormat,
   EventWriter,
   EventWriterResult,
   HeaderPrimitive,
-  MessageDelivery,
   MessageHeaders,
-  MessageWriter,
   PipeOptions,
   PipeResult,
   PipeSource,
-  PublishOptions,
-  ReadEvent,
   RelayAdapter,
   RelayAdapterFactory,
   RelayAdapterOptions,
@@ -24,7 +29,6 @@ export type {
   RelayJsonValue,
   SendOptions,
   SendResult,
-  WriteEvent,
   WriterHandoff,
   WriterOptions,
   WrittenEvent,
@@ -37,8 +41,8 @@ export { createAgentAdaptor } from './core/agent/index.js';
 
 // The reader of what an agent adapter wrote, for an application that reads
 // the channel itself.
-export type { EventDelivery, EventReader, EventReaderOptions, ReadableFormat } from './core/client/event-reader.js';
-export { createEventReader } from './core/client/event-reader.js';
+export type { EventDelivery, EventReader, EventReaderOptions, ReadableFormat } from './core/client/index.js';
+export { createEventReader } from './core/client/index.js';
 
 // Errors
 export { ErrorCode, errorInfoIs } from './errors.js';

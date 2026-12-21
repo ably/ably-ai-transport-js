@@ -6,9 +6,8 @@
  */
 
 import { createProviderAdapter } from '../../src/core/agent/agent-adapter.js';
-import type { AgentAdapter, AgentAdapterOptions, ChannelWriter, EventFormat } from '../../src/core/agent/index.js';
-import type { MessageWriter } from '../../src/core/agent/message-streams.js';
-import type { MessageDelivery } from '../../src/core/format.js';
+import type { AgentAdapter, AgentAdapterOptions, ChannelWriter } from '../../src/core/agent/index.js';
+import type { EventFormat, MessageDelivery, MessageWriter } from '../../src/core/format.js';
 import { eventOf, readDelta } from '../../src/core/format-read.js';
 
 /** The test events. */

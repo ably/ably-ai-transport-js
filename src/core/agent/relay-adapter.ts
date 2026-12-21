@@ -23,11 +23,11 @@ import * as Ably from '@ably/pubsub-core';
 import { ErrorCode } from '../../errors.js';
 import { LogLevel, makeLogger } from '../../logger.js';
 import { errorMessage, settled } from '../../utils.js';
-import type { EventFormat } from '../format.js';
+import type { EventFormat, WriteEvent } from '../format.js';
 import { type AgentAdapterOptions, checkFormat, type EventWriterResult, type WriterHandoff } from './agent-adapter.js';
 import type { ChannelWriter } from './channel-writer.js';
 import { prepareHeaders } from './headers.js';
-import { MessageStreams, type MessageStreamsOptions, typeOf, type WriteEvent } from './message-streams.js';
+import { MessageStreams, type MessageStreamsOptions, typeOf } from './message-streams.js';
 
 /**
  * The `type` the relay reads off an error that `write` throws to have it skip

@@ -2,7 +2,7 @@ import type * as Anthropic from '@anthropic-ai/sdk/resources/messages';
 
 import { createProviderAdapter } from '../../core/agent/agent-adapter.js';
 import { type AgentAdapter, type AgentAdapterOptions, type ChannelWriter } from '../../core/agent/index.js';
-import { type MessageWriter } from '../../core/agent/message-streams.js';
+import { type MessageWriter } from '../../core/format.js';
 import { ANTHROPIC_MESSAGE_NAME, type AnthropicEvent } from '../events.js';
 
 const blockDelta = (out: MessageWriter, e: Anthropic.RawContentBlockDeltaEvent): Promise<string> | undefined => {

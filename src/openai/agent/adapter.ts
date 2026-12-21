@@ -57,9 +57,3 @@ import { writeEvent } from '../write.js';
  */
 export const openaiAdapter = (channel: ChannelWriter, options?: AgentAdapterOptions): AgentAdapter<OpenAIEvent> =>
   createProviderAdapter(channel, OPENAI_MESSAGE_NAME, 'ai-transport-openai', writeEvent, options);
-
-/**
- * The same function as {@link openaiAdapter}.
- * @deprecated Use {@link openaiAdapter}. Ably spells the term "adapter".
- */
-export const openaiAdaptor = openaiAdapter;

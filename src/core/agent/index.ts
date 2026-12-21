@@ -12,11 +12,9 @@ export type {
   WriterOptions,
   WrittenEvent,
 } from './adapter.js';
-// eslint-disable-next-line @typescript-eslint/no-deprecated -- the Adaptor names and Published stay exported as deprecated aliases, so code that names them still compiles
-export type { AgentAdaptor, AgentAdaptorOptions, Published } from './adapter.js';
+// eslint-disable-next-line @typescript-eslint/no-deprecated -- Published stays exported as a deprecated alias of WrittenEvent, so code that names it still compiles
+export type { Published } from './adapter.js';
 export { createAgentAdapter } from './adapter.js';
-// eslint-disable-next-line @typescript-eslint/no-deprecated -- createAgentAdaptor stays exported as a deprecated alias of createAgentAdapter, so code that names it still compiles
-export { createAgentAdaptor } from './adapter.js';
 export type { ChannelWriter } from './channel-writer.js';
 export type { HeaderPrimitive, MessageHeaders } from './headers.js';
 export type {

@@ -34,9 +34,3 @@ import { writeEvent } from '../write.js';
  */
 export const anthropicAdapter = (channel: ChannelWriter, options?: AgentAdapterOptions): AgentAdapter<AnthropicEvent> =>
   createProviderAdapter(channel, ANTHROPIC_MESSAGE_NAME, 'ai-transport-anthropic', writeEvent, options);
-
-/**
- * The same function as {@link anthropicAdapter}.
- * @deprecated Use {@link anthropicAdapter}. Ably spells the term "adapter".
- */
-export const anthropicAdaptor = anthropicAdapter;

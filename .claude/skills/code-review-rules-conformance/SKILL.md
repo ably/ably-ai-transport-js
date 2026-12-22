@@ -36,7 +36,7 @@ the conventions in `AGENTS.md`. Work from the rules as written in those files
 today — `.claude/rules/` is the source of truth and its set changes over time, so
 do not rely on a remembered or hardcoded list. Read each rule, then hold the
 change to what it actually says, covering whatever it addresses (type safety,
-error handling, logging, promises, abstractions, comments, framework specifics,
+error handling, logging, abstractions, comments, framework specifics,
 and the AGENTS.md conventions).
 
 Cite the specific rule file — and the clause within it — in every finding, and

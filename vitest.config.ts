@@ -9,12 +9,13 @@ export default defineConfig({
     setupFiles: ['test/helper/expectations.ts'],
     coverage: {
       enabled: false,
-      include: ['src/**/*'],
+      include: ['src/**/*.ts'],
       exclude: ['**/vite.config.ts'],
       reporter: ['text', 'html', 'json-summary', 'json'],
       reportOnFailure: true,
       provider: 'v8',
       ignoreEmptyLines: true,
+      thresholds: { lines: 90 },
     },
   },
 });

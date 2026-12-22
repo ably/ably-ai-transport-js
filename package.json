@@ -65,6 +65,7 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "test:integration": "vitest run --config vitest.config.integration.ts",
     "check:error-codes": "tsx scripts/validate-error-codes.ts",
     "precommit": "pnpm run format:check && pnpm run lint && pnpm run typecheck",

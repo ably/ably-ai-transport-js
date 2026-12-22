@@ -12,7 +12,9 @@
 #   * Anything `pnpm run lint`, `pnpm run typecheck`, `pnpm run format:check` or
 #     `pnpm run check:error-codes` already enforces is absent. CI runs those, so
 #     `any`, `!`, unused vars, `.js` import extensions, private-field naming,
-#     import order and error-code enum values need no check here.
+#     import order, error-code enum values, the import layers, the error type
+#     and message format, the log message format, the form of a suppression in
+#     `src` and `test`, and spec references there need no check here.
 #   * A pattern that cannot mechanically separate a violation from a legitimate
 #     use is absent even where a rule covers it. A gate that cries wolf gets
 #     ignored. Each such omission is noted at its check.
@@ -90,14 +92,6 @@ grep -E '^src/' "$WORK/added-nontest" > "$WORK/added-sdk" || true
 
 finding() { printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4"; }
 
-# The `path:line` of the first added line containing a literal. Checks that
-# match on an extracted string (a message, a log line) use this to anchor
-# their finding; grepping the working tree instead would miss whenever the
-# head revision is not the checkout.
-site_of() {
-  grep -F -- "$1" "$WORK/added" 2>/dev/null | head -1 | cut -d: -f1,2
-}
-
 # Reports each `path:line:content` record on stdin under one check id.
 # Deduplicates against the base revision: a line whose exact text already
 # existed in that file before the change is not this change's finding. Without
@@ -134,34 +128,30 @@ awk '{print $2}' "$WORK/names" \
         'submodule ref moved; AGENTS.md allows this only towards a commit that already exists upstream, authored and reviewed in a real clone of that repository'
     done
 
-## 2. Type and lint suppressions (.claude/rules/TYPES.md).
-## A `@ts-*` comment is always a blocker: TYPES.md admits no form of it. An
-## `eslint-disable` carrying a `-- <justification>` is reported as a notice,
-## because the repo's own source uses that form and review has accepted it; a
-## bare disable, with nothing said about why, stays a blocker.
+## 2. Type and lint suppressions.
+## Lint settles their form in `src` and `test`: no `@ts-*` comment, and an
+## `eslint-disable` only for the next line, with its rules and a reason. The
+## examples and demos are outside that lint, so the same two tests run here for
+## them. A suppression that passes is still reported as a notice wherever it
+## is added, because only a reviewer can say whether its reason holds.
 grep -E '@ts-(ignore|expect-error|nocheck)' "$WORK/added-nontest" \
-  | grep -E '^(src|examples|demo)/' \
+  | grep -E '^(examples|demo)/' \
   | report_new_lines BLOCKER suppression \
-    'TypeScript suppression added; TYPES.md forbids @ts-ignore/@ts-expect-error/@ts-nocheck in source, example and demo code'
+    'TypeScript suppression added; @ts-ignore, @ts-expect-error and @ts-nocheck are not used in example and demo code'
 
 grep -E 'eslint-disable' "$WORK/added-nontest" \
-  | grep -E '^(src|examples|demo)/' \
+  | grep -E '^(examples|demo)/' \
   | grep -vE ' -- [^[:space:]]' \
   | report_new_lines BLOCKER suppression \
-    'eslint-disable with no `-- <justification>`; TYPES.md forbids disable directives in source, example and demo code'
+    'eslint-disable with no `-- <justification>` in example or demo code'
 
 grep -E 'eslint-disable' "$WORK/added-nontest" \
   | grep -E '^(src|examples|demo)/' \
   | grep -E ' -- [^[:space:]]' \
   | report_new_lines NOTICE justified-suppression \
-    'justified eslint-disable added; TYPES.md forbids disable directives outright, so confirm the justification holds'
+    'justified eslint-disable added; confirm the justification holds'
 
-## 3. Ably.ErrorInfo is the sole error type (.claude/rules/ERRORS.md).
-grep -E 'new Error\(' "$WORK/added-sdk" \
-  | report_new_lines BLOCKER plain-error \
-    'plain Error constructed in src/; ERRORS.md makes Ably.ErrorInfo the sole error type'
-
-## 4. Every `as` cast carries a comment explaining why (.claude/rules/TYPES.md).
+## 3. Every `as` cast carries a comment explaining why (.claude/rules/TYPES.md).
 ## The comment may sit on the cast's own line or the line directly above it, so
 ## each candidate is re-read from the head revision to see its neighbour.
 ## `Foo as Bar` inside a multi-line import or export block is an alias, not a
@@ -219,44 +209,14 @@ report_casts() {
 
 cast_candidates < "$WORK/added-sdk" | report_casts BLOCKER
 
-## 5. No new spec-point references (AGENTS.md: the specification is not maintained).
-## Scoped to the code trees. Outside them the pattern appears in prose about the
-## rule rather than as a reference — this script's own text among it.
-grep -E '^(src|test|examples|demo)/' "$WORK/added" \
+## 4. No new spec-point references (AGENTS.md: the specification is not maintained).
+## Lint rejects one in `src` and `test`, so this covers the examples and demos.
+grep -E '^(examples|demo)/' "$WORK/added" \
   | grep -E '// Spec: AIT-' \
   | report_new_lines BLOCKER new-spec-ref \
-    'new `// Spec: AIT-*` reference; AGENTS.md states the specification is stale and forbids adding new spec references'
+    'new `// Spec: AIT-*` reference; AGENTS.md states the specification is stale and unmaintained'
 
-## 6. ErrorInfo message format (.claude/rules/ERRORS.md).
-## Only a literal passed straight to the constructor is judged. A message built
-## from a variable or a call carries no literal, and the rule cannot speak to it.
-git diff -U0 "$DIFF_RANGE" -- 'src/*' \
-  | grep -E '^\+' \
-  | grep -oE "new Ably\.ErrorInfo\([\`']([^\`']*)" \
-  | sed -E "s/new Ably\.ErrorInfo\([\`']//" \
-  | sort -u \
-  | while IFS= read -r msg; do
-      [ -z "$msg" ] && continue
-      git grep -qF -- "$msg" "$BASE" -- 'src/*' 2>/dev/null && continue
-      site=$(site_of "$msg")
-      case $msg in
-        'unable to '*';'*) : ;;
-        [[:upper:]]*)
-          finding MAJOR error-message-format "${site:-src/}" \
-            "ErrorInfo message starts with a capital; ERRORS.md requires lowercase: $msg" ;;
-        'cannot '*|'can not '*|'failed to '*|'could not '*)
-          finding MAJOR error-message-format "${site:-src/}" \
-            "ERRORS.md forbids this message prefix; the pattern is \"unable to <operation>; <reason>\": $msg" ;;
-        'unable to '*)
-          finding MAJOR error-message-format "${site:-src/}" \
-            "ErrorInfo message has no \"; <reason>\" clause; ERRORS.md pattern is \"unable to <operation>; <reason>\": $msg" ;;
-        *)
-          finding MAJOR error-message-format "${site:-src/}" \
-            "ErrorInfo message does not open with \"unable to \"; ERRORS.md pattern is \"unable to <operation>; <reason>\": $msg" ;;
-      esac
-    done
-
-## 7. ErrorInfo statusCode matches its code (.claude/rules/ERRORS.md).
+## 5. ErrorInfo statusCode matches its code (.claude/rules/ERRORS.md).
 ## For codes 10000-59999 the HTTP statusCode is the code's first three digits.
 ## Custom 104xxx codes are exempt: ERRORS.md has those pick a status by hand.
 grep -oE 'ErrorInfo\([^)]*,[[:space:]]*[0-9]{5},[[:space:]]*[0-9]{3}' "$WORK/added-sdk" \
@@ -272,25 +232,7 @@ grep -oE 'ErrorInfo\([^)]*,[[:space:]]*[0-9]{5},[[:space:]]*[0-9]{3}' "$WORK/add
         "code $code should carry statusCode $expected, not $status (ERRORS.md, StatusCode derivation)"
     done
 
-## 8. Log message format `ClassName.methodName(); <description>` (.claude/rules/LOGGING.md).
-grep -oE "logger\.(trace|debug|info|warn|error)\([\`'][^\`']*" "$WORK/added-sdk" \
-  | sed -E "s/logger\.(trace|debug|info|warn|error)\([\`']//" \
-  | sort -u \
-  | while IFS= read -r msg; do
-      [ -z "$msg" ] && continue
-      printf '%s' "$msg" | grep -qE '^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)?\(\);' && continue
-      git grep -qF -- "$msg" "$BASE" -- 'src/*' 2>/dev/null && continue
-      site=$(site_of "$msg")
-      finding MAJOR log-message-format "${site:-src/}" \
-        "log message does not match \"ClassName.methodName(); <description>\" (LOGGING.md): $msg"
-    done
-
-## 9. Log data belongs in the context object, not the message (.claude/rules/LOGGING.md).
-grep -E "logger\.(trace|debug|info|warn|error)\(\`[^\`]*\\\$\{" "$WORK/added-sdk" \
-  | report_new_lines MAJOR log-interpolation \
-    'log message interpolates a value; LOGGING.md requires structured data in the context object instead'
-
-## 10. Channel state names are UPPERCASE and unquoted in prose (AGENTS.md,
+## 6. Channel state names are UPPERCASE and unquoted in prose (AGENTS.md,
 ## Additional conventions). Prose only: comments, JSDoc, markdown and test
 ## descriptions. SUSPENDED and FAILED are omitted from the word list: `suspended`
 ## and `failed` also name run and tool-call statuses, and nothing mechanical
@@ -301,7 +243,7 @@ grep -E ':[0-9]+:[[:space:]]*(//|\*|/\*)|\.md:|\b(it|test|describe)\(' "$WORK/ad
   | report_new_lines MINOR channel-state-case \
     'channel state name in prose is quoted or backticked; AGENTS.md writes them bare and UPPERCASE'
 
-## 11. Comments anchor to the present, not to the prior design (.claude/rules/COMMENTS.md).
+## 7. Comments anchor to the present, not to the prior design (.claude/rules/COMMENTS.md).
 ## The word list holds only phrases that can mean nothing but "how it used to
 ## be". "no longer" and "replaces" are deliberately absent: both read naturally
 ## as present-tense descriptions of runtime behaviour ("the done entry replaces
@@ -313,7 +255,7 @@ grep -E ':[0-9]+:[[:space:]]*(//|\*|/\*)|\b(it|test|describe)\(' "$WORK/added" \
   | report_new_lines MINOR backward-looking-comment \
     'comment or test description anchors to how the code used to be; COMMENTS.md requires present-tense description of current behaviour'
 
-## 12. Source changes ship with tests (AGENTS.md, What a complete change includes).
+## 8. Source changes ship with tests (AGENTS.md, What a complete change includes).
 ## `src/version.ts` is excluded: it holds only the VERSION constant that
 ## `/release` bumps in lockstep with package.json, so a release PR touches it
 ## with nothing to test, every time.
@@ -325,7 +267,7 @@ if [ -n "$changed_src" ]; then
   fi
 fi
 
-## 13. Public API removals, reported as a fact for the reviewer to confirm.
+## 9. Public API removals, reported as a fact for the reviewer to confirm.
 ## Only what an entry-point index.ts re-exports is public API (.claude/rules/DESIGN.md).
 ## An export that merely moved to a different entry point is not a removal, so
 ## the identifiers are compared against every index.ts at the head revision.
@@ -382,17 +324,6 @@ cut -f1 "$WORK/api-gone" | sort -u | while IFS= read -r path; do
   finding NOTICE public-api-change "$path" \
     "$count identifier(s) no longer exported from any entry point, so this is a public API change: $names"
 done
-
-## 14. The core knows no provider (src/AGENTS.md, Layers).
-## A provider is any directory of src/ but core, read off the tree so a new one
-## is covered. The core's one package is Pub/Sub, so any other is a provider's
-## SDK.
-providers=$(git ls-tree -d --name-only "$HEAD" src/ | sed 's#^src/##' | grep -vx core | paste -sd'|' -)
-grep -E '^src/core/' "$WORK/added" \
-  | grep -E "from '(\.\./)+($providers)/|from '[^.']" \
-  | grep -vE "from '@ably/pubsub-core'" \
-  | report_new_lines BLOCKER layer-violation \
-    'the core imports a provider; src/AGENTS.md requires src/core to know nothing of any provider'
 
 # --------------------------------------------------------------------- summary
 

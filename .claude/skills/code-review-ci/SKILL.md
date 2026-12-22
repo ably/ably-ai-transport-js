@@ -179,8 +179,10 @@ Two categories are absent, and adding them back would defeat the point:
 - **Anything CI already enforces.** `pnpm run lint`, `pnpm run typecheck`,
   `pnpm run format:check` and `pnpm run check:error-codes` run on every PR, so
   `any`, `!`, unused code, `.js` import extensions, private-field naming,
-  import order, formatting and error-code enum values are already gated. A
-  second opinion on them costs tokens and finds nothing new.
+  import order, formatting, error-code enum values, the import layers, the
+  error type and message format, the log message format, and the form of a
+  suppression are already gated. A second opinion on them costs tokens and
+  finds nothing new.
 - **Judgement a competent reviewer would not always share.** The bar for a
   judgement check here is not "does it need a model" — it is "would two
   reviewers reach the same verdict". Correctness, DRY, simplicity, whether an

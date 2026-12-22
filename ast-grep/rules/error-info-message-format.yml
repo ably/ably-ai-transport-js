@@ -1,0 +1,29 @@
+id: error-info-message-format
+language: TypeScript
+severity: error
+files:
+  - src/**/*.ts
+utils:
+  error-info-message:
+    nthChild: 1
+    inside:
+      kind: arguments
+      inside:
+        kind: new_expression
+        has:
+          field: constructor
+          regex: ^Ably\.ErrorInfo$
+rule:
+  all:
+    - any:
+        - kind: string
+        - kind: template_string
+    - not:
+        regex: ^[`'"]unable to [^;]+; \S
+    - any:
+        - matches: error-info-message
+        - inside:
+            kind: ternary_expression
+            matches: error-info-message
+message: '`Ably.ErrorInfo` message that is not `unable to <operation>; <reason>`.'
+note: Write it in lower case, as in `unable to send foo; the channel is not attached`.

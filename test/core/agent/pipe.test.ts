@@ -253,6 +253,22 @@ describe('pipe', () => {
       );
     });
 
+    it('releases a source whose return() gives a bare result without logging', async () => {
+      const logHandler = vi.fn();
+      const logger = makeLogger({ logLevel: LogLevel.Warn, logHandler });
+      const controller = new AbortController();
+      const state = { returned: false };
+      const pending = pipeStream({ [Symbol.asyncIterator]: () => returnBareResult<TestEvent>(state) }, channel, {
+        signal: controller.signal,
+        logger,
+      });
+      controller.abort();
+      await expect(pending).rejects.toBeErrorInfoWithCode(ErrorCode.OperationCancelled);
+      expect(state.returned).toBe(true);
+      await flushMicrotasks();
+      expect(logHandler).not.toHaveBeenCalled();
+    });
+
     it('writes nothing more after the cancel', async () => {
       const controller = new AbortController();
       const source = abortingAfter<TestEvent>(controller, { type: 'note', text: 'first' });
@@ -521,3 +537,24 @@ const returnThrowing = <E>(state: { returned: boolean }): AsyncIterator<E> => ({
     throw new Error('teardown failed');
   },
 });
+
+/**
+ * An iterator that never yields and whose `return()` hands back its result
+ * directly rather than in a promise, as a hand-rolled iterator in plain
+ * JavaScript can.
+ * @param state - The fixture state whose `returned` flag to set.
+ * @param state.returned - Set when `return()` is called.
+ * @returns The iterator.
+ */
+const returnBareResult = <E>(state: { returned: boolean }): AsyncIterator<E> => {
+  const iterator = {
+    next: async () => neverSettles(),
+    return: (): IteratorResult<E> => {
+      state.returned = true;
+      return { done: true, value: undefined };
+    },
+  };
+  // CAST: the type demands that return() give a promise, but `await` accepts
+  // a bare result, and an untyped source can return one.
+  return iterator as unknown as AsyncIterator<E>;
+};

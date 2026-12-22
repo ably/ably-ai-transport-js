@@ -1,0 +1,18 @@
+id: no-promise-chains
+valid:
+  - |
+    const run = async () => {
+      try {
+        await foo.bar();
+      } catch (error) {
+        report(error);
+      }
+    };
+  - const then = foo.then;
+  - void foo.bar();
+invalid:
+  - foo.bar().then((value) => use(value));
+  - foo.bar().catch(report);
+  - foo.bar?.().catch(report);
+  - foo.bar()?.then(use);
+  - const tagged = Promise.race([foo.then(() => 'foo'), bar]);

@@ -1,5 +1,7 @@
 # Supply chain hardening: only allow build scripts for known packages.
 allowBuilds:
+  # Runs the project's own lint rules; puts the platform's binary in place.
+  '@ast-grep/cli': true
   # Bundler used by vite; installs the platform-specific binary helper.
   esbuild: true
   # Rust-based module resolver used by eslint-plugin-import-x.

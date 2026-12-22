@@ -13,7 +13,6 @@
 
 - Channel state names in prose are UPPERCASE and bare (no backticks or quotes): ATTACHED, DETACHED, SUSPENDED, FAILED, … Use lowercase when the word is a verb ("before re-attaching").
 - Every exported type and member gets JSDoc that describes the contract rather than restating the name. For a callback or hook, say whether it is called with a value to observe, to mutate in place, or to return a replacement.
-- Import dependencies as namespaces (`import * as Ably from '@ably/pubsub-core'`, `import type * as AI from 'ai'`). Use named imports only where the dependency exports the namespace itself or a heritage clause needs it. Source uses `@ably/pubsub-core`, never a per-side Pub/Sub package: the application picks its side and passes in a channel. Provider SDKs are type-only imports, except in a client adapter that extends a framework class at runtime, which gets its own entry point.
 - Write no speculative code. Every added line is used by the current task. Remove what a change leaves dead.
 
 ## What a complete change includes

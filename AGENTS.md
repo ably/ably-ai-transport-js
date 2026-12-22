@@ -5,6 +5,7 @@
 ## Where guidance is kept
 
 - `.claude/rules/` contains project-wide policy only: comments, design, errors, logging, tests, types.
+- A convention that a tool can check is an ast-grep rule in `ast-grep/rules/` and is not repeated in prose. Write the rule's `message` and `note` so the lint report alone tells an agent what is wrong, why, and what to do. Suppress a legitimate exception with `// ast-grep-ignore: <rule-id> -- <reason>`.
 - Guidance about one part of the code base sits beside it, in module doc comments or an `AGENTS.md` in its directory. Each `AGENTS.md` has a `CLAUDE.md` next to it containing only `@AGENTS.md`.
 - These files state conventions and the reasons for them. Leave out anything an agent can read off the code or the config. Use generic examples (`Foo.bar()`) rather than real symbols, which drift.
 

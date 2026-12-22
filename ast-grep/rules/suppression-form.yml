@@ -1,0 +1,15 @@
+id: suppression-form
+language: TypeScript
+severity: error
+files:
+  - src/**/*.ts
+  - test/**/*.ts
+rule:
+  kind: comment
+  regex: ^(//|/\*+)\s*(eslint-(disable|enable)|ast-grep-ignore)
+  not:
+    regex: ^//\s*(eslint-disable-next-line\s+[@\w/-]+(\s*,\s*[@\w/-]+)*|ast-grep-ignore:\s*[\w-]+(\s*,\s*[\w-]+)*)\s+--\s+\S
+message: Lint suppression that does not name one line, its rules and a reason.
+note: |-
+  Write `// eslint-disable-next-line <rule> -- <reason>` or
+  `// ast-grep-ignore: <rule-id> -- <reason>` on the line above.

@@ -1,0 +1,35 @@
+id: suppression-form
+valid:
+  - |
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the dependency declares it so
+    const foo: any = bar;
+  - |
+    // eslint-disable-next-line no-console, unicorn/no-null -- both are what the fixture is for
+    console.log(null);
+  - |
+    // ast-grep-ignore: no-promise-chains -- the dependency's builder is not a promise
+    foo.then(bar);
+  - |
+    // A sentence that mentions eslint-disable is not a directive.
+    const foo = 1;
+invalid:
+  - |
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const foo: any = bar;
+  - |
+    // eslint-disable-next-line -- no rule is named
+    const foo: any = bar;
+  - |
+    /* eslint-disable @typescript-eslint/no-explicit-any -- covers the rest of the file */
+    const foo: any = bar;
+  - |
+    /* eslint-disable */
+    const foo: any = bar;
+  - |
+    const foo: any = bar; // eslint-disable-line @typescript-eslint/no-explicit-any -- on the same line
+  - |
+    // ast-grep-ignore
+    foo.then(bar);
+  - |
+    // ast-grep-ignore: no-promise-chains
+    foo.then(bar);

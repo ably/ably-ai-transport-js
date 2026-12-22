@@ -20,6 +20,7 @@ import { Message } from '@ably/pubsub-server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createAgentAdapter, createEventReader, ErrorCode, type MessageDelivery } from '../../../src/index.js';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- no entry point exports the version, which the agent header is asserted to carry
 import { VERSION } from '../../../src/version.js';
 import { uniqueChannelName } from '../../helper/identifier.js';
 import { closeAllClients, pubsubClient } from '../../helper/pubsub-client.js';

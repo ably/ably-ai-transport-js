@@ -252,4 +252,20 @@ export default [
     },
   },
   ...layers,
+  {
+    files: ['test/integration/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '/src/(?!(?:[^/]+/)?(?:client/)?index\\.js$)',
+              message: 'An integration test imports the SDK from an entry point, as an application does.',
+            },
+          ],
+        },
+      ],
+    },
+  },
 ];

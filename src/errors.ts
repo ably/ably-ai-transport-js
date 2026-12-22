@@ -93,11 +93,11 @@ export enum ErrorCode {
   /**
    * A channel message could not be read (Ably 104009, `message_read_failed`):
    * a message of an adapter's whose `data` is not one of its events, or a patch
-   * that does anything but append to a stream's text. The useChat transport
-   * ends a reply that is reading a turn with this when a message arrives live
-   * during that turn and cannot be read, and the AG-UI agent ends the run it
-   * reads the same way. A message the useChat transport reads from history that
-   * cannot be read is only logged, and the reply goes on without it.
+   * that does not apply to the message it changes. The useChat transport ends
+   * a reply that is reading a turn with this when a message arrives live during
+   * that turn and cannot be read, and the AG-UI agent ends the run it reads the
+   * same way. A message the useChat transport reads from history that cannot be
+   * read is only logged, and the reply goes on without it.
    */
   MessageReadFailed = 104009,
 }

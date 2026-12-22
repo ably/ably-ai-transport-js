@@ -24,7 +24,7 @@
 
 Do not edit `CHANGELOG.md` or the package `version`: `/release` writes both.
 
-Before presenting a change, run `pnpm run precommit` and `pnpm test`, and fix warnings as well as errors. For a large or risky change, also run `/code-review-all`.
+Before presenting a change, run `pnpm run precommit` and `pnpm test`. For a large or risky change, also run `/code-review-all`.
 
 ## Submodules
 

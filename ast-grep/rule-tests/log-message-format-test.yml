@@ -1,0 +1,29 @@
+id: log-message-format
+valid:
+  - |
+    this._logger.trace('DefaultFoo.bar();');
+  - |
+    this._logger.debug('DefaultFoo.bar(); promoting serial', { msgId, serial });
+  - |
+    logger.warn('fooBar(); unexpected action', { action });
+  - |
+    this._logger.error("Foo.read(); the format's read threw", { error });
+  - |
+    foo.logger.info('DefaultFoo(); started');
+  - |
+    console.log(message);
+  - |
+    this._subscriber.error(failure);
+invalid:
+  - |
+    this._logger.debug(`DefaultFoo.end(); ${id} ended with reason ${reason}`);
+  - |
+    logger.debug('DefaultFoo.end(); ended ' + id);
+  - |
+    logger.warn('something failed', { id });
+  - |
+    logger.error('DefaultFoo.bar; failed');
+  - |
+    this._logger.info(message, { id });
+  - |
+    logger.debug(`DefaultFoo.bar(); done`);

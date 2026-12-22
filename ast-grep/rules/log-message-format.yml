@@ -1,0 +1,27 @@
+id: log-message-format
+language: TypeScript
+severity: error
+files:
+  - src/**/*.ts
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        kind: member_expression
+        all:
+          - has:
+              field: object
+              regex: (^|[._])logger$
+          - has:
+              field: property
+              regex: ^(trace|debug|info|warn|error)$
+    - has:
+        field: arguments
+        has:
+          nthChild: 1
+          not:
+            kind: string
+            regex: ^['"][A-Za-z_]\w*(\.\w+)?\(\);( \S.*)?['"]$
+message: Log message that is not a literal `Name.method(); <description>`.
+note: Put values in the context object, as in `logger.debug('Foo.bar(); done', { id })`.

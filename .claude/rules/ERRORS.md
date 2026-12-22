@@ -40,20 +40,6 @@ Every error should either be handled internally with a clear recovery strategy, 
 - Overloading error events (using the same `on('error')` for both auth failures and parse errors without distinguishable codes).
 - Retry without backoff or limits (an SDK retrying forever on a 401 is a bug, not resilience).
 
-## Error Type
-
-Use `Ably.ErrorInfo` from `@ably/pubsub-core` as the sole error type. Do not define a custom error class.
-
-```ts
-import * as Ably from '@ably/pubsub-core';
-```
-
-Constructor signature:
-
-```ts
-new Ably.ErrorInfo(message: string, code: number, statusCode: number, cause?: Ably.ErrorInfo)
-```
-
 ## Error Codes
 
 Error codes are the values of the `ErrorCode` enum in `src/errors.ts`. Each value is a numeric code.
@@ -70,27 +56,6 @@ export enum ErrorCode {
   FooFailed = 104000,
   // ...
 }
-```
-
-## Error Message Format
-
-Always lowercase. Pattern: `"unable to <operation>; <reason>"`.
-
-```ts
-// Correct
-throw new Ably.ErrorInfo('unable to send message; foo is not attached', ErrorCode.FooInInvalidState, 400);
-throw new Ably.ErrorInfo('unable to detach foo; foo is in failed state', ErrorCode.FooInInvalidState, 400);
-
-// Wrong: do not use these prefixes
-('cannot send message');
-('failed to send message');
-('Could not send message');
-```
-
-Dynamic context is allowed in the message:
-
-```ts
-throw new Ably.ErrorInfo(`unable to create foo; invalid foo configuration: ${reason}`, ErrorCode.InvalidArgument, 400);
 ```
 
 ## Wrapping Errors with Cause
@@ -113,13 +78,7 @@ try {
 
 This preserves the error chain for debugging. You can propagate the original code/statusCode (as above) or assign a new code depending on context.
 
-## Throwing Errors
-
-Throw `Ably.ErrorInfo` directly; do not wrap it in `Error`:
-
-```ts
-throw new Ably.ErrorInfo('unable to end stream; stream has already ended', ErrorCode.InvalidArgument, 400);
-```
+## Rejecting Promises
 
 For rejected promises where the type system requires `Error`, cast:
 

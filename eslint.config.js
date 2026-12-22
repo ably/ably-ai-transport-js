@@ -35,7 +35,22 @@ const coreLayer = [
   { regex: '^(?!@ably/pubsub-core$)[^.]', message: 'The core imports no provider SDK.' },
   { regex: providerDirectory, message: 'The core imports no provider.' },
 ];
-const providerLayer = [{ regex: providerDirectory, message: 'A provider imports no other provider.' }];
+const providerLayer = [
+  { regex: providerDirectory, message: 'A provider imports no other provider.' },
+  {
+    regex: '^(ably$|ably/|@ably/pubsub-(?!core$))',
+    message: 'Source imports @ably/pubsub-core: the application picks its side and passes in a channel.',
+  },
+];
+// A provider's SDK is an optional peer, so nothing loads it at runtime. A
+// client adapter that extends its framework's class does load the framework,
+// and has an entry point of its own so that only its users do.
+const typeOnlySdk = {
+  regex: '^(?!@ably/|ably$|ably/)[^.]',
+  allowTypeImports: true,
+  message: "A provider's SDK is a type-only import: write `import type * as Foo from 'foo'`.",
+};
+const frameworkClients = ['src/ag-ui/client/**'];
 const noSide = { regex: '/(agent|client)/', message: 'What both sides are built on imports neither side.' };
 const noClient = { regex: '/client/', message: 'The agent side imports nothing of the client side.' };
 const noAgent = { regex: '/agent/', message: 'The client side imports nothing of the agent side.' };
@@ -52,16 +67,24 @@ const noWrite = {
 const layer = (files, patterns, ignores = []) => ({
   files,
   ignores,
-  rules: { 'no-restricted-imports': ['error', { patterns }] },
+  rules: { '@typescript-eslint/no-restricted-imports': ['error', { patterns }] },
 });
 const layers = [
   layer(['src/core/*.ts'], [...coreLayer, noSide]),
   layer(['src/core/agent/**/*.ts'], [...coreLayer, noClient]),
   layer(['src/core/client/**/*.ts'], [...coreLayer, noAgent]),
-  layer(['src/*/index.ts'], providerLayer, ['src/core/**']),
-  layer(['src/*/*.ts'], [...providerLayer, noSide], ['src/core/**', 'src/*/index.ts']),
-  layer(['src/*/agent/**/*.ts'], [...providerLayer, noClient, noRead], ['src/core/**']),
-  layer(['src/*/client/**/*.ts'], [...providerLayer, noAgent, noWrite], ['src/core/**']),
+  layer(['src/*/index.ts'], [...providerLayer, typeOnlySdk], ['src/core/**']),
+  layer(['src/*/*.ts'], [...providerLayer, typeOnlySdk, noSide], ['src/core/**', 'src/*/index.ts']),
+  layer(['src/*/agent/**/*.ts'], [...providerLayer, typeOnlySdk, noClient, noRead], ['src/core/**']),
+  layer(
+    ['src/*/client/**/*.ts'],
+    [...providerLayer, typeOnlySdk, noAgent, noWrite],
+    ['src/core/**', ...frameworkClients],
+  ),
+  layer(
+    frameworkClients.map((directory) => `${directory}/*.ts`),
+    [...providerLayer, noAgent, noWrite],
+  ),
 ];
 
 export default [

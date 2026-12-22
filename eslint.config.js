@@ -22,7 +22,7 @@ const compat = new FlatCompat({
   allConfig: js.configs.all,
 });
 
-// The layers `src/AGENTS.md` sets out, held by the text of each import: the
+// The layers of `src`, held by the text of each import: the
 // import plugin's path zones need a resolver to take a `.js` specifier to its
 // `.ts` file. A provider is any directory of `src/` but `core`, so a new one
 // is covered.
@@ -51,9 +51,18 @@ const typeOnlySdk = {
   message: "A provider's SDK is a type-only import: write `import type * as Foo from 'foo'`.",
 };
 const frameworkClients = ['src/ag-ui/client/**'];
-const noSide = { regex: '/(agent|client)/', message: 'What both sides are built on imports neither side.' };
-const noClient = { regex: '/client/', message: 'The agent side imports nothing of the client side.' };
-const noAgent = { regex: '/agent/', message: 'The client side imports nothing of the agent side.' };
+const noSide = {
+  regex: '/(agent|client)/',
+  message: 'What both sides are built on imports neither side: it would carry that side to the other.',
+};
+const noClient = {
+  regex: '/client/',
+  message: "The agent side imports nothing of the client side, so a backend never loads a client's framework.",
+};
+const noAgent = {
+  regex: '/agent/',
+  message: 'The client side imports nothing of the agent side, so a browser bundle never carries an adapter.',
+};
 const noRead = {
   regex: '^(\\.\\./)+(read|format)\\.js$',
   message: "An agent adapter imports its provider's events and write, so it carries no read.",

@@ -1,0 +1,19 @@
+id: errors-are-error-info
+valid:
+  - |
+    throw new Ably.ErrorInfo('unable to foo; bar is closed', ErrorCode.Foo, 400);
+  - |
+    const foo = new Foo(bar);
+  - |
+    class Foo extends Bar.Baz {}
+invalid:
+  - |
+    throw new Error('foo');
+  - |
+    throw new TypeError('foo');
+  - |
+    const error = new globalThis.Error('foo');
+  - |
+    throw new FooError('foo');
+  - |
+    class FooError extends Error {}

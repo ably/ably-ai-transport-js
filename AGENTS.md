@@ -4,7 +4,7 @@
 
 ## Where guidance is kept
 
-- `.claude/rules/` contains project-wide policy only: comments, design, errors, logging, promises, tests, types.
+- `.claude/rules/` contains project-wide policy only: comments, design, errors, logging, tests, types.
 - Guidance about one part of the code base sits beside it, in module doc comments or an `AGENTS.md` in its directory. Each `AGENTS.md` has a `CLAUDE.md` next to it containing only `@AGENTS.md`.
 - These files state conventions and the reasons for them. Leave out anything an agent can read off the code or the config. Use generic examples (`Foo.bar()`) rather than real symbols, which drift.
 

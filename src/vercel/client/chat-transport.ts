@@ -15,8 +15,7 @@
 
 import * as Ably from '@ably/pubsub-core';
 import type * as AI from 'ai';
-// A named import for the one SDK type in a heritage clause: `import-x/namespace`
-// cannot verify a namespaced generic in `extends`, though tsc resolves it.
+// ast-grep-ignore: dependency-imports-are-namespaces -- `import-x/namespace` cannot verify a namespaced generic in `extends`, though tsc resolves it
 import type { ChatTransport } from 'ai';
 
 import { ErrorCode } from '../../errors.js';

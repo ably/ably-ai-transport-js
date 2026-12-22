@@ -73,6 +73,17 @@ jobs:
           base=$(git merge-base "$BASE_SHA" "$HEAD_SHA")
           echo "base=$base" >> "$GITHUB_OUTPUT"
 
+      # A PR stacked on a branch that has since been rebased still holds that
+      # branch's old commits, and both gates and the assessment would read them
+      # as this PR's changes. Failing here skips the gates and, through `needs`,
+      # the assessment, so its once-per-PR answer waits for the rebased push.
+      - name: Check the PR is current with its base
+        id: stack
+        run: |
+          .github/scripts/check-stack-current.sh \
+            "${{ github.event.pull_request.base.sha }}" \
+            "${{ github.event.pull_request.head.sha }}"
+
       - name: Generate GitHub App Token
         id: generate-token
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3
@@ -120,7 +131,7 @@ jobs:
       # Not gated on the rules gate having succeeded: the two answer unrelated
       # questions, and a crash in one should not silently drop the other.
       - name: Run the decision-record gate
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
         uses: anthropics/claude-code-action@f87768c6d25f92ae6efa7175e223ef77d4cbf97f # v1
         env:
           GH_TOKEN: ${{ steps.generate-token.outputs.token }}
@@ -156,9 +167,11 @@ jobs:
 
       # Runs even when a gate step failed: a gate that crashed must still say so
       # on the PR, and must still fail the check rather than leave it green. Not
-      # on cancellation, though — a superseded run has nothing to report.
+      # on cancellation, though — a superseded run has nothing to report — nor
+      # when a stale stack stopped the gates before they ran: that step's own
+      # error is the report.
       - name: Post the gate report
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ steps.generate-token.outputs.token }}
         run: |

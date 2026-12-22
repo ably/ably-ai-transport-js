@@ -29,4 +29,4 @@ Before presenting a change, run `pnpm run precommit` and `pnpm test`. For a larg
 ## Submodules
 
 - Never edit `ably-common/` or `specification/` in place. Bump a submodule only to a commit that already exists upstream. If one needs a change, say so and let the user make it in a real clone.
-- `specification/` is stale and unmaintained: do not cite it or gate work on it, and add no new `// Spec: AIT-*` references. Existing ones may stay.
+- `specification/` is stale and unmaintained: do not cite it or gate work on it.

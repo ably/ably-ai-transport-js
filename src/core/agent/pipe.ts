@@ -53,8 +53,15 @@ const toPuller = <E>(source: PipeSource<E>, logger: Logger): Puller<E> => {
     };
   }
   const iterator = source[Symbol.asyncIterator]();
-  const warnReturnFailed = (error: unknown): void => {
-    logger.warn('AgentAdapter.pipe(); source return() failed', { error: errorMessage(error) });
+  // Best-effort teardown, which `release` does not await. The pipe has settled
+  // its outcome before this runs, so a source whose return() throws or rejects
+  // is logged here and never becomes the pipe's rejection.
+  const returnSource = async (): Promise<void> => {
+    try {
+      await iterator.return?.();
+    } catch (error) {
+      logger.warn('AgentAdapter.pipe(); source return() failed', { error: errorMessage(error) });
+    }
   };
   return {
     read: async () => {
@@ -62,14 +69,7 @@ const toPuller = <E>(source: PipeSource<E>, logger: Logger): Puller<E> => {
       return result.done ? { done: true } : { done: false, value: result.value };
     },
     release: () => {
-      // Best-effort teardown. The pipe has settled its outcome before this
-      // runs, so a source whose return() fails is logged here and never
-      // becomes the pipe's rejection; the .catch is where that failure surfaces.
-      try {
-        iterator.return?.().catch(warnReturnFailed);
-      } catch (error) {
-        warnReturnFailed(error);
-      }
+      void returnSource();
     },
   };
 };

@@ -1,0 +1,15 @@
+id: no-promise-chains
+language: TypeScript
+severity: error
+files:
+  - src/**/*.ts
+rule:
+  kind: call_expression
+  has:
+    field: function
+    kind: member_expression
+    has:
+      field: property
+      regex: ^(then|catch)$
+message: Promise chain. Use async/await with try/catch instead of .then() or .catch().
+note: A promise whose result is not needed is discarded with `void`.

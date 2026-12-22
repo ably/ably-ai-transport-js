@@ -72,7 +72,7 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test
+      - run: pnpm run test:coverage
 
   # The `ai` peer range spans two majors, so typecheck and test against each of
   # them. The lockfile pins one; this job overrides the AI SDK packages to the

@@ -1,8 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
-/* eslint-disable @typescript-eslint/no-explicit-any */
-/* eslint-disable @typescript-eslint/no-empty-object-type */
-
-import type { Assertion, AsymmetricMatchersContaining } from 'vitest';
+import 'vitest';
 
 import type { ErrorInfoCompareType } from './expectations.ts';
 
@@ -15,7 +11,9 @@ interface CustomMatchers<R = unknown> {
 }
 
 declare module 'vitest' {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-empty-object-type -- an interface merges with vitest's only if it repeats vitest's type parameter, and it adds members by extending alone
   interface Assertion<T = any> extends CustomMatchers<T> {}
 
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- adds members to vitest's interface by extending alone
   interface AsymmetricMatchersContaining extends CustomMatchers {}
 }

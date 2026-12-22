@@ -143,6 +143,10 @@ export default [
       'unicorn/filename-case': 'error',
       '@typescript-eslint/prefer-nullish-coalescing': 'off',
       '@typescript-eslint/promise-function-async': 'error',
+      '@typescript-eslint/ban-ts-comment': [
+        'error',
+        { 'ts-expect-error': true, 'ts-ignore': true, 'ts-nocheck': true },
+      ],
       'arrow-body-style': ['error', 'as-needed'],
       'jsdoc/require-throws-type': 'off',
 

@@ -1,0 +1,19 @@
+id: no-sdk-class-inheritance
+valid:
+  - |
+    class Foo extends Bar.Baz {}
+  - |
+    class DefaultFoo implements Foo {}
+  - |
+    interface Foo extends Bar {}
+  - |
+    class Foo<T extends Bar> {}
+invalid:
+  - |
+    class DefaultFoo extends BaseFoo {}
+  - |
+    abstract class Foo extends Bar {}
+  - |
+    const Foo = class extends Bar {};
+  - |
+    class Foo extends Bar<Baz> {}

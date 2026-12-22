@@ -1,0 +1,14 @@
+id: no-sdk-class-inheritance
+language: TypeScript
+severity: error
+files:
+  - src/**/*.ts
+rule:
+  kind: extends_clause
+  has:
+    field: value
+    kind: identifier
+message: Class that extends another class of the SDK.
+note: |-
+  Hold the other object in a field and call it. Only a dependency's class that its users are
+  expected to extend is extended, named through the dependency's namespace import.

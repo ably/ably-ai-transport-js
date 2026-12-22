@@ -1,0 +1,33 @@
+id: error-info-message-format
+valid:
+  - |
+    throw new Ably.ErrorInfo('unable to send foo; the channel is not attached', ErrorCode.Foo, 400);
+  - |
+    throw new Ably.ErrorInfo(`unable to create foo; invalid configuration: ${reason}`, ErrorCode.Foo, 400);
+  - |
+    throw new Ably.ErrorInfo(
+      isFoo ? 'unable to publish; missing capability' : `unable to publish; ${reason}`,
+      ErrorCode.Foo,
+      400,
+    );
+  - |
+    throw new Ably.ErrorInfo(error.message, error.code, error.statusCode);
+  - |
+    throw new Ably.ErrorInfo('unable to foo; bar is closed', ErrorCode.Foo, 400, cause('Not a message'));
+invalid:
+  - |
+    throw new Ably.ErrorInfo('cannot send foo', ErrorCode.Foo, 400);
+  - |
+    throw new Ably.ErrorInfo('failed to send foo; the channel is not attached', ErrorCode.Foo, 400);
+  - |
+    throw new Ably.ErrorInfo('Unable to send foo; the channel is not attached', ErrorCode.Foo, 400);
+  - |
+    throw new Ably.ErrorInfo('unable to send foo', ErrorCode.Foo, 400);
+  - |
+    throw new Ably.ErrorInfo(`could not send foo; ${reason}`, ErrorCode.Foo, 400);
+  - |
+    throw new Ably.ErrorInfo(
+      isFoo ? 'unable to publish; missing capability' : `publish failed; ${reason}`,
+      ErrorCode.Foo,
+      400,
+    );

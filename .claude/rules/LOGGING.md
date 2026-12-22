@@ -60,37 +60,14 @@ The default console logger formats as:
 [2026-03-19T12:00:00.000Z] DEBUG ably-ai-transport: <message>, context: {"key":"value"}
 ```
 
-## Message Format
+## Message Prefix
 
-Log messages follow the pattern `ClassName.methodName(); <description>`.
-Prefix with the component a reader would name: the class where one backs the
-component (`DefaultFoo.`), the public component name where a factory composes
-an object literal (`Foo.`), and the bare function name for a standalone helper
-(`fooBar`). An internal part that a public component is put together from logs
-under the public method it serves, so one operation reads as one in the log.
-
-```ts
-// Method entry (trace)
-this._logger.trace('DefaultFoo.bar();');
-
-// Successful completion (debug)
-this._logger.debug('DefaultFoo.start(); started', { id });
-
-// With context object
-this._logger.debug('DefaultFoo.bar(); promoting serial', { msgId, serial });
-
-// Decision/branch (debug)
-this._logger.debug('DefaultFoo.bar(); taking the resume path', { id, reason });
-
-// Warning
-this._logger.warn('DefaultFoo.bar(); unexpected message action', {
-  action,
-  serial: message.serial,
-});
-
-// Error
-this._logger.error('DefaultFoo(); subscribe failed');
-```
+Prefix a log message with the component a reader would name: the class where
+one backs the component (`DefaultFoo.`), the public component name where a
+factory composes an object literal (`Foo.`), and the bare function name for a
+standalone helper (`fooBar`). An internal part that a public component is put
+together from logs under the public method it serves, so one operation reads as
+one in the log.
 
 ## When to Log at Each Level
 
@@ -108,16 +85,6 @@ this._logger.error('DefaultFoo(); subscribe failed');
   already reported, does not log it a second time.
 
 ## Context Objects
-
-Pass structured data as the second argument, not interpolated into the message string:
-
-```ts
-// Good: structured context
-this._logger.debug('DefaultFoo.end(); ended', { id, reason });
-
-// Bad: data in the message string
-this._logger.debug(`DefaultFoo.end(); ${id} ended with reason ${reason}`);
-```
 
 Use context for IDs, counts, states, and parameters. Keep context objects shallow.
 

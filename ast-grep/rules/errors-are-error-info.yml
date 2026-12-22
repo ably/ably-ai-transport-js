@@ -1,0 +1,19 @@
+id: errors-are-error-info
+language: TypeScript
+severity: error
+files:
+  - src/**/*.ts
+rule:
+  any:
+    - kind: new_expression
+      has:
+        field: constructor
+        regex: ^(\w+\.)*\w*Error$
+    - kind: extends_clause
+      has:
+        field: value
+        regex: ^(\w+\.)*\w*Error$
+message: Error that is not an `Ably.ErrorInfo`.
+note: |-
+  Throw or reject with `new Ably.ErrorInfo(message, code, statusCode, cause)` from
+  `@ably/pubsub-core`. Do not define an error class.

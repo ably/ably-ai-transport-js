@@ -165,6 +165,7 @@ export default [
       'simple-import-sort/exports': 'error',
       'unicorn/filename-case': 'error',
       '@typescript-eslint/prefer-nullish-coalescing': 'off',
+      '@typescript-eslint/prefer-readonly': 'error',
       '@typescript-eslint/promise-function-async': 'error',
       '@typescript-eslint/ban-ts-comment': [
         'error',

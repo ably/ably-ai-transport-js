@@ -4,7 +4,7 @@ There are two tiers. Unit tests (`pnpm test`) run against mocks and cover every 
 
 ## Unit
 
-- Every exported function and non-trivial module has its own test file. Aim for 90%+ line coverage.
+- Every exported function and non-trivial module has its own test file.
 - Mock at the boundary the code talks to (the channel it is given, the messages it is given), not the Ably SDK.
 - Cover error handler isolation, state transitions and invalid input here, not in integration tests.
 

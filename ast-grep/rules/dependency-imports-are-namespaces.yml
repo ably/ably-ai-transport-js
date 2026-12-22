@@ -1,0 +1,22 @@
+id: dependency-imports-are-namespaces
+language: TypeScript
+severity: error
+files:
+  - src/**/*.ts
+ignores:
+  - '**/vite*.config.ts'
+rule:
+  kind: import_statement
+  all:
+    - has:
+        kind: import_clause
+        has:
+          kind: named_imports
+    - has:
+        field: source
+        regex: ^['"][^.]
+message: Named import from a dependency.
+note: |-
+  Import the dependency as a namespace: `import * as Foo from 'foo'`, or
+  `import type * as Foo from 'foo'`. A named import stays only where a heritage clause needs
+  the name.

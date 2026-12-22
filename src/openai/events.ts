@@ -7,7 +7,7 @@
  * directions of a conversation share one adapter.
  */
 
-import type { Responses } from 'openai/resources/responses/responses';
+import type * as Responses from 'openai/resources/responses/responses';
 
 /** The name of every message the OpenAI adapter publishes. */
 export const OPENAI_MESSAGE_NAME = 'openai-responses';

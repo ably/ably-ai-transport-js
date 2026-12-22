@@ -1,0 +1,19 @@
+id: dependency-imports-are-namespaces
+valid:
+  - |
+    import * as Ably from '@ably/pubsub-core';
+  - |
+    import type * as AI from 'ai';
+  - |
+    import { foo } from './foo.js';
+  - |
+    import { type Foo, bar } from '../../bar.js';
+invalid:
+  - |
+    import { Realtime } from '@ably/pubsub-core';
+  - |
+    import type { UIMessage } from 'ai';
+  - |
+    import { type Foo, bar } from 'foo/bar';
+  - |
+    import Foo, { bar } from 'foo';

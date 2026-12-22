@@ -60,7 +60,7 @@ The build uses Vite library mode producing ESM + UMD/CJS bundles with `.d.ts` de
 
 ## Formatting and linting
 
-This repository uses Prettier and ESLint for formatting and linting respectively. The rules are enforced in CI, so please make sure you run the checks before pushing your code:
+This repository formats with Prettier and lints with ESLint and ast-grep. The rules are enforced in CI, so please make sure you run the checks before pushing your code:
 
 ```shell
 pnpm run format:check   # Check for formatting errors

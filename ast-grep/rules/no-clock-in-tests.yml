@@ -1,0 +1,15 @@
+id: no-clock-in-tests
+language: TypeScript
+severity: error
+files:
+  - test/**/*.ts
+rule:
+  kind: call_expression
+  has:
+    field: function
+    regex: ^((globalThis\.|window\.)?(setTimeout|setInterval)|vi\.(useFakeTimers|useRealTimers|setSystemTime|advanceTimers\w*|runAllTimers\w*|runOnlyPendingTimers\w*))$
+message: Clock in a test.
+note: |-
+  Let async work run with `flushMicrotasks()` or `nextMacrotask()` from
+  `test/helper/streams.ts`, and close an open stream with a terminal event. In an integration
+  test, await the event you need: vitest's test timeout is the only deadline.

@@ -1,0 +1,25 @@
+id: no-clock-in-tests
+valid:
+  - |
+    await flushMicrotasks();
+  - |
+    await nextMacrotask();
+  - |
+    await new Promise((resolve) => setImmediate(resolve));
+  - |
+    const delivered = await recorder.next();
+  - |
+    vi.stubGlobal('fetch', fetchMock);
+invalid:
+  - |
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  - |
+    const timer = setInterval(poll, 5);
+  - |
+    globalThis.setTimeout(done, 0);
+  - |
+    vi.useFakeTimers();
+  - |
+    await vi.advanceTimersByTimeAsync(1000);
+  - |
+    vi.setSystemTime(new Date(0));

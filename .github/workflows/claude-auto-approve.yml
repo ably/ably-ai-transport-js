@@ -114,7 +114,7 @@ jobs:
             Writing that file is the only way this gate reports anything; a run that ends without it reads as a crash. So write it whatever happens, including when you could not run a script or complete a step — `VERDICT: ERROR` with what stopped you, in that case.
           claude_args: |
             --max-turns 30
-            --model claude-sonnet-5
+            --model claude-sonnet-5-6
             --allowedTools "Read,Glob,Grep,Write,Bash(bash .gate/.claude/skills/code-review-ci/checks.sh:*),Bash(bash .gate/.claude/skills/code-review-ci/candidates.sh:*),Bash(git diff:*),Bash(git show:*),Bash(cat:*),Bash(head:*),Bash(wc:*),Bash(ls:*)"
 
       # Not gated on the rules gate having succeeded: the two answer unrelated
@@ -151,7 +151,7 @@ jobs:
             Writing that file is the only way this gate reports anything; a run that ends without it reads as a crash. So write it whatever happens, including when you could not run the script or complete a step — `VERDICT: ERROR` with what stopped you, in that case.
           claude_args: |
             --max-turns 8
-            --model claude-sonnet-5
+            --model claude-sonnet-5-6
             --allowedTools "Read,Write,Bash(bash .gate/.claude/skills/dr-required/signals.sh:*),Bash(gh pr view:*),Bash(git rev-parse:*),Bash(git merge-base:*),Bash(ls:*)"
 
       # Runs even when a gate step failed: a gate that crashed must still say so
@@ -300,7 +300,7 @@ jobs:
             - Otherwise: do nothing further.
           claude_args: |
             --max-turns 15
-            --model claude-sonnet-4-6
+            --model claude-sonnet-5-6
             --allowedTools "Read,Glob,Grep,Bash(.github/scripts/post-auto-approve-verdict.sh:*),Bash(gh pr view:*),Bash(gh pr edit:*),Bash(cat:*),Bash(head:*),Bash(tail:*),Bash(wc:*),Bash(ls:*),Bash(find:*)"
 
       # The assessment answers only by posting its review, and the action

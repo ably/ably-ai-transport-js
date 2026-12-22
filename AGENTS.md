@@ -5,7 +5,7 @@
 ## Where guidance is kept
 
 - `.claude/rules/` contains project-wide policy only: comments, design, errors, logging, tests, types.
-- A convention that a tool can check is a lint rule and is not repeated in prose. Use a rule or an option that ESLint or one of its plugins already has. Where the convention is the project's own, write an ast-grep rule in `ast-grep/rules/`, with a `message` and `note` that let the lint report alone tell an agent what is wrong and what to write. Suppress a legitimate exception with `// ast-grep-ignore: <rule-id> -- <reason>`.
+- A convention that a tool can check is a lint rule and is not repeated in prose: a rule that ESLint or one of its plugins already has, or one of the project's own in `ast-grep/`.
 - Guidance about one part of the code base sits beside it, in module doc comments or an `AGENTS.md` in its directory. Each `AGENTS.md` has a `CLAUDE.md` next to it containing only `@AGENTS.md`.
 - These files state conventions and the reasons for them. Leave out anything an agent can read off the code or the config. Use generic examples (`Foo.bar()`) rather than real symbols, which drift.
 

@@ -1,0 +1,20 @@
+id: no-spec-references
+valid:
+  - |
+    // A stream's start and end events are publishes of their own.
+    foo();
+  - |
+    /** Ends the stream. */
+    const end = foo;
+invalid:
+  - |
+    // Spec: AIT-CT2a
+    foo();
+  - |
+    foo(); // Spec: AIT-ST3
+  - |
+    /**
+     * Ends the stream.
+     * Spec: AIT-ST4b
+     */
+    const end = foo;

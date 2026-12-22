@@ -1,0 +1,11 @@
+id: no-spec-references
+language: TypeScript
+severity: error
+files:
+  - src/**/*.ts
+  - test/**/*.ts
+rule:
+  kind: comment
+  regex: 'Spec:\s*AIT-'
+message: Reference to a specification point.
+note: The specification is stale and unmaintained. Say what the code does in its own words.
